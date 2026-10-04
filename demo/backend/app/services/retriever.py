@@ -1,0 +1,61 @@
+"""检索层抽象与实现。"""
+
+from __future__ import annotations
+
+from typing import List, Optional
+
+from app.models.mentor import Mentor
+
+
+class BaseRetriever:
+    """检索器抽象接口。"""
+
+    def retrieve(self, query: str, top_k: int = 3) -> List[Mentor]:
+        raise NotImplementedError
+
+
+class KeywordRetriever(BaseRetriever):
+    """基于关键词重叠的 mock 检索器（无 embedding key 时使用）。
+
+    接口形状与真实向量检索器一致，可在环境变量切换时替换。
+    """
+
+    def __init__(self, mentors: List[Mentor]):
+        self._mentors = mentors
+
+    def retrieve(self, query: str, top_k: int = 3) -> List[Mentor]:
+        query_lower = query.lower()
+        scored: list[tuple[Mentor, int]] = []
+        for mentor in self._mentors:
+            score = 0
+            fields = [
+                mentor.name,
+                mentor.title,
+                mentor.college,
+                mentor.major,
+                *mentor.research_directions,
+                *mentor.topics,
+                mentor.description,
+                *mentor.tags,
+            ]
+            for field in fields:
+                if field and query_lower in field.lower():
+                    score += 1
+            if score > 0:
+                scored.append((mentor, score))
+        scored.sort(key=lambda x: x[1], reverse=True)
+        return [m for m, _ in scored[:top_k]]
+
+
+class VectorRetriever(BaseRetriever):
+    """真实向量检索器（待接入 pgvector 后实现）。
+
+    当前为占位实现，行为与 KeywordRetriever 一致。
+    """
+
+    def __init__(self, mentors: List[Mentor]):
+        self._mentors = mentors
+
+    def retrieve(self, query: str, top_k: int = 3) -> List[Mentor]:
+        # TODO: 接入 pgvector 后替换为向量相似度检索
+        return KeywordRetriever(self._mentors).retrieve(query, top_k)
