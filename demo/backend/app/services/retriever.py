@@ -39,7 +39,13 @@ class KeywordRetriever(BaseRetriever):
                 *mentor.tags,
             ]
             for field in fields:
-                if field and query_lower in field.lower():
+                if not field:
+                    continue
+                field_lower = field.lower()
+                # 双向子串匹配：
+                # 1) query in field —— query 是短关键词（如"计算机"），field 是完整文本
+                # 2) field in query —— field 更像关键词、query 是自然语言长句（对话场景）
+                if query_lower in field_lower or field_lower in query_lower:
                     score += 1
             if score > 0:
                 scored.append((mentor, score))

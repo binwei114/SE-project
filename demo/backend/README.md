@@ -58,7 +58,6 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 curl http://localhost:8000/test/hello
 
 curl -X POST "http://localhost:8000/api/chat/" -H "accept: */*" -H "Content-Type: application/json" -d "{\"message\": \"帮我推荐一位AI方向的导师\", \"session_id\": \"None\"}"
-{"code":0,"message":"ok","data":{"session_id":"None","reply":"知识库中暂无相关信息","references":[],"no_relevant_info":true}}
 ```
 
 ## API 端点
@@ -83,8 +82,6 @@ HOST=0.0.0.0
 PORT=8000
 ```
 
-## 阶段说明
+## Todo
 
-- **第一阶段**: 后端骨架 + 内存示例数据 + Mock 生成器
-- **后续**: 接入 PostgreSQL+pgvector、真实 LLM/embedding API
-
+修改 chat 逻辑，提供 embedding 方案在 “有 api key” 时替换 KeywordRetriever;同时填充 VectorRetriever 实现真实向量检索。
