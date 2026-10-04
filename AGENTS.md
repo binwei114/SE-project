@@ -51,6 +51,8 @@ SE-project/
 - 接口契约：`docs/api.md`（前后端共同维护，冻结后方可改实现）
 - 架构：`docs/frontend_architecture.md`、`docs/backend_architecture.md`
 - 计划：`docs/development_plan.md`、`docs/ai_development_plan.md`
+- 第一阶段验收标准：`docs/phase1_acceptance.md`
+- 功能文档：`docs/feature_chat_mvp.md`（AI 对话窗口框架版）
 
 ## Git 规范
 
