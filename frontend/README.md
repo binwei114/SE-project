@@ -38,3 +38,4 @@ npm run preview
 - `src/router/`：路由定义。
 - `src/stores/`：Pinia 状态模块，当前未创建业务 store。
 - `src/App.vue`：应用布局。
+- `mentors/`：导师目录、详情页、北京大学相关院系目录与虚构示例数据。
