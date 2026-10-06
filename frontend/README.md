@@ -11,10 +11,13 @@ npm ci
 npm run dev
 ```
 
-访问终端输出的地址（默认 http://localhost:5173），打开 `/test/hello`，
-应显示 `hello world`。此页面不依赖后端。
+访问终端输出的地址（默认 http://localhost:5173）。首页 `/` 是 AI 对话，
+支持多轮输入，回答逐段流出。左侧可以查看并继续历史对话，记录保存在本机浏览器。
+开发模式下默认使用虚构示例，不依赖后端。`/test/hello` 显示 `hello world`。
+`/mentors`、`/mentors/:id` 使用导师库原型：按学院或方向浏览，对话里的出处会跳到对应详情。
 
-`/` 目前为占位页面。`/mentors` 展示导师库 UI 原型：左侧切换院系，右侧展示对应导师列表，点击导师进入 `/mentors/:id` 详情页。使用本地虚构示例数据，不依赖后端。
+连接真实接口时，复制 `.env.example` 为 `.env`，设置 `VITE_CHAT_MOCK=false`。
+后端若返回 `text/event-stream`，按增量渲染；若返回现有 JSON，前端会把完整回答逐段显示。
 
 ## 检查与构建
 
