@@ -23,7 +23,7 @@
 | 数据验证 | Pydantic v2 | 模型定义与请求/响应校验 |
 | 配置管理 | python-dotenv | 环境变量注入，`.env.example` 示例 |
 | 数据库 | PostgreSQL + pgvector（预留） | 第一阶段使用内存示例数据 |
-| LLM/向量化 | 预留接口 | 第一阶段使用 MockGenerator |
+| LLM/向量化 | DeepSeek V4.1 Flash（`deepseek-flash`） | 已实现 LLMGenerator，未配置/失败时降级 MockGenerator |
 | 部署 | uvicorn | 开发服务器 |
 
 ## 三、目录结构
@@ -48,7 +48,7 @@ demo/backend/
 │   ├── services/
 │   │   ├── __init__.py
 │   │   ├── retriever.py         # 检索层（BaseRetriever, KeywordRetriever, VectorRetriever 占位）
-│   │   └── generator.py         # 生成层（BaseGenerator, MockGenerator, LLMGenerator 占位）
+│   │   └── generator.py         # 生成层（BaseGenerator, MockGenerator, LLMGenerator）
 │   └── data/
 │       ├── __init__.py
 │       └── seed_data.py         # 5 条虚构导师示例数据
@@ -96,7 +96,7 @@ demo/backend/
 | 路径 | `/api/chat` |
 | 请求体 | `{"message": "...", "session_id": "..."}` |
 | 响应 | `{"code": 0, "message": "ok", "data": {"reply": "...", "references": [...], "no_relevant_info": bool}}` |
-| 流程 | 问题 → 检索（KeywordRetriever）→ 生成（MockGenerator）→ 出处组装 |
+| 流程 | 问题 → 检索（KeywordRetriever）→ 生成（LLMGenerator，默认 DeepSeek V4.1 Flash）→ 出处组装 |
 | 降级 | 未配置 LLM/embedding key 时自动使用 MockGenerator |
 
 ## 五、RAG 管线设计（第一阶段）
@@ -112,7 +112,7 @@ demo/backend/
        │ 返回匹配的 Mentor 列表
        ▼
 ┌─────────────┐
-│ MockGenerator  │  ← 第一阶段：返回预设回复
+│ LLMGenerator  │  ← DeepSeek V4.1 Flash；未配置/失败时降级 MockGenerator
 │ (services/generator.py) │
 └──────┬──────┘
        │ 生成回复文本
@@ -216,6 +216,6 @@ python-dotenv>=1.0.0
 | 迭代 | 内容 |
 |------|------|
 | Phase 2 | 接入 PostgreSQL + pgvector，实现 VectorRetriever |
-| Phase 3 | 接入真实 LLM API，实现 LLMGenerator |
+| Phase 3 | 接入 Embedding 模型与向量检索（provider 待定） |
 | Phase 4 | 校园账号登录与课程信息读取（凭据不落库） |
 | Phase 5 | 知识库审核工作流、收藏与对比功能 |

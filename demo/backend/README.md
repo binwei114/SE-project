@@ -8,7 +8,7 @@
 - **数据模型**: Pydantic v2
 - **配置**: python-dotenv（环境变量注入）
 - **检索**: KeywordRetriever（第一阶段）/ VectorRetriever（预留）
-- **生成**: MockGenerator（第一阶段）/ LLMGenerator（预留）
+- **生成**: LLMGenerator（真实 LLM 调用，默认 DeepSeek V4.1 Flash；无 key 时降级 MockGenerator）
 
 ## 项目结构
 
