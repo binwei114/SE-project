@@ -1,0 +1,235 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { chatUsesMock } from '../api/chat'
+import { useChatSession } from '../composables/useChatSession'
+import ChatComposer from './ChatComposer.vue'
+import ChatMessage from './ChatMessage.vue'
+import ChatSidebar from './ChatSidebar.vue'
+
+const suggestions = [
+  '我想做自然语言和信息检索，有哪些导师？',
+  '软件工程和机器学习的方向有什么区别？',
+  '有做机器人或具身智能的导师吗？',
+]
+
+const draft = ref('')
+const stickToBottom = ref(true)
+const sidebarOpen = ref(false)
+const scroller = useTemplateRef('scroller')
+const { messages, threads, activeId, activeTitle, streaming, send, stop, startNew, openThread, removeThread, retry } =
+  useChatSession()
+const usingMock = chatUsesMock()
+const title = computed(() => activeTitle.value)
+
+watch(
+  () =>
+    messages.value
+      .map((message) => `${message.content}:${message.references.length}:${message.status}`)
+      .join('|'),
+  async () => {
+    await nextTick()
+    if (stickToBottom.value) scrollToBottom()
+  },
+)
+
+function onScroll() {
+  const element = scroller.value
+  if (!element) return
+  stickToBottom.value = element.scrollHeight - element.scrollTop - element.clientHeight < 48
+}
+
+function scrollToBottom() {
+  const element = scroller.value
+  if (!element) return
+  element.scrollTop = element.scrollHeight
+}
+
+async function jumpToBottom() {
+  stickToBottom.value = true
+  await nextTick()
+  scrollToBottom()
+}
+
+async function submit() {
+  const text = draft.value
+  if (!text.trim() || streaming.value) return
+  draft.value = ''
+  stickToBottom.value = true
+  await send(text)
+}
+
+function ask(text: string) {
+  if (streaming.value) return
+  stickToBottom.value = true
+  void send(text)
+}
+
+function newChat() {
+  startNew()
+  sidebarOpen.value = false
+  stickToBottom.value = true
+}
+</script>
+
+<template>
+  <section class="workspace">
+    <ChatSidebar
+      :open="sidebarOpen"
+      :threads="threads"
+      :active-id="activeId"
+      @close="sidebarOpen = false"
+      @new="newChat"
+      @open="openThread"
+      @remove="removeThread"
+    />
+    <button v-if="sidebarOpen" class="backdrop" type="button" aria-label="关闭侧边栏" @click="sidebarOpen = false"></button>
+    <div class="chat-main">
+      <header class="chat-top">
+        <button class="menu" type="button" aria-label="打开侧边栏" @click="sidebarOpen = true">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
+        <div class="chat-title">{{ title }}</div>
+      </header>
+      <div ref="scroller" class="scroller" @scroll="onScroll">
+        <div v-if="messages.length === 0" class="empty">
+          <h1>有什么科研方向想了解？</h1>
+          <p class="description">基于知识库作答，并在回答下给出导师出处。可以连续追问，左侧能回到以前的对话。</p>
+          <div class="suggestions">
+            <button v-for="item in suggestions" :key="item" type="button" @click="ask(item)">{{ item }}</button>
+          </div>
+        </div>
+        <div v-else class="thread" role="log" aria-label="对话记录">
+          <ChatMessage
+            v-for="(message, index) in messages"
+            :key="message.id"
+            :role="message.role"
+            :content="message.content"
+            :streaming="message.status === 'streaming'"
+            :stopped="message.stopped"
+            :error="message.error"
+            :references="message.references"
+            :no-relevant-info="message.noRelevantInfo"
+            :can-retry="message.status === 'error' && index === messages.length - 1 && !streaming"
+            @retry="retry"
+          />
+        </div>
+      </div>
+      <div class="dock">
+        <button v-if="!stickToBottom && messages.length > 0" class="jump" type="button" @click="jumpToBottom">回到底部</button>
+        <div class="dock-inner">
+          <ChatComposer v-model="draft" :streaming="streaming" @submit="submit" @stop="stop" />
+          <p class="hint">
+            {{ usingMock ? '当前是虚构示例的本地流式回复。' : '回答来自知识库。' }}
+            对话保存在这台浏览器里。Enter 发送，Shift+Enter 换行。
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  background: var(--color-background);
+}
+.chat-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.chat-top {
+  height: 56px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 0 16px;
+}
+.menu {
+  position: absolute;
+  left: 12px;
+  width: 36px;
+  height: 36px;
+  display: none;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+.menu:hover { background: #fff; }
+.chat-title {
+  max-width: min(520px, calc(100% - 88px));
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.backdrop {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: 0;
+  padding: 0;
+  background: rgba(32, 36, 42, 0.28);
+}
+.scroller { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px 20px 12px;
+}
+.suggestions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  width: min(640px, 100%);
+}
+.suggestions button {
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.suggestions button:hover { border-color: var(--color-accent); background: var(--color-background-accent); }
+.thread { width: min(768px, 100%); margin: 0 auto; padding: 8px 20px 8px; }
+.dock { position: relative; padding: 8px 0 16px; }
+.dock-inner { width: min(768px, 100%); margin: 0 auto; padding: 0 20px; }
+.jump {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid var(--color-border);
+  background: #fff;
+  color: var(--color-text);
+  border-radius: 999px;
+  padding: 4px 12px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(32, 36, 42, 0.08);
+}
+.hint { margin: 8px 4px 0; text-align: center; color: var(--color-text-secondary); font-size: 12px; }
+@media (min-width: 720px) {
+  .suggestions { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 860px) {
+  .menu { display: grid; }
+  .backdrop { display: block; }
+  .thread, .dock-inner { padding-left: 16px; padding-right: 16px; }
+}
+</style>
