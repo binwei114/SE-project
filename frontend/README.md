@@ -14,7 +14,7 @@ npm run dev
 访问终端输出的地址（默认 http://localhost:5173），打开 `/test/hello`，
 应显示 `hello world`。此页面不依赖后端。
 
-`/`、`/mentors`、`/mentors/:id` 目前为占位页面。
+`/` 目前为占位页面。`/mentors` 展示导师库 UI 原型：左侧切换院系，右侧展示对应导师列表，点击导师进入 `/mentors/:id` 详情页。使用本地虚构示例数据，不依赖后端。
 
 ## 检查与构建
 
@@ -35,3 +35,4 @@ npm run preview
 - `src/router/`：路由定义。
 - `src/stores/`：Pinia 状态模块，当前未创建业务 store。
 - `src/App.vue`：应用布局。
+- `mentors/`：导师目录、详情页、北京大学相关院系目录与虚构示例数据。
