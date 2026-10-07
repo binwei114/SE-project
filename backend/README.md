@@ -56,6 +56,12 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 curl http://localhost:8000/test/hello
 
+# 健康检查
+
+curl -i -X POST http://127.0.0.1:8000/api/chat/ -H 'Content-Type: application/json' -d '{"message":"   "}'
+
+# 返回 code != 0 信封检查
+
 curl -X POST "http://localhost:8000/api/chat/" -H "accept: */*" -H "Content-Type: application/json" -d "{\"message\": \"帮我推荐一位 NLP 方向的导师\", \"session_id\": \"None\"}"
 ```
 

@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=0, description="用户提问")
+    message: str = Field(..., min_length=1, description="用户提问")
     session_id: Optional[str] = Field(
         default=None, description="会话 ID（可选，为未来多轮对话预留）"
     )
