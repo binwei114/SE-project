@@ -26,6 +26,7 @@ def _get_mentors() -> list[Mentor]:
     return SEED_MENTORS
 
 
+@router.get("", response_model=ListResponse)
 @router.get("/", response_model=ListResponse)
 def list_mentors(filter: MentorFilter = Query(default=MentorFilter())) -> ListResponse:
     """分页列出导师条目，支持按学院、研究方向、标签筛选。"""
