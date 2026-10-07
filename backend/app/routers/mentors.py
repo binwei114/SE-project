@@ -69,6 +69,6 @@ def get_mentor(mentor_id: int) -> GetResponse:
     return GetResponse(
                 code=-1,
                 message=f"Mentor with id {mentor_id} not found",
-                data=None
+                data={}
             )
 #	raise ValueError(f"Mentor with id {mentor_id} not found")

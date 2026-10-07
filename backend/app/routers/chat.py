@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=1, description="用户提问")
+    message: str = Field(..., min_length=0, description="用户提问")
     session_id: Optional[str] = Field(
         default=None, description="会话 ID（可选，为未来多轮对话预留）"
     )
@@ -68,7 +68,12 @@ def chat(request: ChatRequest) -> ChatResponse:
     未配置 LLM/embedding key 时自动降级为 mock 实现。
     """
     if not request.message or not request.message.strip():
-        raise HTTPException(status_code=400, detail="message 不能为空")
+        return CharResponse(
+			code=-1,
+			message="message 不能为空",
+			data={},
+		)
+#        raise HTTPException(status_code=400, detail="message 不能为空")
 
     # 检索层
     retriever = KeywordRetriever(SEED_MENTORS)

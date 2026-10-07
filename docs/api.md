@@ -82,7 +82,7 @@ Content-Type: application/json
 - 检索到相关条目：`references` 非空，回答基于检索结果生成，可含多条引用（支持横向比较类问题）；
 - 检索不到：`reply` 为"知识库中暂无相关信息"类提示，`references` 为空，`no_relevant_info: true`，不允许编造；
 - LLM/embedding 未配置或不可用：降级为 mock 生成，响应结构不变；LLM 已接入 DeepSeek V4.1 Flash（`deepseek-flash`），配置见 `.env`；
-- 参数非法（如空 `message`）：`code != 0`，`message` 给出原因。
+- 参数非法（如空 `message`）：`code != 0`，`message` 给出原因，暂定统一使用HTTP契约码 200，用 code 表达信息（未敲定）。
 
 详细设计与验收用例见 `docs/feature_chat_mvp.md`。
 
