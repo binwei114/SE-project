@@ -57,7 +57,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(
         status_code=422,              # 若希望 HTTP 也是 200，就写 200；想保持 422 就写 422
         content={
-            "code": -1,
+            "code": 422,
             "message": msg,
             "data": {},
         },
