@@ -21,7 +21,7 @@
 | 层 | 选型 | 状态 |
 |---|---|---|
 | 前端 | Vue 3 + Vite + TypeScript，UI 库 Element Plus | 【暂定】 |
-| 后端 | FastAPI（备选 Spring Boot，组内讨论中） | 【暂定】 |
+| 后端 | FastAPI（已确定；备选 Spring Boot 未采用） | 已确定 |
 | 数据库 | PostgreSQL + pgvector（结构化存储 + 向量检索合一） | 【暂定】 |
 | LLM | 现有大模型 API + RAG，不做微调 | 已确定 |
 | 部署 | 课程提供的云服务器（真武 810E，非 x86 架构，镜像兼容性待验证） | 【暂定】 |
