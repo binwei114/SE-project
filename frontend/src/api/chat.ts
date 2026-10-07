@@ -48,10 +48,8 @@ interface ChatEnvelope {
 }
 
 export function chatUsesMock(): boolean {
-  const flag = import.meta.env.VITE_CHAT_MOCK
-  if (flag === 'true') return true
-  if (flag === 'false') return false
-  return import.meta.env.DEV
+  // 本地 mock 仅为离线开发兜底：显式设置 VITE_CHAT_MOCK=true 才启用，默认请求后端
+  return import.meta.env.VITE_CHAT_MOCK === 'true'
 }
 
 export async function streamChat(input: ChatStreamInput): Promise<void> {
