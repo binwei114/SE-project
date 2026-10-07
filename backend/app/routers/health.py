@@ -6,5 +6,5 @@ router = APIRouter(prefix="/test", tags=["health"])
 
 
 @router.get("/hello")
-def hello() -> dict:
-    return {"message": "hello world"}
+def hello() -> str:
+    return 'hello world'

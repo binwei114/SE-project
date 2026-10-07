@@ -56,7 +56,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 curl http://localhost:8000/test/hello
 
-curl -X POST "http://localhost:8000/api/chat/" -H "accept: */*" -H "Content-Type: application/json" -d "{\"message\": \"帮我推荐一位AI方向的导师\", \"session_id\": \"None\"}"
+curl -X POST "http://localhost:8000/api/chat/" -H "accept: */*" -H "Content-Type: application/json" -d "{\"message\": \"帮我推荐一位 NLP 方向的导师\", \"session_id\": \"None\"}"
 ```
 
 ## API 端点
@@ -80,7 +80,3 @@ DEBUG=true
 HOST=0.0.0.0
 PORT=8000
 ```
-
-## Todo
-
-修改 chat 逻辑，提供 embedding 方案在 “有 api key” 时替换 KeywordRetriever;同时填充 VectorRetriever 实现真实向量检索。
