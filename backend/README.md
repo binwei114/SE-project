@@ -13,7 +13,7 @@
 ## 项目结构
 
 ```
-demo/backend/
+backend/
 ├── app/
 │   ├── __init__.py
 │   ├── main.py              # FastAPI 应用入口
@@ -38,7 +38,6 @@ demo/backend/
 │       └── seed_data.py     # 示例数据
 ├── requirements.txt
 ├── .env.example
-└── .gitignore
 ```
 
 ## 快速启动
@@ -51,7 +50,7 @@ pip install -r requirements.txt
 copy .env.example .env
 
 # 启动开发服务器
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 # 参考验证指令（win）
 

@@ -9,21 +9,39 @@
 | 方案 | 优势 | 劣势 |
 |---|---|---|
 | Python FastAPI（当前倾向） | 上手快；自动生成 Swagger 接口文档；LLM / embedding / 向量检索生态为一等公民 | 工程规范性需自我约束 |
-| Java Spring Boot | 架构成熟规范、认可度高 | 学习成本高、开发速度慢 |
 
 数据库：PostgreSQL + pgvector【暂定】——结构化存储与向量检索合一，减少部署组件。
 
 LLM 方案（已确定）：调用现有大模型 API + RAG，不做微调。
 
-## 2. 模块划分【暂定】
+## 2. 模块划分
 
 ```
 backend/
-├── mentors/      # 知识库条目 CRUD、标签、筛选（F2/F3）
-├── review/       # 上传审核工作流（F4）
-├── chat/         # AI 对话：检索 + 生成 + 出处组装（F1）
-├── users/        # 注册登录、收藏（F6）
-└── common/       # 统一响应、异常处理、日志
+├── app/
+│   ├── __init__.py
+│   ├── main.py              # FastAPI 应用入口
+│   ├── dependencies.py      # 依赖注入
+│   ├── core/
+│   │   ├── __init__.py
+│   │   └── config.py        # 环境变量配置
+│   ├── routers/
+│   │   ├── __init__.py
+│   │   ├── health.py        # 健康检查路由
+│   │   ├── mentors.py       # 导师知识库路由
+│   │   └── chat.py          # AI 对话路由
+│   ├── models/
+│   │   ├── __init__.py
+│   │   └── mentor.py        # Pydantic 数据模型
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── retriever.py     # 检索层（基类 + 实现）
+│   │   └── generator.py     # 生成层（基类 + 实现）
+│   └── data/
+│       ├── __init__.py
+│       └── seed_data.py     # 示例数据
+├── requirements.txt
+├── .env.example
 ```
 
 ## 3. RAG 流程【暂定】
