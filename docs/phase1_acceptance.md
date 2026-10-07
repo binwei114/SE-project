@@ -28,7 +28,7 @@
 | A4 | 前端 demo | 前端工程可启动；`/test/hello` 页面显示 hello world | 10/6 |
 | A5 | 系统 UI 设计稿 | 覆盖 `docs/frontend_architecture.md` 第 2 节的核心页面（至少：AI 对话首页、导师库浏览、导师详情） | 10/7 |
 | A6 | 阶段文档 | 开发计划、需求说明书、AI 辅助开发计划、课堂报告 PPT 初稿完成（10/7）；提交版完成（10/15） | 10/7 / 10/15 |
-| A7 | 仓库协作就绪 | Collaborators 全员加入；`dev` 分支建立；分支策略与 Kanban（GitHub Projects）可用 | 10/6 |
+| A7 | 仓库协作就绪 | Collaborators 全员加入；分支策略书面化（`main` 保持可部署，功能分支经 PR 合入 `main`）；Kanban（GitHub Projects）可用 | 10/6 |
 | A8 | 部署调研结论 | 确认课程服务器 CPU 架构；给出 pgvector 镜像兼容性结论（可行 / 需源码构建 / 备选方案），记录于 `docs/backend_architecture.md` | 10/8 |
 
 ## 3. B 类：项目框架验收标准

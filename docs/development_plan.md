@@ -37,7 +37,7 @@
 - [ ] 前端 demo + 后端 demo（10/6 前，含 `/test/hello`）
 - [ ] 系统 UI 设计稿（10/7 前）
 - [ ] 开发计划、需求说明书、AI 辅助开发计划、课堂报告 PPT（10/7 前初稿，10/15 前提交版）
-- [ ] GitHub 仓库：Collaborators 全员加入、分支策略、Kanban（GitHub Projects）
+- [x] GitHub 仓库：Collaborators 全员加入、分支策略、Kanban（GitHub Projects）
 - [ ] 确认课程服务器 CPU 架构与部署镜像兼容性
 
 ## 5. 风险管理

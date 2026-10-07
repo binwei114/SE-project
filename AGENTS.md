@@ -56,7 +56,7 @@ SE-project/
 
 ## Git 规范
 
-- 分支：`master` 保持可部署；开发主分支 `dev`；每个功能开 `feature/*` 分支，经 Pull Request 合并（用 merge，不用 rebase，便于助教查看历史）。
+- 分支：`main` 保持可部署；每个功能开 `feature/*` 分支，经 Pull Request 合并（用 merge，不用 rebase，便于助教查看历史）。
 - Commit message 使用约定式前缀：`feat:` / `fix:` / `docs:` / `style:` / `refactor:` / `perf:` / `test:` / `chore:` / `revert:`，禁止使用"最新版本""fix bug"之类无意义信息；每个 commit 只针对一个问题。
 - 禁止 `git push -f`；任何对远程历史的修改需组长及涉及成员同意。
 
