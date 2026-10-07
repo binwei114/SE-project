@@ -7,7 +7,7 @@
 
 - 风格：REST，HTTP 方法表意（GET 查询 / POST 创建 / PUT·PATCH 修改 / DELETE 删除）。
 - 数据格式：请求与响应均为 JSON。
-- 统一响应格式【暂定】：
+- 统一响应格式：
 
 ```json
 { "code": 0, "message": "ok", "data": { } }
@@ -24,7 +24,7 @@
 | GET | `/api/mentors/{id}` | 导师条目详情（含标签、课题、主页与论文链接） | 公开 |
 | POST | `/api/mentors` | 提交新导师条目（含外部链接导入），进入待审核队列 | 登录用户 |
 
-导师条目字段【暂定】：`id, name, title(职称), college(学院), major(专业), research_directions[](研究方向), topics[](课题内容), description(导师/课题组简介，自由文本，可含招生情况与进组要求，供检索与生成), homepage_url, papers[](标题+链接), tags[], status(pending/approved/rejected), created_by, created_at, updated_at`
+导师条目字段：`id, name, title(职称), college(学院), major(专业), research_directions[](研究方向), topics[](课题内容), description(导师/课题组简介，自由文本，可含招生情况与进组要求，供检索与生成), homepage_url, papers[](标题+链接), tags[], status(pending/approved/rejected), created_by, created_at, updated_at`
 
 > `description` 字段为第一阶段新增建议【暂定，待组会确认】：以自由文本承载面向本科生的实用信息，供 RAG 直接使用；迭代一定稿 F2 数据模型时，再评估是否从中沉淀结构化字段（如招生信息）。
 
