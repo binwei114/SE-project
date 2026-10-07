@@ -4,7 +4,7 @@
 
 ## 1. 技术选型
 
-**结论（已确定）：Python + FastAPI。** 第一阶段的接口与 demo 均按此实现（`demo/backend/`，依赖见 `demo/backend/requirements.txt`：`fastapi` / `uvicorn[standard]` / `pydantic`）。
+**结论（已确定）：Python + FastAPI。** 第一阶段的接口与 demo 均按此实现（`backend/`，依赖见 `backend/requirements.txt`：`fastapi` / `uvicorn[standard]` / `pydantic`）。
 
 选型理由：
 
@@ -17,17 +17,36 @@
 
 数据库：PostgreSQL + pgvector【暂定：待补服务器镜像兼容性结论，见第 4 节（A8 / Issue #11）】——结构化存储与向量检索合一，减少部署组件。
 
-LLM 方案（已确定）：调用现有大模型 API + RAG，不做微调。
+LLM 方案（已确定）：调用现有大模型 API + RAG，不做微调。第一阶段接入 **DeepSeek V4.1 Flash**（模型名 `deepseek-flash`，OpenAI 兼容接口，`https://api.deepseek.com`）；未配置 key 或调用失败时自动降级为 mock 生成。
 
-## 2. 模块划分【暂定】
+## 2. 模块划分
 
 ```
 backend/
-├── mentors/      # 知识库条目 CRUD、标签、筛选（F2/F3）
-├── review/       # 上传审核工作流（F4）
-├── chat/         # AI 对话：检索 + 生成 + 出处组装（F1）
-├── users/        # 注册登录、收藏（F6）
-└── common/       # 统一响应、异常处理、日志
+├── app/
+│   ├── __init__.py
+│   ├── main.py              # FastAPI 应用入口
+│   ├── dependencies.py      # 依赖注入
+│   ├── core/
+│   │   ├── __init__.py
+│   │   └── config.py        # 环境变量配置
+│   ├── routers/
+│   │   ├── __init__.py
+│   │   ├── health.py        # 健康检查路由
+│   │   ├── mentors.py       # 导师知识库路由
+│   │   └── chat.py          # AI 对话路由
+│   ├── models/
+│   │   ├── __init__.py
+│   │   └── mentor.py        # Pydantic 数据模型
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── retriever.py     # 检索层（基类 + 实现）
+│   │   └── generator.py     # 生成层（基类 + 实现）
+│   └── data/
+│       ├── __init__.py
+│       └── seed_data.py     # 示例数据
+├── requirements.txt
+├── .env.example
 ```
 
 > 本节保留【暂定】**与框架选型无关**：实际实现为 `demo/backend/app/{routers,services,models,core,data}`，与上面的模块划分不一致，待确定正式目录与模块归属后统一（见 Issue #16）。
