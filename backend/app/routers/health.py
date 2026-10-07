@@ -6,5 +6,6 @@ router = APIRouter(prefix="/test", tags=["health"])
 
 
 @router.get("/hello")
-def hello() -> str:
-    return 'hello world'
+def hello() -> dict:
+    # 课程 demo 心跳接口，是统一信封的唯一例外（见 docs/api.md 第 0 节）
+    return {"message": "hello world"}

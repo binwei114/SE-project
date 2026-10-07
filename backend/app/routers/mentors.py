@@ -1,24 +1,14 @@
-"""导师知识库路由。"""
+"""导师知识库路由（对齐 docs/api.md 第 1 节，路径不含尾斜杠，统一信封）。"""
 
 from typing import Optional
 
-from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Query
 
-from app.models.mentor import Mentor, MentorFilter
+from app.core.errors import ok
+from app.models.mentor import Mentor
 from app.data.seed_data import SEED_MENTORS
 
 router = APIRouter(prefix="/api/mentors", tags=["mentors"])
-
-class ListResponse(BaseModel):
-    code: int = 0
-    message: str = "ok"
-    data: list[Mentor]
-
-class GetResponse(BaseModel):
-    code: int = 0
-    message: str = "ok"
-    data: Mentor
 
 
 def _get_mentors() -> list[Mentor]:
@@ -26,49 +16,38 @@ def _get_mentors() -> list[Mentor]:
     return SEED_MENTORS
 
 
-@router.get("/", response_model=ListResponse)
-def list_mentors(filter: MentorFilter = Query(default=MentorFilter())) -> ListResponse:
+@router.get("")
+def list_mentors(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    college: Optional[str] = Query(default=None),
+    research_direction: Optional[str] = Query(default=None),
+    tag: Optional[str] = Query(default=None),
+) -> dict:
     """分页列出导师条目，支持按学院、研究方向、标签筛选。"""
     mentors = _get_mentors()
 
-    if filter.college:
-        mentors = [m for m in mentors if filter.college in m.college]
-    if filter.major:
-        mentors = [m for m in mentors if filter.major in m.major]
-    if filter.research_direction:
+    if college:
+        mentors = [m for m in mentors if college in m.college]
+    if research_direction:
         mentors = [
             m
             for m in mentors
-            if filter.research_direction in m.research_directions
+            if any(research_direction in d for d in m.research_directions)
         ]
-    if filter.tag:
-        mentors = [m for m in mentors if filter.tag in m.tags]
+    if tag:
+        mentors = [m for m in mentors if any(tag in t for t in m.tags)]
 
-    start = (filter.page - 1) * filter.page_size
-    end = start + filter.page_size
-
-    return ListResponse(
-		code=0,
-		message="ok",
-		data=mentors[start:end],
-	)
-#    return mentors[start:end]
+    total = len(mentors)
+    start = (page - 1) * page_size
+    items = [m.model_dump(mode="json") for m in mentors[start : start + page_size]]
+    return ok({"items": items, "total": total, "page": page, "page_size": page_size})
 
 
-@router.get("/{mentor_id}", response_model=GetResponse)
-def get_mentor(mentor_id: int) -> GetResponse:
+@router.get("/{mentor_id}")
+def get_mentor(mentor_id: int) -> dict:
     """导师条目详情（含标签、课题、主页与论文链接）。"""
-    mentors = _get_mentors()
-    for mentor in mentors:
+    for mentor in _get_mentors():
         if mentor.id == mentor_id:
-            return GetResponse(
-                code=0,
-                message="ok",
-                data=mentor
-            )
-    return GetResponse(
-                code=-1,
-                message=f"Mentor with id {mentor_id} not found",
-                data=None
-            )
-#	raise ValueError(f"Mentor with id {mentor_id} not found")
+            return ok(mentor.model_dump(mode="json"))
+    raise HTTPException(status_code=404, detail="导师条目不存在")

@@ -60,7 +60,7 @@ def _build_references(mentors: list[Mentor]) -> list[dict]:
     return refs
 
 
-@router.post("/", response_model=ChatResponse)
+@router.post("", response_model=ChatResponse)
 def chat(request: ChatRequest) -> ChatResponse:
     """发送用户消息，返回 AI 回答及引用的知识库出处。
 

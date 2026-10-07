@@ -1,3 +1,3 @@
-from app.models.mentor import Mentor, MentorSummary, MentorFilter
+from app.models.mentor import Mentor, Paper
 
-__all__ = ["Mentor", "MentorSummary", "MentorFilter"]
+__all__ = ["Mentor", "Paper"]

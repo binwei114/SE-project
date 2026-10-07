@@ -29,24 +29,3 @@ class Mentor(BaseModel):
     created_by: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
-
-
-class MentorSummary(BaseModel):
-    """列表页用的轻量摘要。"""
-    id: int
-    name: str
-    title: str
-    college: str
-    major: str
-    research_directions: List[str]
-    tags: List[str]
-
-
-class MentorFilter(BaseModel):
-    """筛选参数。"""
-    college: Optional[str] = None
-    major: Optional[str] = None
-    research_direction: Optional[str] = None
-    tag: Optional[str] = None
-    page: int = 1
-    page_size: int = 20
