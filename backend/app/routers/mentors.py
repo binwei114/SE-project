@@ -49,8 +49,5 @@ def get_mentor(mentor_id: int) -> dict:
     for mentor in _get_mentors():
         if mentor.id == mentor_id:
             return ok(mentor.model_dump(mode="json"))
-    return {
-    "code": 404,
-    "message": "导师条目不存在"
-}
-#	raise HTTPException(status_code=404, detail="导师条目不存在")
+
+    raise HTTPException(status_code=404, detail="导师条目不存在")

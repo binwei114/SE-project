@@ -1,9 +1,8 @@
 """FastAPI 应用入口。"""
 
-from fastapi import FastAPI,Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
@@ -44,24 +43,6 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-
-@app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    # 收集字段级错误信息
-    errors = exc.errors()
-#    msg = "; ".join(
-#        f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in errors
-#    ) or "参数校验失败"
-    msg = "参数校验失败"
-
-    return JSONResponse(
-        status_code=422,              # 若希望 HTTP 也是 200，就写 200；想保持 422 就写 422
-        content={
-            "code": 422,
-            "message": msg,
-            "data": {},
-        },
-    )
 
 if __name__ == "__main__":
     import uvicorn
