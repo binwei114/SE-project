@@ -68,7 +68,13 @@ def chat(request: ChatRequest) -> ChatResponse:
     未配置 LLM/embedding key 时自动降级为 mock 实现。
     """
     if not request.message or not request.message.strip():
-        raise HTTPException(status_code=400, detail="message 不能为空")
+        return {
+			
+		"code": 400,
+		"message": "message 不能为空",
+		"data": {},
+	}
+#        raise HTTPException(status_code=400, detail="message 不能为空")
 
     # 检索层
     retriever = KeywordRetriever(SEED_MENTORS)

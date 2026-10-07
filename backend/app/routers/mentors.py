@@ -15,7 +15,6 @@ def _get_mentors() -> list[Mentor]:
     """获取导师列表（第一阶段从示例数据读取）。"""
     return SEED_MENTORS
 
-
 @router.get("")
 def list_mentors(
     page: int = Query(default=1, ge=1),
@@ -50,4 +49,8 @@ def get_mentor(mentor_id: int) -> dict:
     for mentor in _get_mentors():
         if mentor.id == mentor_id:
             return ok(mentor.model_dump(mode="json"))
-    raise HTTPException(status_code=404, detail="导师条目不存在")
+    return {
+    "code": 404,
+    "message": "导师条目不存在"
+}
+#	raise HTTPException(status_code=404, detail="导师条目不存在")
