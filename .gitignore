@@ -17,4 +17,8 @@ venv/
 
 # OS
 .DS_Store
-Thumbs.db"server.log"  
+Thumbs.db
+
+# 运行日志
+server.log
+*.log
