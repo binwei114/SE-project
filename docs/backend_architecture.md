@@ -12,7 +12,7 @@
 
 数据库：PostgreSQL + pgvector【暂定】——结构化存储与向量检索合一，减少部署组件。
 
-LLM 方案（已确定）：调用现有大模型 API + RAG，不做微调。
+LLM 方案（已确定）：调用现有大模型 API + RAG，不做微调。第一阶段接入 **DeepSeek V4.1 Flash**（模型名 `deepseek-flash`，OpenAI 兼容接口，`https://api.deepseek.com`）；未配置 key 或调用失败时自动降级为 mock 生成。
 
 ## 2. 模块划分
 

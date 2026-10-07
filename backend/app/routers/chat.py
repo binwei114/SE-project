@@ -7,7 +7,8 @@ from pydantic import BaseModel, Field
 
 from app.models.mentor import Mentor
 from app.services.retriever import KeywordRetriever
-from app.services.generator import MockGenerator
+from app.services.generator import LLMGenerator, MockGenerator
+from app.core.config import settings
 from app.data.seed_data import SEED_MENTORS
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -75,7 +76,10 @@ def chat(request: ChatRequest) -> ChatResponse:
     references: list[Mentor] = retriever.retrieve(request.message, top_k=top_k)
 
     # 生成层
-    generator = MockGenerator()
+    if settings.LLM_API_KEY and settings.LLM_API_BASE and settings.LLM_MODEL:
+        generator = LLMGenerator(settings.LLM_API_KEY, settings.LLM_API_BASE, settings.LLM_MODEL)
+    else:
+        generator = MockGenerator()
     reply = generator.generate(request.message, references)
 
     # 组装响应
