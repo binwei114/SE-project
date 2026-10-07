@@ -1,6 +1,16 @@
 """
 虚构示例数据——仅用于第一阶段 demo。
 所有人物、主页、论文均为虚构，链接使用保留域名 example.com。
+
+数据移植自前端临时导师库 frontend/mentors/data.ts（11 位虚构导师），
+字段对齐 docs/api.md 第 1.1 节：
+- id 由字符串 slug 转为数字（1-11）；
+- college 由 collegeId 经学院表解析为名称；
+- research_directions 由前端 directions 分类的 mentorIds 归属推导；
+- description 对应前端 intro；tags、topics 直接对应；
+- 前端 papers 含 {title, year}，API 格式为 {title, url}，year 无对应字段未保留；
+- 前端数据无 major、homepage_url：major 统一留空字符串（不虚构，待组内补数据），
+  homepage_url 与 papers.url 按 API 约定使用 example.com 占位。
 """
 
 from datetime import datetime
@@ -8,138 +18,160 @@ from typing import List
 
 from app.models.mentor import Mentor, Paper
 
+_SEED_TIME = datetime(2026, 10, 1)
+
+
+def _mentor(
+    id: int,
+    name: str,
+    title: str,
+    college: str,
+    research_directions: List[str],
+    tags: List[str],
+    description: str,
+    topics: List[str],
+    paper_titles: List[str],
+    slug: str,
+) -> Mentor:
+    return Mentor(
+        id=id,
+        name=name,
+        title=title,
+        college=college,
+        major="",
+        research_directions=research_directions,
+        topics=topics,
+        description=description,
+        homepage_url=f"https://example.com/~{slug}",
+        papers=[
+            Paper(title=t, url=f"https://example.com/papers/{slug}-{i}")
+            for i, t in enumerate(paper_titles, 1)
+        ],
+        tags=tags,
+        status="approved",
+        created_by="seed",
+        created_at=_SEED_TIME,
+        updated_at=_SEED_TIME,
+    )
+
+
 SEED_MENTORS: List[Mentor] = [
-    Mentor(
-        id=1,
-        name="张示例",
-        title="教授",
-        college="信息科学技术学院",
-        major="计算机科学与技术",
-        research_directions=["计算机体系结构", "存算一体"],
-        topics=[
-            "面向大模型推理的存算一体加速器架构",
-            "近存计算中的数据流调度优化",
-        ],
-        description="（虚构）课题组 15 人，每年接收 2-3 名本科生参与科研，要求修过计算机组成原理，欢迎对硬件设计有兴趣的学生联系。",
-        homepage_url="https://example.com/~zhangshili",
-        papers=[
-            Paper(
-                title="A Processing-in-Memory Accelerator for LLM Inference (虚构)",
-                url="https://example.com/papers/zhang-pim-2025",
-            ),
-            Paper(
-                title="Dataflow Scheduling for Near-Memory Computing (虚构)",
-                url="https://example.com/papers/zhang-nmc-2024",
-            ),
-        ],
-        tags=["体系结构", "硬件加速", "适合有数字电路基础的学生"],
-        status="approved",
-        created_by="admin",
-        created_at=datetime(2026, 1, 15),
-        updated_at=datetime(2026, 9, 1),
+    _mentor(
+        id=1, name="温予", title="副教授", college="未来技术学院",
+        research_directions=["生物系统与计算生物学"],
+        tags=["医学成像", "生物医学人工智能"],
+        description="研究医学影像的计算分析方法，探索机器学习在生物医学数据理解中的应用。",
+        topics=["医学影像的表示学习"],
+        paper_titles=["医学影像的联合表示方法（示例）"],
+        slug="wen-yu",
     ),
-    Mentor(
-        id=2,
-        name="李演示",
-        title="副教授",
-        college="信息科学技术学院",
-        major="计算机科学与技术",
-        research_directions=["自然语言处理", "大语言模型"],
-        topics=[
-            "检索增强生成中的幻觉抑制",
-            "中文领域大模型的知识注入方法",
-        ],
-        description="（虚构）课题组 20 人，设有面向本科生的科研训练项目，要求具备 Python 与机器学习基础，提供算力支持。",
-        homepage_url="https://example.com/~liyanshi",
-        papers=[
-            Paper(
-                title="Mitigating Hallucination in RAG via Citation Grounding (虚构)",
-                url="https://example.com/papers/li-rag-2025",
-            )
-        ],
-        tags=["NLP", "大模型", "组内有本科生科研项目"],
-        status="approved",
-        created_by="admin",
-        created_at=datetime(2026, 2, 20),
-        updated_at=datetime(2026, 9, 1),
+    _mentor(
+        id=2, name="叶衡", title="助理教授", college="电子学院",
+        research_directions=["信息、数据、网络与通信科学", "信号处理"],
+        tags=["信号处理", "通信系统"],
+        description="研究通信系统中的信号处理方法，关注复杂环境下的信息传输与感知。",
+        topics=["无线信号的联合感知"],
+        paper_titles=["无线信号的鲁棒估计（示例）"],
+        slug="ye-heng",
     ),
-    Mentor(
-        id=3,
-        name="王样例",
-        title="助理教授",
-        college="信息科学技术学院",
-        major="软件工程",
-        research_directions=["软件工程", "程序分析"],
-        topics=[
-            "大模型辅助代码生成的可靠性评估",
-            "静态程序分析在智能合约审计中的应用",
-        ],
-        description="（虚构）新入职教师，课题组正在扩张，本科生进组门槛相对灵活，特别适合想尽早参与科研的低年级学生。",
-        homepage_url="https://example.com/~wangyangli",
-        papers=[
-            Paper(
-                title="Evaluating Reliability of LLM-Generated Code (虚构)",
-                url="https://example.com/papers/wang-llmcode-2025",
-            )
-        ],
-        tags=["软件工程", "AI4SE", "新入职教师、课题组正在扩张"],
-        status="approved",
-        created_by="admin",
-        created_at=datetime(2026, 3, 10),
-        updated_at=datetime(2026, 9, 1),
+    _mentor(
+        id=3, name="宋研", title="副教授", college="集成电路学院",
+        research_directions=["集成电路"],
+        tags=["集成电路", "低功耗设计"],
+        description="研究集成电路设计，关注计算与传感任务中的低功耗实现。",
+        topics=["低功耗计算电路"],
+        paper_titles=["低功耗计算单元设计（示例）"],
+        slug="song-yan",
     ),
-    Mentor(
-        id=4,
-        name="赵示例",
-        title="副教授",
-        college="信息科学技术学院",
-        major="信息安全",
-        research_directions=["网络安全", "隐私计算"],
-        topics=[
-            "联邦学习中的隐私保护机制",
-            "多方安全计算在数据协作中的应用",
-        ],
-        description="（虚构）课题组 10 人，侧重理论分析与系统实现，欢迎对隐私保护与安全协议有兴趣的学生。",
-        homepage_url="https://example.com/~zhaoshi",
-        papers=[
-            Paper(
-                title="Privacy-Preserving Federated Learning with Differential Privacy (虚构)",
-                url="https://example.com/papers/zhao-priv-2025",
-            )
-        ],
-        tags=["安全", "隐私计算", "联邦学习"],
-        status="approved",
-        created_by="admin",
-        created_at=datetime(2026, 4, 5),
-        updated_at=datetime(2026, 9, 1),
+    _mentor(
+        id=4, name="顾安", title="教授", college="软件与微电子学院",
+        research_directions=["程序设计系统"],
+        tags=["软件工程", "程序分析"],
+        description="研究软件开发与分析方法，关注软件系统的可靠性与维护。",
+        topics=["自动化程序分析"],
+        paper_titles=["面向软件维护的程序分析（示例）"],
+        slug="gu-an",
     ),
-    Mentor(
-        id=5,
-        name="陈演示",
-        title="教授",
-        college="信息科学技术学院",
-        major="计算机科学与技术",
-        research_directions=["人工智能", "计算机视觉"],
-        topics=[
-            "三维视觉与点云处理",
-            "自动驾驶场景理解",
-        ],
-        description="（虚构）课题组 18 人，拥有 GPU 算力池，每年招收 2-4 名本科生，要求具备线性代数与 Python 基础。",
-        homepage_url="https://example.com/~chendemo",
-        papers=[
-            Paper(
-                title="Point Cloud Semantic Segmentation via Transformer (虚构)",
-                url="https://example.com/papers/chen-pc-2025",
-            ),
-            Paper(
-                title="Scene Understanding for Autonomous Driving (虚构)",
-                url="https://example.com/papers/chen-ad-2024",
-            ),
-        ],
-        tags=["AI", "计算机视觉", "三维视觉"],
-        status="approved",
-        created_by="admin",
-        created_at=datetime(2026, 1, 8),
-        updated_at=datetime(2026, 9, 1),
+    _mentor(
+        id=5, name="陆行", title="助理教授", college="智能学院",
+        research_directions=["人工智能", "控制、智能系统与机器人"],
+        tags=["具身智能", "机器人学习", "强化学习"],
+        description="研究智能体与物理环境的交互，探索机器人从视觉观察和操作经验中学习技能的方法，关注感知、决策与动作之间的联系。",
+        topics=["视觉与动作联合建模", "机器人操作技能的仿真到现实迁移"],
+        paper_titles=["基于视觉反馈的机器人操作学习（示例）"],
+        slug="lu-xing",
+    ),
+    _mentor(
+        id=6, name="林知远", title="教授", college="计算机学院",
+        research_directions=["人工智能", "操作系统与网络"],
+        tags=["机器学习", "高效训练", "分布式计算"],
+        description="围绕机器学习模型的训练与部署开展研究，关注算法效率与计算系统之间的联系，探索适用于大规模数据的学习方法。",
+        topics=["面向资源受限场景的模型压缩方法", "分布式学习中的计算与通信优化"],
+        paper_titles=["面向分布式训练的自适应任务调度（示例）", "低资源场景下的模型压缩方法（示例）"],
+        slug="lin-zhiyuan",
+    ),
+    _mentor(
+        id=7, name="沈悦", title="副教授", college="智能学院",
+        research_directions=["人工智能"],
+        tags=["计算机视觉", "多模态学习", "表示学习"],
+        description="研究视觉数据的表示与理解，关注图像、文本等多种信息之间的关联，以及少量标注条件下的模型学习。",
+        topics=["图像与文本的联合表示学习", "少样本视觉识别"],
+        paper_titles=["少样本条件下的跨模态表示学习（示例）"],
+        slug="shen-yue",
+    ),
+    _mentor(
+        id=8, name="周景", title="教授", college="计算机学院",
+        research_directions=["人工智能", "信息、数据、网络与通信科学"],
+        tags=["自然语言处理", "信息检索", "知识增强"],
+        description="研究文本理解与信息检索，关注如何从文档中定位相关知识，并在语言模型应用中提供可追溯的信息依据。",
+        topics=["检索增强生成的证据组织", "长文档语义检索"],
+        paper_titles=["长文档检索中的证据定位（示例）"],
+        slug="zhou-jing",
+    ),
+    _mentor(
+        id=9, name="许清", title="副教授", college="计算机学院",
+        research_directions=["数据库管理系统", "操作系统与网络"],
+        tags=["数据库", "存储系统", "查询优化"],
+        description="研究数据管理与存储系统，关注复杂查询的执行效率，以及数据访问模式与底层存储结构之间的关系。",
+        topics=["混合负载下的查询优化", "面向分析任务的存储布局"],
+        paper_titles=["混合负载下的自适应查询执行（示例）"],
+        slug="xu-qing",
+    ),
+    _mentor(
+        id=10, name="陈墨", title="教授", college="数学科学学院",
+        research_directions=["安全", "理论"],
+        tags=["算法设计", "复杂性", "密码学"],
+        description="研究算法设计与计算问题的理论边界，关注组合优化问题，以及安全计算中的算法与复杂性分析。",
+        topics=["组合优化的近似算法", "隐私计算中的算法分析"],
+        paper_titles=["约束组合优化的近似方法（示例）"],
+        slug="chen-mo",
+    ),
+    _mentor(
+        id=11, name="江宁", title="助理教授", college="前沿交叉学科研究院",
+        research_directions=["计算机图形学", "人机交互"],
+        tags=["人机交互", "可视化", "交互设计"],
+        description="研究人如何借助交互工具理解复杂信息，关注数据可视化与交互系统的设计和实验评估。",
+        topics=["科研文献的交互可视化", "探索式数据分析工具"],
+        paper_titles=["面向文献探索的交互可视化工具（示例）"],
+        slug="jiang-ning",
+    ),
+    # 体系结构方向：为对话验收用例 C1（单导师命中）/C3（多出处比较）提供检索目标
+    _mentor(
+        id=12, name="秦朗", title="教授", college="计算机学院",
+        research_directions=["计算机体系结构与工程"],
+        tags=["体系结构", "硬件加速", "存算一体"],
+        description="研究面向大模型推理的硬件加速结构，关注计算与存储之间的数据搬移开销，欢迎修过计算机组成原理、对硬件设计有兴趣的学生联系。",
+        topics=["面向大模型推理的存算一体加速器结构", "近存计算中的数据流调度优化"],
+        paper_titles=["面向大模型推理的存算一体加速结构（示例）", "近存计算的数据流调度优化（示例）"],
+        slug="qin-lang",
+    ),
+    _mentor(
+        id=13, name="季远", title="副教授", college="计算机学院",
+        research_directions=["计算机体系结构与工程", "操作系统与网络"],
+        tags=["体系结构", "并行计算"],
+        description="研究多核与众核处理器的体系结构，关注缓存一致性与片上互连的性能瓶颈。",
+        topics=["多核处理器的缓存一致性协议", "片上网络的拥塞控制"],
+        paper_titles=["众核处理器缓存一致性协议研究（示例）"],
+        slug="ji-yuan",
     ),
 ]
