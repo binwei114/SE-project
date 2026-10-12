@@ -21,6 +21,7 @@ backend/
 │   ├── core/
 │   │   ├── __init__.py
 │   │   └── config.py        # 环境变量配置
+│   │   └── errors.py        # 异常处理配置
 │   ├── routers/
 │   │   ├── __init__.py
 │   │   ├── health.py        # 健康检查路由

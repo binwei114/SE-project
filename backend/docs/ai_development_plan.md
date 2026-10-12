@@ -37,6 +37,7 @@ demo/backend/
 │   ├── core/
 │   │   ├── __init__.py
 │   │   └── config.py            # 环境变量配置（Settings 类）
+│   │   └── errors.py        # 异常处理配置
 │   ├── routers/
 │   │   ├── __init__.py          # 汇总导出所有 router
 │   │   ├── health.py            # GET /test/hello
