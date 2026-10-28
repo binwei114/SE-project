@@ -4,6 +4,7 @@
 > 未通过项开 GitHub Issue 跟踪。本文件登记判定结论、组内决定与证据位置。
 >
 > 执行：审查测试负责人（温昊麟）；本文件随各项修复合并逐项更新。
+> 版本：v1.0（阶段一结项，2026-10-28）
 
 ## 1. 组内决定（2026-10-07）
 
@@ -60,7 +61,7 @@
 | A2 | 通过 | `docs/spec/api.md` v1.0 已冻结，后端负责人与审查测试已签字；**前端负责人签字未补**，组内决定不阻塞本阶段 |
 | A3 / A4 | 通过 | `/test/hello` 返回 `{"message":"hello world"}`；前端同名页面渲染 "hello world" |
 | A5 | 未产出 | 仓库无 UI 设计稿；组内接受为遗留项 |
-| A6 | 通过 | `docs/deliverables/phase1/软件需求说明书.md`、`docs/deliverables/phase1/软件项目开发计划.md`、`docs/plans/ai_development_plan.md` v0.2、`docs/deliverables/phase1/assets/课堂报告PPT.pptx` 均在库 |
+| A6 | 通过 | `docs/baseline/软件需求说明书.md`、`docs/baseline/软件项目开发计划.md`、`docs/plans/ai_development_plan.md` v0.2、`docs/deliverables/phase1/assets/课堂报告PPT.pptx` 均在库 |
 | A7 | 通过 | `AGENTS.md` Git 规范 + `docs/plans/development_plan.md` 第 4 节；Collaborators / Kanban 由组长确认 |
 | A8 | 未产出 | `docs/spec/backend_architecture.md` 第 4 节无兼容性结论；组内接受为遗留项 |
 | B1 | 通过 | `backend/app/{core,routers,services,models,data}` 分层；`.env.example` 占位；无真实密钥 |
@@ -84,3 +85,8 @@
 
 - 可不阻塞因素：A5（UI 设计稿）、A8（部署兼容性结论）、A2 前端签字、#18（测试/CI）、以及 4.3 的细节问题；
 - 上述遗留项统一在迭代一开头处理或明确放弃，不在本阶段继续跟踪。
+
+## 5. 结项
+
+- 2026-10-28：阶段一结项。A2 签字补齐（前端负责人已勾选），A5（UI 设计稿）、A8（部署兼容性结论）作为遗留项随迭代一处理或明确放弃。
+- 本记录与 `docs/process/phase1/acceptance.md` v1.0 一并归档，不再追加修订。
