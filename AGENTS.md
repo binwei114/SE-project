@@ -37,16 +37,19 @@ SE-project/
 ├── docs/              # 全部项目文档，入口见 docs/README.md
 │   ├── spec/          # 活文档：需求、接口契约、前后端架构、功能设计
 │   ├── plans/         # 开发计划与 AI 辅助开发计划
-│   ├── deliverables/  # 课程交付物（按阶段冻结，含 PPT 与图）
+│   ├── baseline/      # 项目基线：正式需求说明书与开发计划（含图）
+│   ├── deliverables/  # 阶段汇报材料（PPT 等）
 │   ├── process/       # 验收标准、验收记录、复跑记录（只增不改）
-│   └── logs/          # 开发日志与实现记录
+│   └── logs/          # 开发日志，按 frontend/ backend/ 分层
 ├── frontend/          # 前端工程（Vue 3 + Vite + TypeScript）
 └── backend/           # 后端工程（FastAPI）
 ```
 
 ## 常用命令
 
-【暂定】（代码框架搭建后补充，例如 `npm run dev` / `uvicorn ...` / 测试命令）
+- 前端：`cd frontend` 后 `npm run dev`（开发，默认 `localhost:5173`）、`npm run type-check`、`npm run build`
+- 后端：`cd backend` 后 `.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
+- 测试：暂无自动化测试与 CI（Issue #18）；改动后以接口实测 + `npm run type-check` 为准
 
 ## 文档索引
 
@@ -56,9 +59,11 @@ SE-project/
 - 接口契约：`docs/spec/api.md`（前后端共同维护，冻结后方可改实现）
 - 架构：`docs/spec/backend_architecture.md`、`docs/spec/frontend_architecture.md`
 - 功能设计：`docs/spec/features/chat.md`（AI 对话窗口框架版）
+- 迭代一 RAG 方案：`docs/spec/backend_RAG开发计划.md`
+- 第二阶段 OOA/OOD 模型：`docs/spec/整体模块与数据关系模型(草案).md`
 - 计划：`docs/plans/development_plan.md`、`docs/plans/ai_development_plan.md`
 - 第一阶段验收：`docs/process/phase1/acceptance.md`（通过标准）、`docs/process/phase1/acceptance_record.md`（判定与复跑记录）
-- 课程交付物：`docs/deliverables/phase1/`（需求说明书、开发计划、PPT 与用况图/甘特图）
+- 项目基线：`docs/baseline/`（软件需求说明书、软件项目开发计划与图）；阶段汇报材料：`docs/deliverables/phase1/`（PPT）
 
 维护规则：
 
