@@ -36,8 +36,8 @@ SE-project/
 ├── README.md
 ├── docs/              # 全部项目文档，入口见 docs/README.md
 │   ├── spec/          # 活文档：需求、接口契约、前后端架构、功能设计
-│   ├── plans/         # 开发计划与 AI 辅助开发计划
-│   ├── baseline/      # 项目基线：正式需求说明书与开发计划（含图）
+│   ├── plans/         # 实时/迭代计划（如迭代一 RAG 方案）
+│   ├── baseline/      # 项目基线：课程提交件、整体项目指南（含图）
 │   ├── deliverables/  # 阶段汇报材料（PPT 等）
 │   ├── process/       # 验收标准、验收记录、复跑记录（只增不改）
 │   └── logs/          # 开发日志，按 frontend/ backend/ 分层
@@ -59,11 +59,11 @@ SE-project/
 - 接口契约：`docs/spec/api.md`（前后端共同维护，冻结后方可改实现）
 - 架构：`docs/spec/backend_architecture.md`、`docs/spec/frontend_architecture.md`
 - 功能设计：`docs/spec/features/chat.md`（AI 对话窗口框架版）
-- 迭代一 RAG 方案：`docs/spec/backend_RAG开发计划.md`
+- 迭代一 RAG 方案：`docs/plans/backend_RAG开发计划.md`
 - 第二阶段 OOA/OOD 模型：`docs/spec/整体模块与数据关系模型(草案).md`
-- 计划：`docs/plans/development_plan.md`、`docs/plans/ai_development_plan.md`
+- 项目指南：`docs/baseline/项目开发指南.md`、`docs/baseline/AI辅助开发指南.md`
 - 第一阶段验收：`docs/process/phase1/acceptance.md`（通过标准）、`docs/process/phase1/acceptance_record.md`（判定与复跑记录）
-- 项目基线：`docs/baseline/`（软件需求说明书、软件项目开发计划与图）；阶段汇报材料：`docs/deliverables/phase1/`（PPT）
+- 项目基线：`docs/baseline/`（提交件：软件需求说明书、软件项目开发计划；现行指南：项目开发指南、AI 辅助开发指南；含图）；阶段汇报材料：`docs/deliverables/phase1/`（PPT）
 
 维护规则：
 
@@ -86,5 +86,5 @@ SE-project/
 
 ## AI 协作约定
 
-- 使用 AI 辅助开发的流程与分工见 `docs/plans/ai_development_plan.md`。
+- 使用 AI 辅助开发的流程与分工见 `docs/baseline/AI辅助开发指南.md`。
 - 各阶段需留存 AI 使用过程性文档（会话记录、评审记录），存入 `docs/`。

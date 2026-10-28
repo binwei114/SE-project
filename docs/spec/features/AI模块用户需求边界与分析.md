@@ -1,9 +1,9 @@
 # AI 模块用户需求边界分析（第二阶段 OOA 前置）
 
 > 版本：v0.6（2026-10-28，分支 `feature/ai-module-boundary-analysis`；新增 §6 工程定位）。
-> 入库修订（2026-10-28）：① 修正目录重构后失效的路径引用（`docs/spec/…`、`docs/plans/…`、`docs/baseline/assets/…`）；② C1/D5 补写游客过渡口径、A5 补写"第一阶段实现事实"限定、§6.2 版本纪律改为入库后时态。A/B/C 层界定、D1–D17 清单、图中编号与其余结论均未改动。
+> 入库修订（2026-10-28）：① 修正目录重构后失效的路径引用（统一为 `docs/spec/…`、`docs/baseline/…` 等仓库相对路径）；② C1/D5 补写游客过渡口径、A5 补写"第一阶段实现事实"限定、§6.2 版本纪律改为入库后时态。A/B/C 层界定、D1–D17 清单、图中编号与其余结论均未改动。
 > 负责人：AI 模块用户需求边界 + 分析图（孙铭泽）。
-> 上游依据：`docs/spec/requirements.md`、`docs/spec/api.md` 第 3 节（v1.0 已冻结）、`docs/spec/features/chat.md`（第一阶段切片）、`docs/spec/backend_architecture.md`、`docs/plans/development_plan.md`、`docs/baseline/assets/甘特图.png`、`docs/baseline/assets/用况图.png`。
+> 上游依据：`docs/spec/requirements.md`、`docs/spec/api.md` 第 3 节（v1.0 已冻结）、`docs/spec/features/chat.md`（第一阶段切片）、`docs/spec/backend_architecture.md`、`docs/baseline/项目开发指南.md`、`docs/baseline/assets/甘特图.png`、`docs/baseline/assets/用况图.png`。
 > 本文为第二阶段（OOA/OOD，10/8–11/12）面向对象分析的输入之一：界定 AI 模块（F1）的用户需求边界，并给出边界分析图与迭代演进过程。
 > 标注【暂定】处为组内尚未最终确认的内容。
 > 定稿约定：本文不包含具体代码问题与代码级引用，边界问题一律以需求/行为规格表述。
@@ -38,7 +38,7 @@ AI 模块 = F1「AI 对话窗口」：基于知识库的 RAG 问答与导师推�
 gantt
     dateFormat YYYY-MM-DD
     axisFormat %m/%d
-    title AI 模块相关迭代过程（依据 `docs/baseline/assets/甘特图.png` 与 `docs/plans/development_plan.md`）
+    title AI 模块相关迭代过程（依据 `docs/baseline/assets/甘特图.png` 与 `docs/baseline/项目开发指南.md`）
     section 阶段一 立项与需求
     对话 UI 与 AI 辅助 demo          :done, 2026-09-15, 2026-10-08
     section 阶段二 OOA/OOD
