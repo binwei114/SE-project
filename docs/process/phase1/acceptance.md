@@ -1,7 +1,7 @@
 # 第一阶段验收标准
 
 > 版本：v0.2（2026-10-28 修订：B4 展示口径放宽为分组展示，明确对话历史仅要求服务端不落库）。标注【暂定】的条目需组会确认。
-> 对应开发计划 `docs/development_plan.md` 第一阶段（9/15 – 10/8，文档 10/15 前提交）。
+> 对应开发计划 `docs/plans/development_plan.md` 第一阶段（9/15 – 10/8，文档 10/15 前提交）。
 > 验收执行：审查测试负责人（温昊麟）按本标准逐项核验并留存记录。
 
 ## 1. 范围说明
@@ -22,23 +22,23 @@
 
 | # | 交付物 | 通过标准 | 截止 |
 |---|--------|----------|------|
-| A1 | 后端技术栈选型结论 | 组会形成明确结论并更新 `docs/backend_architecture.md`，去除选型相关【暂定】标记 | 10/4 |
-| A2 | 接口文档最小集冻结 | `docs/api.md` 中 `/test/hello`、`GET /api/mentors`、`POST /api/chat` 三个接口的请求/响应字段定义完整，前后端负责人均确认 | 10/4 |
+| A1 | 后端技术栈选型结论 | 组会形成明确结论并更新 `docs/spec/backend_architecture.md`，去除选型相关【暂定】标记 | 10/4 |
+| A2 | 接口文档最小集冻结 | `docs/spec/api.md` 中 `/test/hello`、`GET /api/mentors`、`POST /api/chat` 三个接口的请求/响应字段定义完整，前后端负责人均确认 | 10/4 |
 | A3 | 后端 demo | 后端服务可启动；`GET /test/hello` 返回 `hello world`；提供启动说明（README 或 docs） | 10/6 |
 | A4 | 前端 demo | 前端工程可启动；`/test/hello` 页面显示 hello world | 10/6 |
-| A5 | 系统 UI 设计稿 | 覆盖 `docs/frontend_architecture.md` 第 2 节的核心页面（至少：AI 对话首页、导师库浏览、导师详情） | 10/7 |
+| A5 | 系统 UI 设计稿 | 覆盖 `docs/spec/frontend_architecture.md` 第 2 节的核心页面（至少：AI 对话首页、导师库浏览、导师详情） | 10/7 |
 | A6 | 阶段文档 | 开发计划、需求说明书、AI 辅助开发计划、课堂报告 PPT 初稿完成（10/7）；提交版完成（10/15） | 10/7 / 10/15 |
 | A7 | 仓库协作就绪 | Collaborators 全员加入；分支策略书面化（`main` 保持可部署，功能分支经 PR 合入 `main`）；Kanban（GitHub Projects）可用 | 10/6 |
-| A8 | 部署调研结论 | 确认课程服务器 CPU 架构；给出 pgvector 镜像兼容性结论（可行 / 需源码构建 / 备选方案），记录于 `docs/backend_architecture.md` | 10/8 |
+| A8 | 部署调研结论 | 确认课程服务器 CPU 架构；给出 pgvector 镜像兼容性结论（可行 / 需源码构建 / 备选方案），记录于 `docs/spec/backend_architecture.md` | 10/8 |
 
 ## 3. B 类：项目框架验收标准
 
 | # | 交付物 | 通过标准 |
 |---|--------|----------|
-| B1 | 后端骨架 | 按 `docs/backend_architecture.md` 模块划分建目录；配置经环境变量注入（含 `.env.example`），仓库中无任何真实密钥；`GET /test/hello` 与 B3、B4 所需接口可运行 |
-| B2 | 前端骨架 | 按 `docs/frontend_architecture.md` 建目录；路由含 `/`、`/mentors`、`/mentors/:id`、`/test/hello`；API 封装层与 `docs/api.md` 对齐 |
-| B3 | AI 对话窗口（框架版） | 按 `docs/feature_chat_mvp.md` 的验收标准逐项通过 |
-| B4 | 导师库展示（简化版） | 导师库是**独立于 AI 对话首页的 `/mentors` 路由页面**（为迭代一的浏览与筛选功能预留演进空间）：以列表**按学院（或研究方向）分组**展示示例导师条目——首次进入默认展示首个院系，经院系/方向目录可访问全部条目，条目含名称、职称与标签（学院/方向由分组标题体现）；`/mentors/:id` 展示条目详情（标签、课题、主页与论文链接）；数据来自后端 `GET /api/mentors` 接口（示例数据）；**筛选/排序非本阶段要求**，已实现部分记为"超出最低要求"；示例数据均为虚构人物（见 `docs/feature_chat_mvp.md` 第 4 节数据规范） |
+| B1 | 后端骨架 | 按 `docs/spec/backend_architecture.md` 模块划分建目录；配置经环境变量注入（含 `.env.example`），仓库中无任何真实密钥；`GET /test/hello` 与 B3、B4 所需接口可运行 |
+| B2 | 前端骨架 | 按 `docs/spec/frontend_architecture.md` 建目录；路由含 `/`、`/mentors`、`/mentors/:id`、`/test/hello`；API 封装层与 `docs/spec/api.md` 对齐 |
+| B3 | AI 对话窗口（框架版） | 按 `docs/spec/features/chat.md` 的验收标准逐项通过 |
+| B4 | 导师库展示（简化版） | 导师库是**独立于 AI 对话首页的 `/mentors` 路由页面**（为迭代一的浏览与筛选功能预留演进空间）：以列表**按学院（或研究方向）分组**展示示例导师条目——首次进入默认展示首个院系，经院系/方向目录可访问全部条目，条目含名称、职称与标签（学院/方向由分组标题体现）；`/mentors/:id` 展示条目详情（标签、课题、主页与论文链接）；数据来自后端 `GET /api/mentors` 接口（示例数据）；**筛选/排序非本阶段要求**，已实现部分记为"超出最低要求"；示例数据均为虚构人物（见 `docs/spec/features/chat.md` 第 4 节数据规范） |
 
 ## 4. B 类范围裁剪原则【暂定】
 

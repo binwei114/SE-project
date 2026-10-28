@@ -4,7 +4,7 @@
 
 ## 1. 项目目标
 
-构建面向本科生的科研方向与导师规划选择平台（Web 应用），详见 `docs/requirements.md`。
+构建面向本科生的科研方向与导师规划选择平台（Web 应用），详见 `docs/spec/requirements.md`。
 
 ## 2. 里程碑（对齐课程五阶段）
 

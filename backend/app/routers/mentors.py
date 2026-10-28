@@ -1,4 +1,4 @@
-"""导师知识库路由（对齐 docs/api.md 第 1 节，路径不含尾斜杠，统一信封）。"""
+"""导师知识库路由（对齐 docs/spec/api.md 第 1 节，路径不含尾斜杠，统一信封）。"""
 
 from typing import Optional
 

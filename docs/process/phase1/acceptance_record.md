@@ -1,6 +1,6 @@
 # 第一阶段验收记录
 
-> 依据 `docs/phase1_acceptance.md` 第 5 节"验收方式"：验收记录（通过/不通过 + 证据）存档至 `docs/`，
+> 依据 `docs/process/phase1/acceptance.md` 第 5 节"验收方式"：验收记录（通过/不通过 + 证据）存档至 `docs/`，
 > 未通过项开 GitHub Issue 跟踪。本文件登记判定结论、组内决定与证据位置。
 >
 > 执行：审查测试负责人（温昊麟）；本文件随各项修复合并逐项更新。
@@ -9,7 +9,7 @@
 
 | 事项 | 决定 | 落点 |
 |---|---|---|
-| 分支策略 | **不设 `dev` 分支**，以 `main` 为开发主分支：功能开 `feature/*`，经 Pull Request 合入 `main` | `docs/phase1_acceptance.md` A7、`AGENTS.md` Git 规范（Issue #9） |
+| 分支策略 | **不设 `dev` 分支**，以 `main` 为开发主分支：功能开 `feature/*`，经 Pull Request 合入 `main` | `docs/process/phase1/acceptance.md` A7、`AGENTS.md` Git 规范（Issue #9） |
 | `master` / `main` 口径 | `AGENTS.md` 原写"`master` 保持可部署"，但仓库默认分支为 `main`，且从未存在 `master` / `dev` 引用 → 文档笔误，已更正为 `main` | `AGENTS.md`（Issue #9） |
 | A6 课堂报告 PPT | 不纳入 Issue 跟踪 | — |
 | A7 Collaborators / GitHub Projects Kanban | 已确认 Collaborators 全员加入、Kanban 可用 | 本记录第 2 节 |
@@ -21,20 +21,20 @@
   `main` / `backend_demo` / `frontend/base` / `frontend/chat` / `frontend/mentors`，无 `dev` → **不通过**。
 - **修订后**通过标准：*Collaborators 全员加入；分支策略书面化（`main` 保持可部署，功能分支经 PR 合入 `main`）；Kanban（GitHub Projects）可用*。
 - 证据：
-  1. `docs/phase1_acceptance.md` 的 A7 行（已修订）
+  1. `docs/process/phase1/acceptance.md` 的 A7 行（已修订）
   2. `AGENTS.md` Git 规范：`main` 保持可部署；每个功能开 `feature/*` 分支，经 PR 合并
-  3. `docs/development_plan.md` 第 4 节"GitHub 仓库：Collaborators 全员加入、分支策略、Kanban"已勾选
+  3. `docs/plans/development_plan.md` 第 4 节"GitHub 仓库：Collaborators 全员加入、分支策略、Kanban"已勾选
   4. Collaborators 与 Kanban 由组长确认可用
 - 结论：**通过**。
 
 ## 3. 其余验收项状态（概览）
 
-缺陷的复现步骤、证据与修复建议见 GitHub Issue **#4–#21**；本地草案与总览见 `docs/issues/phase1/00-index.md`。
+缺陷的复现步骤、证据与修复建议见 GitHub Issue **#4–#21**；本地 Issue 索引不再入库维护。
 
 | 类别 | 状态 |
 |---|---|
 | A 类（课程交付物） | A1 / A2 / A3 / A4 / A6 / A7 通过；A5（#21）、A8（#11）未产出，组内接受为遗留项（见第 4 节） |
-| B 类（项目框架） | B1 / B2 / B3 / B4 通过（口径见 `docs/phase1_acceptance.md` v0.2、`docs/feature_chat_mvp.md` v0.2） |
+| B 类（项目框架） | B1 / B2 / B3 / B4 通过（口径见 `docs/process/phase1/acceptance.md` v0.2、`docs/spec/features/chat.md` v0.2） |
 | 跨项 | #13（尾斜杠 307）保留但规范路径直连 200；#14、#15、#17、#20 已闭环；#18（无测试/CI）仍开放，记为遗留 |
 
 > 本节状态于 2026-10-28 第三轮复跑后更新，逐项证据见第 4 节；仍作为阶段总结与 AI 使用报告的素材。
@@ -42,7 +42,7 @@
 ## 4. 第三轮复跑与最终判定（2026-10-28）
 
 > 触发：前后端代码全部合入 `main` 后的全量复跑。组内同时决定放宽两条口径并落到标准文档：
-> B4 展示口径（`docs/phase1_acceptance.md` v0.2）、对话历史存储口径（`docs/feature_chat_mvp.md` v0.2）。
+> B4 展示口径（`docs/process/phase1/acceptance.md` v0.2）、对话历史存储口径（`docs/spec/features/chat.md` v0.2）。
 
 ### 4.1 方法与证据
 
@@ -56,21 +56,21 @@
 
 | 项 | 结论 | 关键证据 |
 |---|---|---|
-| A1 | 通过 | `docs/backend_architecture.md` v0.2 第 1 节选型结论（FastAPI） |
-| A2 | 通过 | `docs/api.md` v1.0 已冻结，后端负责人与审查测试已签字；**前端负责人签字未补**，组内决定不阻塞本阶段 |
+| A1 | 通过 | `docs/spec/backend_architecture.md` v0.2 第 1 节选型结论（FastAPI） |
+| A2 | 通过 | `docs/spec/api.md` v1.0 已冻结，后端负责人与审查测试已签字；**前端负责人签字未补**，组内决定不阻塞本阶段 |
 | A3 / A4 | 通过 | `/test/hello` 返回 `{"message":"hello world"}`；前端同名页面渲染 "hello world" |
 | A5 | 未产出 | 仓库无 UI 设计稿；组内接受为遗留项 |
-| A6 | 通过 | `docs/软件需求说明书.md`、`docs/软件项目开发计划.md`、`docs/ai_development_plan.md` v0.2、`docs/课堂报告PPT.pptx` 均在库 |
-| A7 | 通过 | `AGENTS.md` Git 规范 + `docs/development_plan.md` 第 4 节；Collaborators / Kanban 由组长确认 |
-| A8 | 未产出 | `docs/backend_architecture.md` 第 4 节无兼容性结论；组内接受为遗留项 |
+| A6 | 通过 | `docs/deliverables/phase1/软件需求说明书.md`、`docs/deliverables/phase1/软件项目开发计划.md`、`docs/plans/ai_development_plan.md` v0.2、`docs/deliverables/phase1/assets/课堂报告PPT.pptx` 均在库 |
+| A7 | 通过 | `AGENTS.md` Git 规范 + `docs/plans/development_plan.md` 第 4 节；Collaborators / Kanban 由组长确认 |
+| A8 | 未产出 | `docs/spec/backend_architecture.md` 第 4 节无兼容性结论；组内接受为遗留项 |
 | B1 | 通过 | `backend/app/{core,routers,services,models,data}` 分层；`.env.example` 占位；无真实密钥 |
-| B2 | 通过 | 4 条路由（`/`、`/mentors`、`/mentors/:id`、`/test/hello`）均可渲染；`vue-tsc` 与构建通过；导师页面实际位于 `frontend/mentors/`，与 `docs/frontend_architecture.md` 第 3 节的 `src/views` 约定不符（记录为目录偏差） |
+| B2 | 通过 | 4 条路由（`/`、`/mentors`、`/mentors/:id`、`/test/hello`）均可渲染；`vue-tsc` 与构建通过；导师页面实际位于 `frontend/mentors/`，与 `docs/spec/frontend_architecture.md` 第 3 节的 `src/views` 约定不符（记录为目录偏差） |
 | B3 | 通过 | C1（秦朗/季远）、C2（`no_relevant_info:true`）、C3（多出处）、C4（出处 `/mentors/12` 可跳转渲染）、C5（mock 降级）、C6（400/422 均为信封）、C7（`session_id` 原样回显） |
 | B4 | 通过 | 数据来自 `GET /api/mentors`（13 条 / 8 院系），默认展示首个院系 5 条，经院系/方向目录可访问其余条目；`/mentors/:id` 详情完整；`/mentors/999` 显示"未找到该导师" |
 
 ### 4.3 本轮补充观察（不影响判定）
 
-1. `docs/api.md` 与 `docs/feature_chat_mvp.md` 的示例数据（"张示例""李演示"）与后端种子数据（13 位）已脱节，按文档示例问法复跑会得到"知识库中暂无相关信息"。
+1. `docs/spec/api.md` 与 `docs/spec/features/chat.md` 的示例数据（"张示例""李演示"）与后端种子数据（13 位）已脱节，按文档示例问法复跑会得到"知识库中暂无相关信息"。
 2. mock 生成在 `major` 为空时输出 "计算机学院 ）"（多一个空格）。
 3. 关键词检索双向子串匹配，`top_k` 取全部种子；"教授"会把 13 位全部召回，"有哪些导师""我想进组做科研"则召回为空。
 4. `references[].field` 恒为 `research_directions`，即使 snippet 取自 `topics` / `description`。

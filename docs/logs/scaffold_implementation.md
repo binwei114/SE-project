@@ -3,7 +3,7 @@
 日期：2026-10-06。
 
 本次使用 AI 辅助搭建 Vue 3 + TypeScript + Vite 前端工程，目录遵循
-`docs/frontend_architecture.md`。接入 Vue Router、Pinia 和 Element Plus。
+`docs/spec/frontend_architecture.md`。接入 Vue Router、Pinia 和 Element Plus。
 
 实现 `/test/hello` 页面，直接展示 `hello world`，不依赖后端；
 首页、导师库和导师详情路由暂为占位页面。本次不实现聊天或导师业务接口。
@@ -20,6 +20,6 @@ Inter 仅声明为首选字体，未引入字体文件，未安装时使用后�
 
 根据用户指定的 GuiDrs 浏览页参考，调整为白色顶部导航与浅灰内容区，
 统一内容宽度、标题间距和导航选中状态，移除阶段口号与装饰性字距。
-视觉约定记录于 `docs/frontend_architecture.md`，业务功能范围不扩展。
+视觉约定记录于 `docs/spec/frontend_architecture.md`，业务功能范围不扩展。
 
 按用户要求将主按钮、顶栏品牌与导航选中态改为 `#94070A`，同步红色悬停与浅红选中背景。

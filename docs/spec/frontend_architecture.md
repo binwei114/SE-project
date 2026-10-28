@@ -27,7 +27,7 @@
 ```
 frontend/
 ├── src/
-│   ├── api/        # 接口封装（与 docs/api.md 对齐）
+│   ├── api/        # 接口封装（与 docs/spec/api.md 对齐）
 │   ├── views/      # 页面
 │   ├── components/ # 组件（对话窗口、导师卡片、筛选器等）
 │   ├── router/     # 路由
@@ -39,7 +39,7 @@ frontend/
 
 ## 4. 约定
 
-- 接口数据以 `docs/api.md` 为准；后端未完成时可先用 mock 数据开发。
+- 接口数据以 `docs/spec/api.md` 为准；后端未完成时可先用 mock 数据开发。
 - 组件化：对话窗口、导师卡片、标签筛选器等封装为可复用组件。
 - 代码规范：ESLint + Prettier（脚手架自带）【暂定】。
 

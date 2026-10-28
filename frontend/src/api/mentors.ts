@@ -1,4 +1,4 @@
-// 导师知识库接口封装，对齐 docs/api.md 第 1 节（统一信封、路径无尾斜杠）。
+// 导师知识库接口封装，对齐 docs/spec/api.md 第 1 节（统一信封、路径无尾斜杠）。
 
 export interface MentorPaper {
   title: string

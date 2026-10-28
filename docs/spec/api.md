@@ -151,7 +151,7 @@ Content-Type: application/json
 - LLM/embedding 未配置或不可用：降级为 mock 生成，响应结构不变；LLM 已接入 DeepSeek V4.1 Flash（`deepseek-flash`），配置见 `.env`；
 - 参数非法（空 `message`、缺字段、非 JSON 请求体等）：HTTP 400/422，响应体为信封 `{ "code": 400, "message": "message 不能为空", "data": {} }`（`message` 为可读中文原因，与第 0 节错误格式一致）。
 
-详细设计与验收用例见 `docs/feature_chat_mvp.md`。
+详细设计与验收用例见 `docs/spec/features/chat.md`。
 
 ## 4. 用户与认证
 
