@@ -190,9 +190,9 @@ app/
 {
   "session_id": "frontend-or-backend-generated",
   "messages": [
-    { "role": "user", "content": "我想做 NLP 方向的科研", "ts": "2026-10-12T10:00:00Z", "cited": [] },
+    { "role": "user", "content": "我想做 NLP 方向的科研", "ts": "2026-10-12T10:00:00Z", "citations": [] },
     { "role": "assistant", "content": "知识库中 NLP 方向有李演示老师……", "citations": [2] },
-    { "role": "user", "content": "最好有面向本科生的项目", "ts": "2026-10-12T10:01:00Z", "cited": [] }
+    { "role": "user", "content": "最好有面向本科生的项目", "ts": "2026-10-12T10:01:00Z", "citations": [] }
   ]
 }
 ```
