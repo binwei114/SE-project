@@ -65,6 +65,7 @@
 | `docs/process/phase1/acceptance_record.md` | 验收判定、组内决定、第三轮复跑与最终结论 | v1.0（结项，含遗留项） |
 | `docs/process/phase1/2026-10-07-rerun.md` | 第一、二轮独立复跑的原始记录 | 归档，保留当时的路径与结论 |
 | `docs/process/phase1/2026-10-28-docs-restructure-map.md` | docs 重构前后文件对照（路径映射，不含文档内容） | 归档 |
+| `docs/process/phase2/acceptance.md` | 第二阶段验收标准 | v0.1 初稿（2026-10-28，待组会评审，未冻结） |
 
 ## 7. `docs/logs/` 开发日志
 
