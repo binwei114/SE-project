@@ -20,11 +20,11 @@
 
 | 层 | 选型 | 状态 |
 |---|---|---|
-| 前端 | Vue 3 + Vite + TypeScript，UI 库 Element Plus | 【暂定】 |
+| 前端 | Vue 3 + Vite + TypeScript，UI 库 Element Plus | 已确定（2026-10-28 组会） |
 | 后端 | FastAPI（已确定；备选 Spring Boot 未采用） | 已确定 |
-| 数据库 | PostgreSQL + pgvector（结构化存储 + 向量检索合一） | 【暂定】 |
+| 数据库 | PostgreSQL + pgvector（结构化存储 + 向量检索合一） | 已确定（2026-10-28 组会） |
 | LLM | 现有大模型 API + RAG，不做微调 | 已确定 |
-| 部署 | 课程提供的云服务器（真武 810E，非 x86 架构，镜像兼容性待验证） | 【暂定】 |
+| 部署 | 课程提供的云服务器（真武 810E，非 x86 架构，镜像兼容性待验证） | 已确定（镜像兼容性见 A8 / Issue #11） |
 
 详见 `docs/spec/backend_architecture.md` 与 `docs/spec/frontend_architecture.md`。
 
@@ -60,7 +60,7 @@ SE-project/
 - 架构：`docs/spec/backend_architecture.md`、`docs/spec/frontend_architecture.md`
 - 功能设计：`docs/spec/features/chat.md`（AI 对话窗口框架版）
 - 迭代一 RAG 方案：`docs/plans/backend_RAG开发计划.md`
-- 第二阶段 OOA/OOD 模型：`docs/spec/整体模块与数据关系模型(草案).md`
+- 第二阶段 OOA/OOD 模型：`docs/spec/整体模块与数据关系模型.md`（v1.0 冻结）
 - 项目指南：`docs/baseline/项目开发指南.md`、`docs/baseline/AI辅助开发指南.md`
 - 第一阶段验收：`docs/process/phase1/acceptance.md`（通过标准）、`docs/process/phase1/acceptance_record.md`（判定与复跑记录）
 - 项目基线：`docs/baseline/`（提交件：软件需求说明书、软件项目开发计划；现行指南：项目开发指南、AI 辅助开发指南；含图）；阶段汇报材料：`docs/deliverables/phase1/`（PPT）
@@ -68,6 +68,7 @@ SE-project/
 维护规则：
 
 - 验收口径只写在 `docs/process/<阶段>/acceptance.md`，其他文档引用而不复制；
+- 文档冻结状态以 `docs/README.md` 的状态列与 `docs/process/phase2/2026-10-28-freeze.md` 为准；冻结件改动须评审并升版本号；
 - `docs/process/` 与 `docs/logs/` 只增不改，按轮次或日期命名，不再改写历史记录中的旧路径。
 
 ## Git 规范

@@ -1,9 +1,11 @@
 # AI 模块用户需求边界分析（第二阶段 OOA 前置）
 
-> 版本：v0.6（2026-10-28，分支 `feature/ai-module-boundary-analysis`；新增 §6 工程定位）。
+> 版本：v1.0 冻结（2026-10-28 组会评审通过；冻结前为 v0.6 入库版，分支 `feature/ai-module-boundary-analysis`，新增 §6 工程定位）。
 > 入库修订（2026-10-28）：① 修正目录重构后失效的路径引用（统一为 `docs/spec/…`、`docs/baseline/…` 等仓库相对路径）；② C1/D5 补写游客过渡口径、A5 补写"第一阶段实现事实"限定、§6.2 版本纪律改为入库后时态。A/B/C 层界定、D1–D17 清单、图中编号与其余结论均未改动。
+> 冻结范围：A/B/C 三层界定、D1–D17 边界收敛清单、§5 AI 与检索的区分、§6 工程定位，以及边界分析图结论。
+> 未决项：D7/D8/D13/D14 与 C2 保留天数、C10 输入长度与频控阈值等参数仍标【待定】，保留为 OOD 期决策入口——冻结不表示这些参数已定案；改动须经 AI 模块负责人与审查测试确认并升版本号。
 > 负责人：AI 模块用户需求边界 + 分析图（孙铭泽）。
-> 上游依据：`docs/spec/requirements.md`、`docs/spec/api.md` 第 3 节（v1.0 已冻结）、`docs/spec/features/chat.md`（第一阶段切片）、`docs/spec/backend_architecture.md`、`docs/baseline/项目开发指南.md`、`docs/baseline/assets/甘特图.png`、`docs/baseline/assets/用况图.png`。
+> 上游依据：`docs/spec/requirements.md`（v0.4 冻结）、`docs/spec/api.md` 第 3 节（v1.1 已冻结）、`docs/spec/features/chat.md`（第一阶段切片）、`docs/spec/backend_architecture.md`、`docs/baseline/项目开发指南.md`、`docs/baseline/assets/甘特图.png`、`docs/baseline/assets/用况图.png`。
 > 本文为第二阶段（OOA/OOD，10/8–11/12）面向对象分析的输入之一：界定 AI 模块（F1）的用户需求边界，并给出边界分析图与迭代演进过程。
 > 标注【暂定】处为组内尚未最终确认的内容。
 > 定稿约定：本文不包含具体代码问题与代码级引用，边界问题一律以需求/行为规格表述。
@@ -206,7 +208,7 @@ flowchart TB
 
 本项目为北京大学 2026 年秋季《软件工程》课程第 6 组实践项目：面向本科生的科研方向与导师规划选择平台（Web 应用）。平台由三部分构成：标签化导师知识库（客观信息、上传经审核入库，F2/F4）、AI 对话问答与推荐（F1，本文对象）、浏览筛选与收藏对比（F3/F6）。架构上支持全校，首版仅录入信息科学技术学院数据。
 
-AI 模块在系统中的位置：知识库是平台资产，AI 是其上的自然语言使用方式（见 §5）；上游依赖知识库条目（经 F4 审核入库，仅 approved 可检索，C6）与用户体系（北大账号登录，B5），下游服务学生的选导决策。技术形态：后端 FastAPI（已确定），LLM 走现有大模型 API + RAG、不做微调（已确定），PostgreSQL + pgvector、前端 Vue 3【暂定】。
+AI 模块在系统中的位置：知识库是平台资产，AI 是其上的自然语言使用方式（见 §5）；上游依赖知识库条目（经 F4 审核入库，仅 approved 可检索，C6）与用户体系（北大账号登录，B5），下游服务学生的选导决策。技术形态：后端 FastAPI（已确定），LLM 走现有大模型 API + RAG、不做微调（已确定），PostgreSQL + pgvector、前端 Vue 3（均已确定）。
 
 ### 6.2 文档自身工程定位
 
