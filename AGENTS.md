@@ -57,7 +57,7 @@ SE-project/
 - 架构：`docs/spec/backend_architecture.md`、`docs/spec/frontend_architecture.md`
 - 功能设计：`docs/spec/features/chat.md`（AI 对话窗口框架版）
 - 计划：`docs/plans/development_plan.md`、`docs/plans/ai_development_plan.md`
-- 第一阶段验收：`docs/process/phase1/acceptance.md`（通过标准）、`acceptance_record.md`（判定与复跑记录）
+- 第一阶段验收：`docs/process/phase1/acceptance.md`（通过标准）、`docs/process/phase1/acceptance_record.md`（判定与复跑记录）
 - 课程交付物：`docs/deliverables/phase1/`（需求说明书、开发计划、PPT 与用况图/甘特图）
 
 维护规则：
