@@ -1,4 +1,4 @@
-"""统一响应信封与异常处理（对齐 docs/api.md 第 0 节）。
+"""统一响应信封与异常处理（对齐 docs/spec/api.md 第 0 节）。
 
 除 /test/hello 外，所有响应（含错误）均为信封格式：
 { "code": int, "message": str, "data": dict }

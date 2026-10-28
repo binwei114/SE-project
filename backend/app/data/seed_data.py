@@ -3,7 +3,7 @@
 所有人物、主页、论文均为虚构，链接使用保留域名 example.com。
 
 数据移植自前端临时导师库 frontend/mentors/data.ts（11 位虚构导师），
-字段对齐 docs/api.md 第 1.1 节：
+字段对齐 docs/spec/api.md 第 1.1 节：
 - id 由字符串 slug 转为数字（1-11）；
 - college 由 collegeId 经学院表解析为名称；
 - research_directions 由前端 directions 分类的 mentorIds 归属推导；

@@ -1,6 +1,6 @@
 # 前端架构说明
 
-> 版本：v0.1（第一阶段草稿，标注【暂定】处待组内确认）
+> 版本：v0.2（第二阶段，2026-10-28：补记目录现状；标注【暂定】处待组内确认）
 
 ## 1. 技术选型【暂定】
 
@@ -27,7 +27,7 @@
 ```
 frontend/
 ├── src/
-│   ├── api/        # 接口封装（与 docs/api.md 对齐）
+│   ├── api/        # 接口封装（与 docs/spec/api.md 对齐）
 │   ├── views/      # 页面
 │   ├── components/ # 组件（对话窗口、导师卡片、筛选器等）
 │   ├── router/     # 路由
@@ -37,9 +37,11 @@ frontend/
 └── vite.config.ts
 ```
 
+> **目录现状（2026-10-28）**：导师库与详情页实际位于 `frontend/mentors/`（`MentorLibrary.vue`、`MentorDetail.vue`、`data.ts`、`style.css`），由 `frontend/src/router/index.ts` 跨目录引入，与上述 `src/views`、`src/components` 约定不一致。本阶段不改前端代码，迭代一迁移或在此固化，二者择一。
+
 ## 4. 约定
 
-- 接口数据以 `docs/api.md` 为准；后端未完成时可先用 mock 数据开发。
+- 接口数据以 `docs/spec/api.md` 为准；后端未完成时可先用 mock 数据开发。
 - 组件化：对话窗口、导师卡片、标签筛选器等封装为可复用组件。
 - 代码规范：ESLint + Prettier（脚手架自带）【暂定】。
 

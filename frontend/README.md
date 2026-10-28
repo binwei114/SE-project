@@ -32,7 +32,7 @@ npm run preview
 
 ## 目录
 
-- `src/api/`：后端接口封装，后续按 `docs/api.md` 实现。
+- `src/api/`：后端接口封装，后续按 `docs/spec/api.md` 实现。
 - `src/views/`：路由页面。
 - `src/components/`：共享组件。
 - `src/router/`：路由定义。
