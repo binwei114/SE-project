@@ -1,4 +1,7 @@
-/.sandbox-tmp
+# 临时文件
+.sandbox-tmp/
+tmp/
+docs/tmp/
 
 # 环境变量与密钥
 .env
