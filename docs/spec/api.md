@@ -158,7 +158,7 @@ Content-Type: application/json
   "title": "副教授",
   "college": "信息科学技术学院",
   "major": "计算机科学与技术",
-  "research_directions": ["自然语言处理"],
+  "research_directions": ["人工智能"],
   "topics": ["检索增强生成"],
   "description": "课题组简介（客观信息，可含招生情况与进组要求）",
   "homepage_url": "https://example.com/~example",

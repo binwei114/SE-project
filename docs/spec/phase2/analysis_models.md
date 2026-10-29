@@ -43,8 +43,8 @@ flowchart LR
 ```
 
 - 参与者：游客、注册用户；本期均公开可用。
-- `UC2` 依赖后端签发 `session_id`；`UC3` 对应 `references[]`；`UC4` 对应 `no_relevant_info=true`；`UC5` 对应 C7 拒答；`UC6` 对应 LLM/embedding 不可用时的降级。
-- C1–C7 是 `docs/spec/phase1/chat.md` 第 6 节的**验收用例**，不是 UC 编号；本图 UC1–UC6 与 C1–C7 的对应见 §8。
+- `UC2` 依赖后端签发 `session_id`；`UC3` 对应 `references[]`；`UC4` 对应 `no_relevant_info=true`；`UC5` 对应 **AI 边界 C7（拒答主观评价）**；`UC6` 对应 LLM/embedding 不可用时的降级。
+- `P1-C1…P1-C6` 是 `docs/spec/phase1/chat.md` 第 6 节的验收用例；`P1-C7`（旧语义：重启后旧会话视为新会话）已被 `api.md` v1.2 §3 的 **410/TTL** 取代，映射到 §6.1 会话状态图，不再作为独立用况。AI 边界分析的 C7（拒答）与本表 `P1-C7` 不是同一个编号，引用时写 `AI-C7`。
 
 ## 3. F2/F4 用况图
 
@@ -278,11 +278,11 @@ flowchart TB
 
 | 视图 | 图 | 覆盖用例 | 接口/落点 |
 |---|---|---|---|
-| F1 用况图 | §2 | C1–C7 | `POST /api/chat` |
+| F1 用况图 | §2 | `P1-C1`–`P1-C6`、`AI-C7` | `POST /api/chat` |
 | F2/F4 用况图 | §3 | UC-01–05、KB-01–07、T01–T10 | `/api/mentors`、`/api/review/**` |
 | 类图 | §4 | 全部 | `api.md` §1.1/§2.7、`database_schema.md` |
-| F1 顺序图 | §5 | C1–C7 | `api.md` §3、`backend_RAG开发计划.md` §2 |
-| 会话状态图 | §6.1 | C7、D4 | `api.md` §3（410/TTL） |
+| F1 顺序图 | §5 | `P1-C1`–`P1-C6`、`AI-C7` | `api.md` §3、`backend_RAG开发计划.md` §2 |
+| 会话状态图 | §6.1 | `P1-C7`（v1.2 410/TTL）、D4 | `api.md` §3 |
 | 条目状态图 | §6.2 | KB-04–06、UC-03/UC-05（UC-04 迭代二） | `api.md` §2、`database_schema.md` §4 |
 | 包图 | §7 | 全部 | `backend_architecture.md` §2、`frontend_architecture.md` §3 |
 
