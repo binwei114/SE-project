@@ -72,7 +72,7 @@
 | `docs/process/phase1/acceptance_record.md` | 第一阶段验收判定/复跑/结论 | v1.0（归档） |
 | `docs/process/phase1/2026-10-07-rerun.md` | 第一、二轮复跑原始记录 | 归档 |
 | `docs/process/phase2/acceptance.md` | 第二阶段验收标准（A1–A10） | v0.4（2026-10-30 执行基线；评审后冻结 v1.0） |
-| `docs/process/phase2/2026-10-30-acceptance-record.md` | 2026-10-30 验收记录（A2 通过、A4 形式项豁免与证据边界） | v1.0（组内确认） |
+| `docs/process/phase2/2026-10-30-acceptance-record.md` | 2026-10-30 验收记录（A2 通过、A4 形式项/验证项豁免与证据边界） | v1.0（组内确认） |
 | `docs/process/phase2/2026-10-28-decision-list.md` | 待决问题清单（只增不改） | 归档；10/30 已追加结论索引 |
 | `docs/process/phase2/2026-10-28-freeze.md` | 2026-10-28 冻结记录 | 归档；v1.1 已于 10/30 降回草案，见新 freeze/errata |
 | `docs/process/phase2/2026-10-30-decisions.md` | 第二阶段执行基线决策（D1–D30） | **v1.0 执行基线**（组内确认后生效；签字后补） |
@@ -90,7 +90,7 @@
 ## 8. 已知遗留（文档层面）
 
 1. **A5 提交页**：Figma 已有首页/对话/导师库/详情，提交页未出稿；按 `frontend_architecture.md` §2.3 的字段—状态说明实现，后续补视觉稿。
-2. **v1.2 签字**：2026-10-29 组内确认已生效，三方签字后补；A2 已通过，A4 形式项按 `2026-10-30-acceptance-record.md` 豁免并 11/12 前补证据；v1.1 已降回草案，不再补签。
+2. **v1.2 签字**：2026-10-29 组内确认已生效，三方签字后补；A2 已通过，A4 形式项（签字）与验证项（示例复跑）按 `2026-10-30-acceptance-record.md` 豁免并 11/12 前补证据；v1.1 已降回草案，不再补签。
 3. **示例数据**：`api.md` v1.2 与 RAG 计划的示例已改用 seed 实际姓名；`phase1/chat.md` 为归档件，历史示例（张示例/李演示）保留，不作为复跑依据。
 4. **部署**：A6 环境已确认（PAI-DSW x86_64 无 Docker）；`scripts/bootstrap_pg.sh` 已提供，实机编译/启动证据待补。
 5. **测试**：无自动化测试与 CI；本期补 pytest 冒烟测试与演示脚本（待补）。
