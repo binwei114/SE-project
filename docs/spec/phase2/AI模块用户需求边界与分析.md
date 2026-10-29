@@ -5,7 +5,7 @@
 > 冻结范围：A/B/C 三层界定、D1–D17 边界收敛清单、§5 AI 与检索的区分、§6 工程定位，以及边界分析图结论。
 > 未决项：D7/D8/D13/D14 与 C2 保留天数、C10 输入长度与频控阈值等参数仍标【待定】，保留为 OOD 期决策入口——冻结不表示这些参数已定案；改动须经 AI 模块负责人与审查测试确认并升版本号。
 > 负责人：AI 模块用户需求边界 + 分析图（孙铭泽）。
-> 上游依据：`docs/spec/requirements.md`（v0.4 冻结）、`docs/spec/api.md` 第 3 节（v1.1 已冻结）、`docs/spec/features/chat.md`（第一阶段切片）、`docs/spec/backend_architecture.md`、`docs/baseline/项目开发指南.md`、`docs/baseline/assets/甘特图.png`、`docs/baseline/assets/用况图.png`。
+> 上游依据：`docs/spec/requirements.md`（v0.4 冻结）、`docs/spec/api.md` 第 3 节（v1.1 已冻结）、`docs/spec/phase1/chat.md`（第一阶段切片）、`docs/spec/backend_architecture.md`、`docs/baseline/项目开发指南.md`、`docs/baseline/assets/甘特图.png`、`docs/baseline/assets/用况图.png`。
 > 本文为第二阶段（OOA/OOD，10/8–11/12）面向对象分析的输入之一：界定 AI 模块（F1）的用户需求边界，并给出边界分析图与迭代演进过程。
 > 标注【暂定】处为组内尚未最终确认的内容。
 > 定稿约定：本文不包含具体代码问题与代码级引用，边界问题一律以需求/行为规格表述。
@@ -62,14 +62,14 @@ gantt
 
 | # | 边界维度 | 界定 | 依据 |
 |---|---|---|---|
-| A1 | 输入边界 | 单轮、纯文本、无多轮上下文。`message` 必填（去首尾空白非空）；`session_id` 可选，前端生成、后端原样返回；`history` 等其他字段收到即忽略不报错 | `docs/spec/api.md` §3（已冻结）；`docs/spec/features/chat.md` §2.1 |
-| A2 | 输出边界 | 回答必须附知识库出处；检索不到时 `reply` 固定为「知识库中暂无相关信息」、`references` 为空、`no_relevant_info: true`，不允许编造 | `docs/spec/api.md` §3 行为约定；`docs/spec/requirements.md` N3；`docs/spec/features/chat.md` §3.3 |
-| A3 | 用户角色边界 | 第一阶段接口无鉴权、游客可用；用户体系实现后收紧为登录用户（演进见 C1、B5）。约束条件是 API 成本与滥用控制 | `docs/spec/api.md` §3 权限列；`docs/spec/features/chat.md` §7 已确认 |
+| A1 | 输入边界 | 单轮、纯文本、无多轮上下文。`message` 必填（去首尾空白非空）；`session_id` 可选，前端生成、后端原样返回；`history` 等其他字段收到即忽略不报错 | `docs/spec/api.md` §3（已冻结）；`docs/spec/phase1/chat.md` §2.1 |
+| A2 | 输出边界 | 回答必须附知识库出处；检索不到时 `reply` 固定为「知识库中暂无相关信息」、`references` 为空、`no_relevant_info: true`，不允许编造 | `docs/spec/api.md` §3 行为约定；`docs/spec/requirements.md` N3；`docs/spec/phase1/chat.md` §3.3 |
+| A3 | 用户角色边界 | 第一阶段接口无鉴权、游客可用；用户体系实现后收紧为登录用户（演进见 C1、B5）。约束条件是 API 成本与滥用控制 | `docs/spec/api.md` §3 权限列；`docs/spec/phase1/chat.md` §7 已确认 |
 | A4 | 内容素材边界 | 生成素材限于知识库中客观、可核实的导师信息（学院、专业、方向、课题、主页、论文、简介）；不含对真实教师的主观评价 | `AGENTS.md` 禁忌；`docs/spec/requirements.md` §1.2 |
-| A5 | 会话/记忆边界 | 对话历史不持久化，服务重启后旧 `session_id` 视为新会话；当前无用户画像与兴趣标签积累（演进见 C2）。注：本行为第一阶段实现事实，持久化结论已由 C2 决策取代，二者不构成口径冲突 | `docs/spec/features/chat.md` §2.1；`docs/spec/api.md` §3；验收用例 C7 |
-| A6 | 检索边界 | 检索当前为关键词匹配方式，向量检索待接入（迭代一）；检索返回条数上限（Top-K）取值待定（见 D8） | `docs/spec/features/chat.md` §4.2【暂定】 |
-| A7 | 推荐能力边界 | 当前为「检索 + 生成」式客观问答，非个性化推荐（无画像、无标签、无行为输入）；个性化属迭代二 | `docs/spec/requirements.md` F1/迭代规划；`docs/spec/features/chat.md` §2.2 |
-| A8 | 降级与可用性边界 | LLM 服务未配置或调用失败时降级为 mock 生成，响应结构不变、服务仍可启动；降级模式回答质量为模板拼接水平 | `docs/spec/features/chat.md` §4.2；`docs/spec/api.md` §3 |
+| A5 | 会话/记忆边界 | 对话历史不持久化，服务重启后旧 `session_id` 视为新会话；当前无用户画像与兴趣标签积累（演进见 C2）。注：本行为第一阶段实现事实，持久化结论已由 C2 决策取代，二者不构成口径冲突 | `docs/spec/phase1/chat.md` §2.1；`docs/spec/api.md` §3；验收用例 C7 |
+| A6 | 检索边界 | 检索当前为关键词匹配方式，向量检索待接入（迭代一）；检索返回条数上限（Top-K）取值待定（见 D8） | `docs/spec/phase1/chat.md` §4.2【暂定】 |
+| A7 | 推荐能力边界 | 当前为「检索 + 生成」式客观问答，非个性化推荐（无画像、无标签、无行为输入）；个性化属迭代二 | `docs/spec/requirements.md` F1/迭代规划；`docs/spec/phase1/chat.md` §2.2 |
+| A8 | 降级与可用性边界 | LLM 服务未配置或调用失败时降级为 mock 生成，响应结构不变、服务仍可启动；降级模式回答质量为模板拼接水平 | `docs/spec/phase1/chat.md` §4.2；`docs/spec/api.md` §3 |
 
 ### 3.2 B 层：已确认的未来演进（第二阶段 OOA 应建模）
 
@@ -116,7 +116,7 @@ gantt
 |---|---|---|---|
 | D4 | session_id 语义重定义 | 从「前端生成、后端透传」变为后端可识别的会话键（签发方、有效期、与北大账号绑定）；`docs/spec/api.md` §3 已冻结，变更须走冻结流程：前后端负责人 + 审查测试确认并升版本号 | Issue #20、B1、B5 |
 | D5 | 游客可用性与成本控制 | 已决策：AI 对话需北大账号登录，游客保留浏览/筛选等简单功能（C1、B5）；过渡：用户体系建立前仍对游客开放（同 C1 过渡口径）；余下收敛：登录上线窗口、AI 调用限制方式与阈值（C10） | C1、B5、A3、C10 |
-| D6 | 上下文轮数 N 与 token 成本上限 | `docs/spec/features/chat.md` §7 开放问题 2；至少确定默认值与配置方式 | B1 |
+| D6 | 上下文轮数 N 与 token 成本上限 | `docs/spec/phase1/chat.md` §7 开放问题 2；至少确定默认值与配置方式 | B1 |
 | D7 | embedding 选型与保管 | 向量检索是迭代一 pgvector 接入的前置，也是迭代二推荐质量的基础 | A6 |
 | D8 | Top-K 取值统一 | 文档暂定 K=3；接入向量检索时一并落地为配置驱动 | A6 |
 
@@ -192,7 +192,7 @@ flowchart TB
 | # | 维度 | 单纯检索（F3） | AI 对话（F1） |
 |---|---|---|---|
 | R1 | 交互门槛 | 用户需理解受控词表与标签体系，自行构造筛选条件 | 自然语言直接表达模糊诉求（如「想找做硬件加速的方向」），语义到条目的映射由系统完成 |
-| R2 | 跨条目综合 | 返回条目列表，不做比较与建议 | 同时引用多条目生成对比性回答（如「A 和 B 的方向有什么区别，我该怎么选」，对应 `docs/spec/features/chat.md` 验收用例 C3） |
+| R2 | 跨条目综合 | 返回条目列表，不做比较与建议 | 同时引用多条目生成对比性回答（如「A 和 B 的方向有什么区别，我该怎么选」，对应 `docs/spec/phase1/chat.md` 验收用例 C3） |
 | R3 | 个性化能力 | 无用户模型，同一查询对所有用户结果相同 | 多轮上下文（B1）→ 兴趣标签（B2）→ 基于对话上下文的推荐（B3），用户模型随对话逐步收敛 |
 | R4 | 诚实性设计 | 命中即展示，无结果时仅空列表 | 查无结果明确告知且不编造（A2）、拒绝生成主观评价（C7）、回答附免责定位（C8）——卖点为「可信」而非「更聪明」 |
 

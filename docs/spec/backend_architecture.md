@@ -1,6 +1,6 @@
 # 后端架构说明
 
-> 版本：v0.4（2026-10-28：第 1 节数据库选型去【暂定】，RAG 计划已冻结为 v1.0；第 3 节依据《docs/plans/backend_RAG开发计划.md》v1.0。历史：v0.3 第二阶段第 3 节 RAG 细化；v0.2 第一阶段第 1 节技术选型已结论）
+> 版本：v0.4（2026-10-28：第 1 节数据库选型去【暂定】，RAG 计划已冻结为 v1.0；第 3 节依据《docs/spec/phase2/backend_RAG开发计划.md》v1.0。历史：v0.3 第二阶段第 3 节 RAG 细化；v0.2 第一阶段第 1 节技术选型已结论）
 
 ## 1. 技术选型
 
@@ -50,11 +50,11 @@ backend/
 ├── .env.example
 ```
 
-> 【2026-10-19 更新】实际实现已落位 `backend/app/{routers,services,models,core,data}`，与上面模块划分一致（`core/errors.py` 已实现，另含 `app/dependencies.py` 依赖注入），Issue #16 的目录归属问题已解决。整体模块与数据关系模型详见 `docs/spec/整体模块与数据关系模型.md`。
+> 【2026-10-19 更新】实际实现已落位 `backend/app/{routers,services,models,core,data}`，与上面模块划分一致（`core/errors.py` 已实现，另含 `app/dependencies.py` 依赖注入），Issue #16 的目录归属问题已解决。整体模块与数据关系模型详见 `docs/spec/phase2/整体模块与数据关系模型.md`。
 
 ## 3. RAG 流程【2026-10-19 修改：v0.2 的 4 步线性流程已细化为 6 步管线】
 
-> 修改依据：《docs/plans/backend_RAG开发计划.md》（第二阶段 OOA/OOD 产物）。原「检索不到相关条目时返回明确提示，不允许模型编造」的约束继续有效。完整分步设计（输入/处理/输出/模块归属/降级策略）、数据结构与开放问题见该计划文档；整体模块与数据关系见 `docs/spec/整体模块与数据关系模型.md`。
+> 修改依据：《docs/spec/phase2/backend_RAG开发计划.md》（第二阶段 OOA/OOD 产物）。原「检索不到相关条目时返回明确提示，不允许模型编造」的约束继续有效。完整分步设计（输入/处理/输出/模块归属/降级策略）、数据结构与开放问题见该计划文档；整体模块与数据关系见 `docs/spec/phase2/整体模块与数据关系模型.md`。
 
 ### 3.1 管线总览
 
@@ -80,7 +80,7 @@ backend/
 
 ### 3.3 降级原则
 
-各层 LLM / embedding 不可用或未配置 key 时逐层降级（总结退化为原始 message、向量检索退化为关键词匹配 `KeywordRetriever`、重排序退化为相似度排序 + 模板化理由、生成退化为 mock 拼装），**响应结构均不变**；检索不到时 `no_relevant_info: true`，不允许编造。降级总表见《docs/plans/backend_RAG开发计划.md》第 5 节。
+各层 LLM / embedding 不可用或未配置 key 时逐层降级（总结退化为原始 message、向量检索退化为关键词匹配 `KeywordRetriever`、重排序退化为相似度排序 + 模板化理由、生成退化为 mock 拼装），**响应结构均不变**；检索不到时 `no_relevant_info: true`，不允许编造。降级总表见《docs/spec/phase2/backend_RAG开发计划.md》第 5 节。
 
 ## 4. 部署
 

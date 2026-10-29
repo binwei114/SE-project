@@ -1,6 +1,6 @@
 # 功能文档：AI 对话窗口（框架版 / F1 第一阶段切片）
 
-> 版本：v0.3（2026-10-28：标注阶段一已验收；迭代一 RAG 方案另见 `docs/plans/backend_RAG开发计划.md` 与 `docs/spec/api.md` 第 6 节）。
+> 版本：v0.3（2026-10-28：标注阶段一已验收；迭代一 RAG 方案另见 `docs/spec/phase2/backend_RAG开发计划.md` 与 `docs/spec/api.md` 第 6 节）。
 > 状态：**第一阶段已验收**；本文档作为阶段一切片归档基线，多轮与重排序由迭代一文档覆盖。
 > 本文档定义第一阶段要实现的 AI 对话窗口的范围、设计与验收标准。
 > 上游依据：`docs/spec/requirements.md` F1、`docs/spec/api.md` 第 3 节、`docs/spec/backend_architecture.md` 第 3 节。

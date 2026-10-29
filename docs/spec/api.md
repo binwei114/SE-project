@@ -159,7 +159,7 @@ Content-Type: application/json
 - LLM/embedding 未配置或不可用：降级为 mock 生成，响应结构不变；LLM 已接入 DeepSeek V4.1 Flash（`deepseek-flash`），配置见 `.env`；
 - 参数非法（空 `message`、缺字段、非 JSON 请求体等）：HTTP 400/422，响应体为信封 `{ "code": 400, "message": "message 不能为空", "data": {} }`（`message` 为可读中文原因，与第 0 节错误格式一致）。
 
-详细设计与验收用例见 `docs/spec/features/chat.md`。
+详细设计与验收用例见 `docs/spec/phase1/chat.md`。
 
 ## 4. 用户与认证
 
@@ -171,7 +171,7 @@ Content-Type: application/json
 
 ## 6. 第二阶段细化契约（2026-10-28 随 v1.1 冻结）
 
-> 依据：`docs/plans/backend_RAG开发计划.md`（多轮对话 + 上下文总结 + 向量检索 + LLM 重排序管线）。
+> 依据：`docs/spec/phase2/backend_RAG开发计划.md`（多轮对话 + 上下文总结 + 向量检索 + LLM 重排序管线）。
 > 约定：6.1–6.3 已并入 v1.1 冻结范围（分别对应第 3 节、第 2 节、第 1 节 `POST /api/mentors`）；保留本节作为变更点、示例与决策的集中说明。信封格式、错误格式、路径不含尾斜杠等第 0 节通用约定继续适用。
 
 ### 6.1 `POST /api/chat`（多轮版，已并入第 3 节，v1.1 冻结）
@@ -185,7 +185,7 @@ Content-Type: application/json
 }
 ```
 
-- `session_id` ▲（已冻结）：由「原样返回」升级为**多轮会话上下文键**。前端在同一会话的多轮请求中传相同值；未传入时后端视为单轮独立请求，行为兼容原单轮行为。会话历史持久化方案仍为开放问题（见 `docs/plans/backend_RAG开发计划.md` §7 第 1 条）。
+- `session_id` ▲（已冻结）：由「原样返回」升级为**多轮会话上下文键**。前端在同一会话的多轮请求中传相同值；未传入时后端视为单轮独立请求，行为兼容原单轮行为。会话历史持久化方案仍为开放问题（见 `docs/spec/phase2/backend_RAG开发计划.md` §7 第 1 条）。
 - `message`、其他字段的行为与第 3 节一致。
 
 响应（成功，HTTP 200，code = 0）：

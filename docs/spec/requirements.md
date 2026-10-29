@@ -75,8 +75,8 @@
 已确认（阶段一，2026-10-28 收敛）：
 
 - 后端技术栈：FastAPI（见 `docs/spec/backend_architecture.md` 第 1 节）。
-- 游客可使用 AI 对话：阶段一接口无鉴权，用户体系就绪后再收紧（见 `docs/spec/features/chat.md` 第 7 节）。
-- 对话历史：服务端落库保存（2026-10-28 更正确认；`docs/spec/features/chat.md` 第 2.1 节的"服务端不持久化、前端本地暂存"仅为第一阶段临时实现，后续移除前端存储【暂定】；存储介质、保留时长等开放问题见 `docs/plans/backend_RAG开发计划.md` 第 7 节）。
+- 游客可使用 AI 对话：阶段一接口无鉴权，用户体系就绪后再收紧（见 `docs/spec/phase1/chat.md` 第 7 节）。
+- 对话历史：服务端落库保存（2026-10-28 更正确认；`docs/spec/phase1/chat.md` 第 2.1 节的"服务端不持久化、前端本地暂存"仅为第一阶段临时实现，后续移除前端存储【暂定】；存储介质、保留时长等开放问题见 `docs/spec/phase2/backend_RAG开发计划.md` 第 7 节）。
 
 仍未定：
 
