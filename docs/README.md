@@ -29,7 +29,7 @@
 |---|---|---|---|
 | `docs/spec/requirements.md` | 活文档 | 需求规格（功能 F1–F7、非功能 N1–N5、优先级） | **v0.4 冻结**（2026-10-28 组会通过，第二阶段需求基线） |
 | `docs/spec/api.md` | 活文档 | 接口契约；冻结第 0 节、第 1 节导师库（含 `POST /api/mentors`）、第 2 节审核、第 3 节 AI 对话（多轮版）与 `/test/hello` | **v1.1 冻结**（2026-10-28；v1.0 于 2026-10-07 三方签字）；第 4、5 节仍【暂定】 |
-| `docs/spec/backend_architecture.md` | 活文档 | 后端分层、RAG 流程、选型与部署 | v0.4（2026-10-28，第 1 节数据库选型去【暂定】）；第 4 节部署兼容性结论待补（A8） |
+| `docs/spec/backend_architecture.md` | 活文档 | 后端分层、RAG 流程、选型与部署 | v0.5（2026-10-29，仅更新遗留项与验证目标归属）；第 4 节部署兼容性结论待补（本轮验证目标） |
 | `docs/spec/frontend_architecture.md` | 活文档 | 页面规划、目录结构、接口与状态约定 | v0.3（2026-10-28，技术选型去【暂定】并补记目录现状） |
 | `docs/spec/phase1/chat.md` | 归档 | AI 对话窗口（框架版）范围、接口细化、RAG 伪数据库、C1–C7 验收用例 | v0.3（阶段一已验收，归档基线，仅追溯） |
 | `docs/spec/phase2/整体模块与数据关系模型.md` | 阶段分析 | 第二阶段 OOA/OOD：系统上下文、模块关系、数据关系、演进路线 | **v1.0 冻结**（2026-10-28 组会通过；原 v0.1 草案改名定稿） |
@@ -68,7 +68,8 @@
 | `docs/process/phase1/acceptance.md` | 第一阶段验收标准（A 类课程交付物 + B 类项目框架） | v1.0（阶段一结项归档） |
 | `docs/process/phase1/acceptance_record.md` | 验收判定、组内决定、第三轮复跑与最终结论 | v1.0（结项，含遗留项） |
 | `docs/process/phase1/2026-10-07-rerun.md` | 第一、二轮独立复跑的原始记录 | 归档，保留当时的路径与结论 |
-| `docs/process/phase2/acceptance.md` | 第二阶段验收标准 | v0.2 初稿（2026-10-28 修订；组会已评审，本次不冻结） |
+| `docs/process/phase2/acceptance.md` | 第二阶段验收标准（A1–A10，按 OOA→OOD→契约→交互→实现→汇报排列） | v0.3（2026-10-29 重排并修订；拟 11/05 评审后冻结 v1.0） |
+| `docs/process/phase2/2026-10-28-decision-list.md` | 第二阶段待决问题清单（唯一载体：已定案、待决、事务项） | 入库即冻结，只增不改 |
 | `docs/process/phase2/2026-10-28-freeze.md` | 2026-10-28 组会冻结记录（冻结件、版本、冻结范围、未决项、改动规则） | 归档；后续冻结按日期另建记录 |
 
 ## 7. `docs/logs/` 开发日志
@@ -82,8 +83,8 @@
 
 ## 8. 已知遗留（文档层面）
 
-1. A5（UI 设计稿）、A8（部署兼容性结论）未产出，已作为第一阶段遗留项记录（见 `docs/process/phase1/acceptance_record.md` 第 4 节）。
-2. `docs/spec/api.md` 第 4 节用户与认证、第 5 节收藏与对比仍为【暂定】，随迭代补充；v1.1 的三方签字待补（见该文"冻结记录"）；`docs/spec/backend_architecture.md` 第 4 节容器化部署方式待确认（A8）。
+1. A5（UI 设计稿）未产出，已作为第一阶段遗留项记录（见 `docs/process/phase1/acceptance_record.md` 第 4 节）；部署兼容性结论转为本轮验证目标（材料已到位），见 `docs/process/phase2/acceptance.md` A6。
+2. `docs/spec/api.md` 第 4 节用户与认证、第 5 节收藏与对比仍为【暂定】，随迭代补充；v1.1 的三方签字待补（见该文"冻结记录"）；`docs/spec/backend_architecture.md` 第 4 节容器化部署方式与镜像兼容性待确认（本轮验证目标）。
 3. `docs/spec/api.md`、`docs/spec/phase1/chat.md` 的示例数据（"张示例""李演示"）与后端种子数据（13 位）已脱节，按文档示例复跑会得到"知识库中暂无相关信息"。
-4. 无自动化测试与 CI（Issue #18）；前端导师页面目录与架构文档不一致（见 `docs/spec/frontend_architecture.md` 第 3 节现状说明）。
+4. 无自动化测试与 CI；前端导师页面目录与架构文档不一致（见 `docs/spec/frontend_architecture.md` 第 3 节现状说明）。
 5. 第二阶段材料仍缺：阶段二课堂报告 PPT、分析设计阶段的 AI 使用报告、至少 1 个核心功能的演示证据（清单见 `docs/baseline/项目开发指南.md` 第 5 节）；`docs/process/phase3` 及以后、`docs/deliverables/phase2` 及以后尚未建立。

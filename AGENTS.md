@@ -24,7 +24,7 @@
 | 后端 | FastAPI（已确定；备选 Spring Boot 未采用） | 已确定 |
 | 数据库 | PostgreSQL + pgvector（结构化存储 + 向量检索合一） | 已确定（2026-10-28 组会） |
 | LLM | 现有大模型 API + RAG，不做微调 | 已确定 |
-| 部署 | 课程提供的云服务器（真武 810E，非 x86 架构，镜像兼容性待验证） | 已确定（镜像兼容性见 A8 / Issue #11） |
+| 部署 | 课程提供的云服务器（真武 810E，非 x86 架构，镜像兼容性待验证） | 已确定（镜像兼容性为本轮验证目标，见阶段二验收 A6） |
 
 详见 `docs/spec/backend_architecture.md` 与 `docs/spec/frontend_architecture.md`。
 
@@ -50,7 +50,7 @@ SE-project/
 
 - 前端：`cd frontend` 后 `npm run dev`（开发，默认 `localhost:5173`）、`npm run type-check`、`npm run build`
 - 后端：`cd backend` 后 `.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
-- 测试：暂无自动化测试与 CI（Issue #18）；改动后以接口实测 + `npm run type-check` 为准
+- 测试：暂无自动化测试与 CI；改动后以接口实测 + `npm run type-check` 为准
 
 ## 文档索引
 
