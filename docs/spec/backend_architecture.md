@@ -1,95 +1,120 @@
 # 后端架构说明
 
-> 版本：v0.5（2026-10-29：仅更新遗留项与验证目标归属，技术结论未变——部署兼容性改列本轮验证目标，已关闭的跟踪项不再引用。历史：v0.4（2026-10-28：第 1 节数据库选型去【暂定】，RAG 计划已冻结为 v1.0；第 3 节依据《docs/spec/phase2/backend_RAG开发计划.md》v1.0）；v0.3 第二阶段第 3 节 RAG 细化；v0.2 第一阶段第 1 节技术选型已结论）
+> 版本：v0.6（2026-10-30：部署环境改为 PAI-DSW x86_64 非特权容器，确定用户态源码编译 PostgreSQL 16 + pgvector；补审核/会话/embedding 模块；Top-K 改为召回 10/展示 3；2026-10-29 组内确认 embedding 1024 维 + OpenAI 兼容、频控用内存计数）
+> 历史：v0.5（2026-10-29 更新遗留项）；v0.4（2026-10-28 数据库选型结论）；v0.3（第二阶段 RAG 细化）；v0.2（第一阶段选型结论）。
 
 ## 1. 技术选型
 
-**结论（已确定）：Python + FastAPI。** 第一阶段的接口与 demo 均按此实现（`backend/`，依赖见 `backend/requirements.txt`：`fastapi` / `uvicorn[standard]` / `pydantic`）。
+**结论（已确定）：Python + FastAPI。** 第一阶段接口与 demo 均按此实现（`backend/`，依赖见 `backend/requirements.txt`）。
 
 选型理由：
 
 - 上手快、开发速度快，与课程阶段节奏匹配；
 - 自动生成 Swagger 交互文档（`/docs`），便于验收与前后端联调；
-- LLM / embedding / 向量检索（pgvector）生态为一等公民，RAG 是后续核心功能；
-- 代码已按 FastAPI 落地，并通过第一阶段 demo（`GET /test/hello`、`GET /api/mentors`、`POST /api/chat`）验证。
+- LLM / embedding / 向量检索（pgvector）生态为一等公民，RAG 是核心功能；
+- 代码已按 FastAPI 落地，并通过第一阶段 demo（`GET /test/hello`、`GET /api/mentors`、`POST /api/chat`）验证；
+- 最终服务器无 Java，Spring Boot 备选不再适用。
 
-已评估而未采用的备选：**Java Spring Boot**——架构成熟规范、认可度高，但学习成本高、开发速度慢，第一阶段不采用；如后续需要，应在迭代阶段重新评估并另开决策记录。
-
-数据库（已确定）：PostgreSQL + pgvector——结构化存储与向量检索合一，减少部署组件；服务器镜像兼容性结论见第 4 节（本轮验证目标，见阶段二验收 A6）。
+数据库（已确定）：PostgreSQL 16 + pgvector——结构化存储与向量检索合一。
 
 LLM 方案（已确定）：调用现有大模型 API + RAG，不做微调。第一阶段接入 **DeepSeek V4.1 Flash**（模型名 `deepseek-flash`，OpenAI 兼容接口，`https://api.deepseek.com`）；未配置 key 或调用失败时自动降级为 mock 生成。
 
+Embedding（已定，2026-10-29）：**1024 维 + OpenAI 兼容接口**；provider 与 key 由后端在 `.env` 配置；如实际维度不同，首次建库前同步修改 `database_schema.md` 与 `EMBEDDING_DIM`。
+
 ## 2. 模块划分
 
-```
+```text
 backend/
 ├── app/
-│   ├── __init__.py
-│   ├── main.py              # FastAPI 应用入口
+│   ├── main.py              # FastAPI 入口、CORS、异常处理注册
 │   ├── dependencies.py      # 依赖注入
 │   ├── core/
-│   │   ├── __init__.py
-│   │   └── config.py        # 环境变量配置
-│   │   └── errors.py        # 异常处理配置
+│   │   ├── config.py        # 环境变量（LLM/EMBEDDING/DATABASE/开关）
+│   │   └── errors.py        # 统一信封与异常处理
 │   ├── routers/
-│   │   ├── __init__.py
-│   │   ├── health.py        # 健康检查路由
-│   │   ├── mentors.py       # 导师知识库路由
-│   │   └── chat.py          # AI 对话路由
-│   ├── models/
-│   │   ├── __init__.py
-│   │   └── mentor.py        # Pydantic 数据模型
+│   │   ├── health.py        # /test/hello
+│   │   ├── mentors.py       # GET/POST /api/mentors
+│   │   ├── review.py        # /api/review/**（本期只做 API）
+│   │   └── chat.py          # POST /api/chat
+│   ├── models/              # Pydantic 请求/响应模型
 │   ├── services/
-│   │   ├── __init__.py
-│   │   ├── retriever.py     # 检索层（基类 + 实现）
-│   │   └── generator.py     # 生成层（基类 + 实现）
-│   └── data/
-│       ├── __init__.py
-│       └── seed_data.py     # 示例数据
+│   │   ├── conversation.py  # 会话/消息、TTL
+│   │   ├── query_rewriter.py# 多轮上下文总结
+│   │   ├── retriever.py     # 关键词/向量检索
+│   │   ├── reranker.py      # LLM 重排 + 模板理由降级
+│   │   ├── embedding.py     # embedding API 封装
+│   │   └── generator.py     # LLM/mock 生成
+│   ├── data/
+│   │   ├── seed_data.py     # 13 位虚构导师
+│   │   └── vector_store.py  # pgvector 封装（含内存回退）
+│   └── db/                  # SQLAlchemy 模型、会话、迁移入口（新增）
+├── migrations/              # Alembic
 ├── requirements.txt
-├── .env.example
+└── .env.example
 ```
 
-> 【2026-10-19 更新】实际实现已落位 `backend/app/{routers,services,models,core,data}`，与上面模块划分一致（`core/errors.py` 已实现，另含 `app/dependencies.py` 依赖注入），Issue #16 的目录归属问题已解决。整体模块与数据关系模型详见 `docs/spec/phase2/整体模块与数据关系模型.md`。
+> 实际实现按上表逐步落位；`review.py`、`conversation.py`、`query_rewriter.py`、`reranker.py`、`embedding.py`、`db/` 为第二阶段新增。旧 `services/retriever.py` 的 `VectorRetriever` 占位由 pgvector 实现替换。
 
-## 3. RAG 流程【2026-10-19 修改：v0.2 的 4 步线性流程已细化为 6 步管线】
+## 3. RAG 流程
 
-> 修改依据：《docs/spec/phase2/backend_RAG开发计划.md》（第二阶段 OOA/OOD 产物）。原「检索不到相关条目时返回明确提示，不允许模型编造」的约束继续有效。完整分步设计（输入/处理/输出/模块归属/降级策略）、数据结构与开放问题见该计划文档；整体模块与数据关系见 `docs/spec/phase2/整体模块与数据关系模型.md`。
+> 完整分步设计见 `docs/spec/phase2/backend_RAG开发计划.md` v1.1；本节省略细节。
 
 ### 3.1 管线总览
 
 ```text
-① 会话上下文管理【新增】   按 session_id 读取/追加多轮消息与历史引用
-② LLM 上下文总结【新增】   压缩多轮为 intent_summary / constraints / search_query
-③ 查询向量化              对 search_query（降级时为原始 message）生成 embedding
-④ 向量检索 Top-K          pgvector 相似度召回候选（K=5~10，为重排序留冗余）
-⑤ LLM 重排序【新增】      只从候选内精筛，输出 mentor_id + reason（禁止编造）
-⑥ 格式化输出              组装 reply + references（新增 reason 字段）按统一信封返回
+① 会话上下文管理         按后端签发的 session_id 读取/追加多轮消息
+② LLM 上下文总结         压缩多轮为 intent_summary / constraints / search_query
+③ 查询向量化             对 search_query（降级时为原始 message）生成 embedding
+④ 向量检索                pgvector 召回 K=10 候选
+⑤ LLM 重排序              只从候选内精筛，输出 mentor_id + reason；最终展示 3 条
+⑥ 格式化输出              组装 reply + references，按统一信封返回
 ```
 
-配套：条目审核通过入库时，将条目检索文本（研究方向 + 课题 + 标签 + 简介 + 论文标题）生成 embedding 写入 pgvector（计划文档步骤 1）。
+配套：条目 approve 时，将检索文本（研究方向 + 课题 + 标签 + 简介 + 论文标题）生成 embedding 写入 pgvector；失败记 `embedding_status=failed`，不改变审核结论，后台重试。
 
 ### 3.2 相对 v0.2 的变更点
 
 | 变更 | 内容 | 类型 |
 |---|---|---|
-| 1 | 用户问题不再直接向量化，先经「多轮上下文 → LLM 总结」得到检索意图 | 修改 |
-| 2 | 向量检索 Top-K 结果作为候选，再经 LLM 重排序精筛后生成 | 修改 |
-| 3 | 新增会话上下文管理，`session_id` 升级为会话上下文键（多轮） | 新增 |
-| 4 | `references` 新增 `reason`（客观选择理由）字段 | 新增 |
+| 1 | 用户问题先经“多轮上下文 → LLM 总结”得到检索意图 | 修改 |
+| 2 | 向量 Top-K 作为候选，再经 LLM 重排序精筛 | 修改 |
+| 3 | `session_id` 改为后端签发，会话/消息落 PostgreSQL | 修改 |
+| 4 | `references` 增加 `reason` | 新增 |
+| 5 | Top-K 固定为召回 10 / 展示 3 | 修改 |
 
 ### 3.3 降级原则
 
-各层 LLM / embedding 不可用或未配置 key 时逐层降级（总结退化为原始 message、向量检索退化为关键词匹配 `KeywordRetriever`、重排序退化为相似度排序 + 模板化理由、生成退化为 mock 拼装），**响应结构均不变**；检索不到时 `no_relevant_info: true`，不允许编造。降级总表见《docs/spec/phase2/backend_RAG开发计划.md》第 5 节。
+各层 LLM / embedding 不可用或未配置 key 时逐层降级（总结退化为原始 message、向量检索退化为关键词匹配、重排序退化为距离排序 + 模板理由、生成退化为 mock 拼装），**响应结构均不变**；检索不到时 `no_relevant_info: true`，不允许编造。降级总表见 RAG 计划第 5 节。
+- 频控：进程内内存计数（单实例课程演示够用），阈值走配置；本期不引入 Redis/DB 计数。
 
 ## 4. 部署
 
-- 目标环境：课程提供的云服务器（真武 810E，**非 x86 架构**）。
-- 第一周任务：确认服务器 CPU 架构与 Docker 镜像（含 pgvector）兼容性。【本轮验证目标：只待"容器化部署方式（docker compose 编排后端 + 数据库）"与镜像兼容性确认，**与框架选型无关**；结论见阶段二验收 A6】
-- 密钥与配置通过环境变量注入，仓库只保留示例文件。
+- **目标环境（已确认，2026-10-29）**：阿里云 PAI-DSW 非特权容器；Ubuntu 24.04.2 LTS；`x86_64`；内核 5.10；无 Docker / docker-in-docker；无 `sudo`；无系统 PostgreSQL；有 Python 3.12、gcc 13.3、make 4.3、cmake 3.26、git、curl/wget。
+- **结论**：不使用 `docker compose`，也不存在 pgvector 多架构镜像问题；采用**用户态源码编译 PostgreSQL 16 + pgvector**，或外部托管 PostgreSQL。
+- **安装位置**：`$HOME/pgsql`（安装目录）、`$HOME/pgdata`（数据目录）、端口 `55432`；本地 `trust` 认证，仅监听 `127.0.0.1`。
+- **启动**：`pg_ctl` + `uvicorn` 后台运行；容器无 systemd，需用 `nohup`/`tmux` 或启动脚本。数据目录不要默认放 `/mnt/data`（OSS 挂载未必支持 PostgreSQL 的锁/fsync）。
+- **脚本**：`scripts/bootstrap_pg.sh`（下载/编译/初始化/启动/建库/`CREATE EXTENSION vector`）。
+- **验收证据**：`SELECT version();`、`CREATE EXTENSION vector;`、`SELECT '[1,2,3]'::vector;`、后端连接成功、`GET /api/mentors` 与 `POST /api/chat` 日志/截图。详见阶段二验收 A6。
+- **风险**：PAI-DSW 端口/公网访问方式待确认；如只能 SSH 隧道，课堂演示前定好访问方式。容器重启后 `$HOME/pgdata` 可能丢失，需接受“重灌种子”或使用持久盘。
+- 密钥与配置通过环境变量注入，仓库只保留示例文件（`.env.example`）。
 
 ## 5. 测试
 
-**约定使用 pytest 编写后端接口测试**（随 FastAPI 方案确定；Spring Boot 的 spring-test + Mockito 分支已不采用）。接口调试可使用 Postman，或 `httpx` / FastAPI `TestClient`。
+**约定使用 pytest 编写后端接口测试**（随 FastAPI 方案确定）。接口调试可使用 `httpx` / FastAPI `TestClient`。
 
-> 当前仓库尚未落地任何自动化测试与 CI。
+本期至少覆盖：
+
+- `GET /api/mentors` 公开过滤、筛选、分页；
+- `POST /api/mentors` 成功/必填/受控词表/URL 校验；
+- review 状态机：pending→approved/rejected、approved→withdrawn、withdrawn→pending、409/幂等；
+- `POST /api/chat`：单轮/多轮、410、无结果、`reason`、降级；
+- 统一信封与错误码。
+
+> 当前仓库尚未落地自动化测试与 CI；本期先补 pytest 冒烟测试和演示脚本（待补）。
+
+## 6. 与前端/契约的对应
+
+- 接口契约：`docs/spec/api.md` v1.2；
+- 数据表：`docs/spec/phase2/database_schema.md`；
+- 模型与顺序：`docs/spec/phase2/analysis_models.md`；
+- 页面/状态：`docs/spec/frontend_architecture.md` v0.4。

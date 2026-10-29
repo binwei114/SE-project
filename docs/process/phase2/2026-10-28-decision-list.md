@@ -111,3 +111,23 @@
 | 日期 | 文件 | 内容 |
 |---|---|---|
 | 2026-10-28 | `docs/process/phase2/2026-10-28-decision-list.md` | 本文件首次入库（重写自组会讨论稿，只收前后端对接事项） |
+
+## 六、2026-10-30 已定结论索引（只追加）
+
+> 本节只记录“已定”的索引，详细决策、理由与落点见 `docs/process/phase2/2026-10-30-decisions.md`；不改写上文 2026-10-28 的待决状态。
+
+| 原编号 | 结论 | 日期 | 落点 |
+|---|---|---|---|
+| 对接 1 审核接口语义 | 单表、id=条目；仅 pending 可审；非待审 409；同结论重复调用 200；本期不实现禁止自审 | 2026-10-30 | `api.md` v1.2 §2；`database_schema.md` |
+| 对接 2 下架与重新审核 | 新增 `withdrawn`；公开列表/详情/RAG 全链路排除；withdraw → restore 回 pending；已发布修改本期不做 | 2026-10-30 | `api.md` v1.2 §2；`database_schema.md` §4 |
+| 对接 3 用户侧接口范围 | 本人提交/驳回理由/重提本期不实现；管理员下架/恢复已进 v1.2；会话读取留迭代二 | 2026-10-30 | `api.md` v1.2 §2.5/§2.6/§4；`acceptance.md` A8 |
+| 对接 4 会话键 | 后端签发；TTL 7 天；过期 410；本期无读取接口，刷新即新会话 | 2026-10-30 | `api.md` v1.2 §3；`backend_RAG开发计划.md` §2/§7 |
+| 对接 5 鉴权与成本口径 | 浏览/详情/对话/提交公开；审核开关 `REVIEW_AUTH_ENABLED=false`；输入长度/频控配置位 | 2026-10-30 | `api.md` v1.2 §0/§2 |
+| 对接 6 筛选与提交参数语义 | 跨维交集、同维并集；重复参数多选；direction/tag 精确；source_url 只存不抓 | 2026-10-30 | `api.md` v1.2 §1.2/§1.4 |
+| 新增：审核页 | 不做 `/admin/review`；审核只做 API，用脚本/curl 演示 | 2026-10-30 | `frontend_architecture.md` §2；`acceptance.md` A5/A8 |
+| 新增：提交页 | 做 `/submit` | 2026-10-30 | `frontend_architecture.md` §2 |
+| 新增：F6 收藏对比 | 迭代二实现，本期只保留设计 | 2026-10-30 | `requirements.md` §5 |
+| 新增：数据范围 | 8 学院 13 位虚构导师作演示数据；正式运营聚焦信科 | 2026-10-30 | `requirements.md` §1.2 |
+| 新增：Top-K | 召回 10 / 展示 3 | 2026-10-30 | `api.md` §3；`backend_RAG开发计划.md` §2/§4 |
+| 新增：v1.1 效力 | v1.1 降回草案；v1.2 一次性冻结 | 2026-10-30 | `api.md` 头部；`2026-10-30-freeze.md` |
+| 新增：部署 | PAI-DSW x86_64 无 Docker；用户态 PG16+pgvector | 2026-10-30 | `backend_architecture.md` §4；`scripts/bootstrap_pg.sh` |
