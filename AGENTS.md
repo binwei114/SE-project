@@ -20,11 +20,11 @@
 
 | 层 | 选型 | 状态 |
 |---|---|---|
-| 前端 | Vue 3 + Vite + TypeScript，UI 库 Element Plus | 【暂定】 |
+| 前端 | Vue 3 + Vite + TypeScript，UI 库 Element Plus | 已确定（2026-10-28 组会） |
 | 后端 | FastAPI（已确定；备选 Spring Boot 未采用） | 已确定 |
-| 数据库 | PostgreSQL + pgvector（结构化存储 + 向量检索合一） | 【暂定】 |
+| 数据库 | PostgreSQL + pgvector（结构化存储 + 向量检索合一） | 已确定（2026-10-28 组会） |
 | LLM | 现有大模型 API + RAG，不做微调 | 已确定 |
-| 部署 | 课程提供的云服务器（真武 810E，非 x86 架构，镜像兼容性待验证） | 【暂定】 |
+| 部署 | 课程提供的云服务器（真武 810E，非 x86 架构，镜像兼容性待验证） | 已确定（镜像兼容性为本轮验证目标，见阶段二验收 A6） |
 
 详见 `docs/spec/backend_architecture.md` 与 `docs/spec/frontend_architecture.md`。
 
@@ -35,9 +35,10 @@ SE-project/
 ├── AGENTS.md          # 本文件（AI 协作约定与文档索引）
 ├── README.md
 ├── docs/              # 全部项目文档，入口见 docs/README.md
-│   ├── spec/          # 活文档：需求、接口契约、前后端架构、功能设计
-│   ├── plans/         # 开发计划与 AI 辅助开发计划
-│   ├── baseline/      # 项目基线：正式需求说明书与开发计划（含图）
+│   ├── spec/          # 随项目演进的文档：需求、接口契约、前后端架构
+│   ├── spec/phase1/   # 阶段一产物：对话窗口切片
+│   ├── spec/phase2/   # 第二阶段产物：边界分析、整体模型、迭代一 RAG 计划
+│   ├── baseline/      # 项目基线：课程提交件、整体项目指南（含图）
 │   ├── deliverables/  # 阶段汇报材料（PPT 等）
 │   ├── process/       # 验收标准、验收记录、复跑记录（只增不改）
 │   └── logs/          # 开发日志，按 frontend/ backend/ 分层
@@ -49,7 +50,7 @@ SE-project/
 
 - 前端：`cd frontend` 后 `npm run dev`（开发，默认 `localhost:5173`）、`npm run type-check`、`npm run build`
 - 后端：`cd backend` 后 `.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
-- 测试：暂无自动化测试与 CI（Issue #18）；改动后以接口实测 + `npm run type-check` 为准
+- 测试：暂无自动化测试与 CI；改动后以接口实测 + `npm run type-check` 为准
 
 ## 文档索引
 
@@ -58,16 +59,18 @@ SE-project/
 - 需求：`docs/spec/requirements.md`
 - 接口契约：`docs/spec/api.md`（前后端共同维护，冻结后方可改实现）
 - 架构：`docs/spec/backend_architecture.md`、`docs/spec/frontend_architecture.md`
-- 功能设计：`docs/spec/features/chat.md`（AI 对话窗口框架版）
-- 迭代一 RAG 方案：`docs/spec/backend_RAG开发计划.md`
-- 第二阶段 OOA/OOD 模型：`docs/spec/整体模块与数据关系模型(草案).md`
-- 计划：`docs/plans/development_plan.md`、`docs/plans/ai_development_plan.md`
+- 功能设计：`docs/spec/phase1/chat.md`（AI 对话窗口框架版，阶段一归档）
+- 第二阶段边界分析：`docs/spec/phase2/AI模块用户需求边界与分析.md`、`docs/spec/phase2/导师库模块用户需求边界与分析.md`（v1.0 冻结）
+- 迭代一 RAG 方案：`docs/spec/phase2/backend_RAG开发计划.md`
+- 第二阶段 OOA/OOD 模型：`docs/spec/phase2/整体模块与数据关系模型.md`（v1.0 冻结）
+- 项目指南：`docs/baseline/项目开发指南.md`、`docs/baseline/AI辅助开发指南.md`
 - 第一阶段验收：`docs/process/phase1/acceptance.md`（通过标准）、`docs/process/phase1/acceptance_record.md`（判定与复跑记录）
-- 项目基线：`docs/baseline/`（软件需求说明书、软件项目开发计划与图）；阶段汇报材料：`docs/deliverables/phase1/`（PPT）
+- 项目基线：`docs/baseline/`（提交件：软件需求说明书、软件项目开发计划；现行指南：项目开发指南、AI 辅助开发指南；含图）；阶段汇报材料：`docs/deliverables/phase1/`（PPT）
 
 维护规则：
 
 - 验收口径只写在 `docs/process/<阶段>/acceptance.md`，其他文档引用而不复制；
+- 文档冻结状态以 `docs/README.md` 的状态列与 `docs/process/phase2/2026-10-28-freeze.md` 为准；冻结件改动须评审并升版本号；
 - `docs/process/` 与 `docs/logs/` 只增不改，按轮次或日期命名，不再改写历史记录中的旧路径。
 
 ## Git 规范
@@ -86,5 +89,5 @@ SE-project/
 
 ## AI 协作约定
 
-- 使用 AI 辅助开发的流程与分工见 `docs/plans/ai_development_plan.md`。
+- 使用 AI 辅助开发的流程与分工见 `docs/baseline/AI辅助开发指南.md`。
 - 各阶段需留存 AI 使用过程性文档（会话记录、评审记录），存入 `docs/`。
