@@ -1,59 +1,94 @@
 # 前端架构说明
 
-> 版本：v0.3（2026-10-28：第 1 节技术选型去【暂定】（组会定案）；补记目录现状。其余标注【暂定】处待组内确认）
+> 版本：v0.4（2026-10-30：按第二阶段执行基线更新——提交页做、审核页不做、统一 JSON、会话键后端签发；补页面—接口—状态表；提交页先按 §2.3 字段—状态说明实现，视觉稿后补）
+> 依据：`docs/spec/api.md` v1.2、`docs/process/phase2/2026-10-30-decisions.md`。
+> 范围：本期（11/12 前）只覆盖 AI 对话、导师库、导师详情、提交页；审核页、登录页、收藏对比不在本期。
 
 ## 1. 技术选型
 
-- 框架：Vue 3 + Vite + TypeScript（课程建议：无前端基础选 Vue）
+- 框架：Vue 3 + Vite + TypeScript
 - 路由 / 状态管理：Vue Router / Pinia
-- UI 组件库：Element Plus（已确定）
-- HTTP 请求：fetch 或 axios（未定，实现时按项目约定选定）
+- UI 组件库：Element Plus
+- HTTP 请求：**fetch**（沿用现有 `frontend/src/api/*`；不再引 axios）
+- 数据格式：JSON 信封；**不做 SSE 流式**
 
-## 2. 页面规划【暂定】
+## 2. 页面与交互范围
 
-| 页面 | 路由 | 功能 |
-|---|---|---|
-| 首页 / AI 对话 | `/` | AI 对话窗口（主功能入口），含回答出处展示 |
-| 导师库浏览 | `/mentors` | 列表 + 筛选（学院、方向、标签） |
-| 导师详情 | `/mentors/:id` | 标签、课题、主页与论文链接（可跳转） |
-| 上传条目 | `/submit` | 提交导师信息或外部链接，查看审核状态 |
-| 收藏与对比 | `/compare` | 收藏列表，并排对比 2~3 位导师（迭代二） |
-| 登录/注册 | `/login` | 【暂定】 |
-| 管理审核 | `/admin/review` | 审核管理员专用（不在主导航暴露） |
-| 课程 demo | `/test/hello` | 第一阶段要求：显示 hello world |
+| 页面 | 路由 | 本期 | 功能 |
+|---|---|---|---|
+| 首页 / AI 对话 | `/` | 做 | 消息列表、输入、加载态、出处卡片、无结果提示、错误提示 |
+| 导师库浏览 | `/mentors` | 做 | 列表 + 学院/方向/标签筛选 + 分页 |
+| 导师详情 | `/mentors/:id` | 做 | 标签、课题、主页与论文链接 |
+| 提交条目 | `/submit` | 做 | 手动录入/粘贴来源链接、必填校验、提交后显示待审状态 |
+| 管理审核 | `/admin/review` | **不做页面** | 审核只做 API，用脚本/curl 演示 |
+| 收藏与对比 | `/compare` | 迭代二 | 收藏列表、并排对比 2–3 位导师 |
+| 登录/注册 | `/login` | 迭代三 | 校园账号登录（F5） |
+| 课程 demo | `/test/hello` | 保留 | 第一阶段要求 |
 
-## 3. 目录结构【暂定】
+### 2.1 页面—接口—状态表
 
-```
+| 页面 | 主要接口 | 加载态 | 空态 | 错误态 |
+|---|---|---|---|---|
+| `/` 对话 | `POST /api/chat` | 等待回答时显示“正在检索知识库…”；禁用重复发送 | 无消息时显示引导问题 | 400 输入超长、410 会话失效、429 频控、500 服务异常；410 自动开新会话 |
+| `/mentors` | `GET /api/mentors` | 列表 skeleton | 无匹配显示“没有符合条件的导师” | 网络错误/500 显示重试 |
+| `/mentors/:id` | `GET /api/mentors/{id}` | 详情 skeleton | — | 404 显示“条目不存在或未公开” |
+| `/submit` | `POST /api/mentors` | 提交中禁用按钮 | — | 400 字段错误逐项提示；429 提示稍后再试；503 提示服务不可用 |
+
+### 2.2 对话页行为
+
+- 首次进入不传 `session_id`；后端返回后存在内存（Pinia/组件状态），后续请求回传；
+- 刷新页面即新会话；**不把消息历史写入 localStorage**；
+- 回答下方展示 `references`：导师名 + `snippet` + `reason`，点击跳 `/mentors/{id}`；
+- `no_relevant_info=true` 时显示“知识库中暂无相关信息”，不展示伪造引用；
+- 本期不做流式打字效果，整段返回后渲染；
+- 错误提示直接使用后端信封的 `message`。
+
+### 2.3 提交页行为
+
+- 字段与 `api.md` §1.4 一致：`name`、`title`、`college`、`major`、`research_directions`、`topics`、`description`、`homepage_url`、`papers`、`tags`、`source_url`；
+- `research_directions` 用受控词表下拉多选；`tags` 自由输入；
+- 成功后展示“已提交，等待审核”和返回的 `id`；不跳转到公开详情（因为还是 pending）；
+- 明确提示“提交不等于发布；审核通过后才公开”；
+- 链接导入首版为“粘贴来源链接 + 人工整理”，不做网页解析。
+
+## 3. 目录结构
+
+```text
 frontend/
 ├── src/
-│   ├── api/        # 接口封装（与 docs/spec/api.md 对齐）
-│   ├── views/      # 页面
-│   ├── components/ # 组件（对话窗口、导师卡片、筛选器等）
-│   ├── router/     # 路由
-│   ├── stores/     # Pinia 状态
+│   ├── api/          # 接口封装（对齐 docs/spec/api.md）
+│   ├── views/        # ChatView、HelloView、SubmitView 等
+│   ├── components/   # ChatWindow、ChatMessage、ChatComposer 等
+│   ├── router/       # 路由
+│   ├── stores/       # Pinia 状态（本期可先不引入复杂 store）
 │   └── App.vue
+├── mentors/          # 现有导师库/详情页（暂不迁移）
 ├── package.json
 └── vite.config.ts
 ```
 
-> **目录现状（2026-10-28）**：导师库与详情页实际位于 `frontend/mentors/`（`MentorLibrary.vue`、`MentorDetail.vue`、`data.ts`、`style.css`），由 `frontend/src/router/index.ts` 跨目录引入，与上述 `src/views`、`src/components` 约定不一致。本阶段不改前端代码，迭代一迁移或在此固化，二者择一。
+> 目录现状（2026-10-30）：导师库与详情页仍在 `frontend/mentors/`，由 `src/router/index.ts` 跨目录引入；提交页新增在 `src/views/SubmitView.vue`（或 `src/views/submit/`）。本期不强制迁移，迭代一再统一到 `src/views`、`src/components`。
 
-## 4. 约定
+## 4. 接口与状态约定
 
-- 接口数据以 `docs/spec/api.md` 为准；后端未完成时可先用 mock 数据开发。
-- 组件化：对话窗口、导师卡片、标签筛选器等封装为可复用组件。
-- 代码规范：ESLint + Prettier（脚手架自带）【暂定】。
+- 所有接口按 `docs/spec/api.md` v1.2 的统一信封解析；`code !== 0` 时把 `message` 展示给用户；
+- 公开列表/详情只接受 `approved`；前端不自行过滤状态；
+- 不在前端保存对话历史；只保留当前页面内存态；
+- 审核页不实现，前端路由不注册 `/admin/review`；
+- 收藏/对比不实现，`/compare` 不注册；
+- 登录不实现，`/login` 不注册。
 
-## 5. 测试【暂定】
+## 5. 测试
 
-Vitest 单元测试 + Testing Library 组件测试；端到端测试（Playwright）视进度取舍。
+- `npm run type-check` 必须通过；
+- 手工验收：对话单轮/多轮、无结果、410 重开、导师库筛选、详情 404、提交成功/字段错误/429；
+- 自动化测试暂不强制；迭代一补 Vitest/Testing Library。
 
 ## 6. UI 视觉约定
 
-- 参考 https://www.guidrs.ai/browse 的导航、留白与信息浏览布局，整体保持专业、简洁。
-- 使用统一字体栈：Inter、PingFang SC、Microsoft YaHei、system-ui、sans-serif；不额外混用装饰字体。
-- 背景 `#F7F8FA`，主文字 `#20242A`，次级文字 `#6B7280`，主色 `#94070A`（主按钮、顶栏品牌与导航选中态），悬停强调色 `#B44A4D`，浅红选中背景 `#FAEEEE`，浅蓝背景 `#EEF3F7`，边框 `#E2E6EA`。
+- 参考 Figma：`https://www.figma.com/design/QocfcNwAt5nUiUHsVQITWw/简洁`（首页、AI 对话、导师库、导师详情、出处卡片；**提交页/审核页尚未出稿**）。提交页本期先按 §2.3 的字段—状态说明实现，视觉稿后补；审核页本期不做。
+- 使用统一字体栈：Inter、PingFang SC、Microsoft YaHei、system-ui、sans-serif。
+- 背景 `#F7F8FA`，主文字 `#20242A`，次级文字 `#6B7280`，主色 `#94070A`，悬停 `#B44A4D`，浅红选中 `#FAEEEE`，浅蓝背景 `#EEF3F7`，边框 `#E2E6EA`。
 - 正文 14px / 1.6，导航 14px，小字 12px，页面标题 28px / 600，章节标题 18px / 600，卡片标题 16px / 600，按钮 14px / 500。
-- 页面以内容与操作为中心，使用清晰的信息层级、浅色分区及轻量边框；不使用无意义口号、装饰性字距、渐变大背景和夸张动效。
-- 第一阶段不因参考页面增加筛选、登录等范围外功能。
+- 提交页沿用同一风格：单列表单、分组标题、必填星号、错误信息在字段下方；不做花哨动效。
+- 不因参考页面增加筛选、登录等范围外功能。
