@@ -2,6 +2,7 @@
 
 > 版本：v1.0（2026-11-01，P2-02 数据库模块交付文档）
 > 权威来源：表结构、约束、索引与关键事务以 `docs/spec/phase2/database_schema.md`（v1.0 冻结）为准；本文件只说明**这些 DDL 如何落到 ORM 层**，两者冲突以 `database_schema.md` 为准并提 Issue 修正。
+> 配套文档：**方法调用与查询写法见 `docs/spec/db_usage.md`**。
 > 代码位置：`backend/app/db/models.py`（模型）、`backend/app/db/base.py`（声明基类）、`backend/app/db/session.py`（连接与会话）、`backend/migrations/`（Alembic 迁移）。
 
 ## 1. 分层与文件职责

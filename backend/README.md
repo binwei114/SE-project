@@ -50,7 +50,7 @@ backend/
 
 - 职责：用 SQLAlchemy 2.0 + asyncpg 访问 PostgreSQL 16 + pgvector，落地 `mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages` 五张表（DDL 来源 `docs/spec/phase2/database_schema.md`）；
 - **只有一个连接入口**：其他模块一律从 `app/db/session.py` 取会话，不得自行 `create_engine`；
-- 表结构/约束/索引/事务约定见 `docs/spec/ORM.md`；架构位置见 `docs/spec/backend_architecture.md` §7；
+- 表结构/约束/索引/事务约定见 `docs/spec/ORM.md`；**方法与用法见 `docs/spec/db_usage.md`**；架构位置见 `docs/spec/backend_architecture.md` §7；
 - 数据层**尚未接入路由**：`routers/` 当前仍使用 `USE_SEED_DATA` 的内存示例数据，接线在后续任务。
 
 ### 会话获取方式与最小查询示例

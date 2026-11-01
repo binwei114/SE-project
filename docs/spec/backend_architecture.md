@@ -185,4 +185,4 @@ FastAPI 进程
 | `alembic upgrade head` / `downgrade base` | 建表与回滚 |
 | `python -m app.db.seed` | 导入 13 位虚构导师（幂等） |
 
-复跑证据：`docs/process/phase2/evidence/database/`；复跑步骤：`docs/process/phase2/2026-11-01-p2-02-db-acceptance.md`。
+复跑证据：`docs/process/phase2/evidence/database/`；复跑步骤：`docs/process/phase2/2026-11-01-p2-02-db-acceptance.md`；方法与查询写法：`docs/spec/db_usage.md`。
