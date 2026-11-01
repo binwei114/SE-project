@@ -1,0 +1,34 @@
+你可以按需求阅读如下文档，以在本项目中继续进行后端开发：
+
+docs/baseline/软件需求说明书.md			你可以从该文档中获取本项目的基本信息。
+
+docs/spec/backend_architecture.md		你可以从该文档中获取当前后端的基本架构。
+
+docs/spec/api.md						你可以从该文档中了解当前后端已提供和将要提供的 api 接口。
+
+docs/spec/phase2/database_schema.md		你可以从该文档中了解你将要实现的数据库规范信息。
+
+
+接下来我需要你实现数据库模块，实现位置与结构请参考 docs/spec/backend_architecture.md：
+你需要实现且只能实现 backend/app/db 和 backend/app/services/embedding.py data/vector_store 中的内容
+同时你应该在实现时同步维护：
+docs/api.md 
+docs/spec/ORM.md 阐明数据库的 ORM 模型;
+docs/spec/backend_architecture 记录数据库的基本架构;
+backend/README.md   简要介绍该数据库，阐明配置方法，启动流程，快速验收方法
+
+以下是该数据库实现的具体工作清单：
+
+1、建立 SQLAlchemy 数据层与 Alembic 初始迁移，落地 mentors、review_records、mentor_embeddings、sessions、messages。
+
+2、按 database_schema.md 建立约束、索引、时间与状态字段，核对 vector(1024)；实际 embedding provider 与维度应该可以通过 config 文件进行统一配置。
+
+3、提供会话/连接获取方式与最小查询示例(写入 Readme.md)；不要让各模块分别建立数据库连接体系。
+
+4、导入 13 位虚构导师(在 backend/app/data/seed_data.py 中获取)；说明种子导入的重复执行方式，以及已配置/未配置 embedding 时的初始化步骤。
+
+5、提供从空库迁移、导入、启动的命令(写入 Readme.md)；只维护配置示例，不写入真实配置。
+
+6、提供完成目标机PostgreSQL/pgvector预检和bootstrap_pg.sh核验的方法(写入 Readme.md);提供交接启动方法、连接参数名及证据位置(写入 Readme.md)。
+
+此外如果你在实现过程中有不清楚的模糊之处，请不要自作主张进行实现，而应该向我提出问题，而后继续实现。

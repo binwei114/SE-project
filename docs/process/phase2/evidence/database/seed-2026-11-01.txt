@@ -1,0 +1,16 @@
+﻿# 种子导入复跑记录（P2-02）
+# 命令：python -m app.db.seed（在 backend/ 下执行，DATABASE_URL 指向验收库）
+# 说明：种子按固定 id 1..13 做 upsert，可重复执行；第二次执行结果相同（幂等）
+
+目标数据库：127.0.0.1:55433/mentor_db
+provider：openai（available=True）
+导入/更新：13 条；库中 mentors 共 13 条
+向量：ready=13 failed=0；mentor_embeddings 共 13 条
+[OK] 种子导入完成（可重复执行）
+
+## 第二次执行（幂等性验证）
+目标数据库：127.0.0.1:55433/mentor_db
+provider：openai（available=True）
+导入/更新：13 条；库中 mentors 共 13 条
+向量：ready=13 failed=0；mentor_embeddings 共 13 条
+[OK] 种子导入完成（可重复执行）

@@ -1,0 +1,18 @@
+﻿# 空库迁移 / 回滚复跑记录（P2-02）
+# 目标库：临时空库 mentor_db_scratch（PostgreSQL 16.15 + pgvector 0.8.7）
+
+## 1) alembic upgrade head（空库建表）
+INFO [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO [alembic.runtime.migration] Will assume transactional DDL.
+INFO [alembic.runtime.migration] Running upgrade  -> 20261101_0001, init: mentors / review_records / mentor_embeddings / sessions / messages
+20261101_0001 (head)  <- alembic current
+
+## 2) alembic downgrade base（回滚验证）
+INFO [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO [alembic.runtime.migration] Will assume transactional DDL.
+INFO [alembic.runtime.migration] Running downgrade 20261101_0001 -> , init: mentors / review_records / mentor_embeddings / sessions / messages
+
+## 3) 再次 alembic upgrade head（恢复验证）
+INFO [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO [alembic.runtime.migration] Will assume transactional DDL.
+INFO [alembic.runtime.migration] Running upgrade  -> 20261101_0001, init: mentors / review_records / mentor_embeddings / sessions / messages

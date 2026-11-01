@@ -1,89 +1,290 @@
 # SE-project 后端
 
-面向本科生的科研方向与导师规划选择平台 - 后端服务。
+面向本科生的科研方向与导师规划选择平台 - 后端服务（FastAPI）。
 
 ## 技术栈
 
-- **框架**: FastAPI
-- **数据模型**: Pydantic v2
-- **配置**: python-dotenv（环境变量注入）
-- **检索**: KeywordRetriever（第一阶段）/ VectorRetriever（预留）
-- **生成**: LLMGenerator（真实 LLM 调用，默认 DeepSeek V4.1 Flash；无 key 时降级 MockGenerator）
+- **框架**：FastAPI
+- **数据模型**：Pydantic v2（请求/响应）、SQLAlchemy 2.0 ORM（落库）
+- **数据库**：PostgreSQL 16 + pgvector（驱动 `asyncpg`，迁移 `Alembic`）
+- **配置**：python-dotenv（进程环境变量 > `backend/.env`）
+- **检索（当前阶段）**：`KeywordRetriever`（内存示例数据）
+- **检索（数据层已就绪，待接线）**：`app/data/vector_store.py`（pgvector 余弦检索）
+- **生成**：LLMGenerator（默认 DeepSeek V4.1 Flash；无 key 时降级 MockGenerator）
 
 ## 项目结构
 
-```
+```text
 backend/
 ├── app/
-│   ├── __init__.py
-│   ├── main.py              # FastAPI 应用入口
-│   ├── dependencies.py      # 依赖注入
+│   ├── main.py               # FastAPI 入口
+│   ├── dependencies.py       # 依赖注入
 │   ├── core/
-│   │   ├── __init__.py
-│   │   └── config.py        # 环境变量配置
-│   │   └── errors.py        # 异常处理配置
-│   ├── routers/
-│   │   ├── __init__.py
-│   │   ├── health.py        # 健康检查路由
-│   │   ├── mentors.py       # 导师知识库路由
-│   │   └── chat.py          # AI 对话路由
-│   ├── models/
-│   │   ├── __init__.py
-│   │   └── mentor.py        # Pydantic 数据模型
+│   │   ├── config.py         # 环境变量配置（含 .env 加载、DB/embedding 配置）
+│   │   └── errors.py         # 统一信封与异常处理
+│   ├── routers/              # health / mentors / chat（当前用内存示例数据）
+│   ├── models/mentor.py      # Pydantic 模型
 │   ├── services/
-│   │   ├── __init__.py
-│   │   ├── retriever.py     # 检索层（基类 + 实现）
-│   │   └── generator.py     # 生成层（基类 + 实现）
-│   └── data/
-│       ├── __init__.py
-│       └── seed_data.py     # 示例数据
+│   │   ├── retriever.py      # 检索层（VectorRetriever 占位待接线）
+│   │   ├── generator.py      # 生成层
+│   │   └── embedding.py      # embedding provider（配置驱动，可降级）
+│   ├── data/
+│   │   ├── seed_data.py      # 13 位虚构导师（种子源）
+│   │   └── vector_store.py   # pgvector 向量存取（含内存回退）
+│   └── db/                   # 数据层：唯一连接入口
+│       ├── base.py           # 声明基类 + 约束命名规则
+│       ├── models.py         # 5 张表 ORM 模型
+│       ├── session.py        # 引擎 / 会话 / 事务边界
+│       ├── health.py         # 连接与结构探测
+│       ├── seed.py           # 种子导入（幂等）
+│       ├── preflight.py      # 目标机预检 CLI
+│       └── selfcheck.py      # 数据层自检 CLI
+├── migrations/               # Alembic（env.py + versions/20261101_0001_init.py）
+├── alembic.ini               # 纯 ASCII；连接串由 migrations/env.py 注入
 ├── requirements.txt
 ├── .env.example
+└── .env                      # 本机配置，不入库
 ```
+
+## 数据库模块（`app/db`）简介
+
+- 职责：用 SQLAlchemy 2.0 + asyncpg 访问 PostgreSQL 16 + pgvector，落地 `mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages` 五张表（DDL 来源 `docs/spec/phase2/database_schema.md`）；
+- **只有一个连接入口**：其他模块一律从 `app/db/session.py` 取会话，不得自行 `create_engine`；
+- 表结构/约束/索引/事务约定见 `docs/spec/ORM.md`；架构位置见 `docs/spec/backend_architecture.md` §7；
+- 数据层**尚未接入路由**：`routers/` 当前仍使用 `USE_SEED_DATA` 的内存示例数据，接线在后续任务。
+
+### 会话获取方式与最小查询示例
+
+```python
+import asyncio
+
+from sqlalchemy import select
+
+from app.db.models import Mentor
+from app.db.session import dispose_engine, session_scope
+
+
+async def main() -> None:
+    # session_scope：脚本/服务层事务边界（正常提交、异常回滚）
+    async with session_scope() as session:
+        stmt = select(Mentor).where(Mentor.status == "approved").limit(3)
+        for mentor in (await session.execute(stmt)).scalars():
+            print(mentor.id, mentor.name, mentor.college)
+    await dispose_engine()
+
+
+asyncio.run(main())
+```
+
+FastAPI 路由用依赖注入（**不自动提交**，写操作请显式 `await session.commit()`）：
+
+```python
+from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.session import get_db_session
+
+
+async def handler(session: AsyncSession = Depends(get_db_session)):
+    ...
+```
+
+> 依赖里的 `yield` 清理发生在响应生成之后；若在依赖退出时统一提交，会出现“响应已发出、事务才提交”的竞态，因此提交点放在业务层。
 
 ## 快速启动
 
+### A. 只跑接口（不接数据库）
+
 ```bash
-# 安装依赖
+cd backend
 pip install -r requirements.txt
-
-# 复制环境变量示例
-copy .env.example .env
-
-# 启动开发服务器
+copy .env.example .env          # Linux/macOS：cp .env.example .env
 uvicorn app.main:app --host 0.0.0.0 --port 8000
-
-# 参考验证指令（win）
-
-curl http://localhost:8000/test/hello
-
-# 健康检查
-
-curl -i -X POST http://127.0.0.1:8000/api/chat/ -H 'Content-Type: application/json' -d '{"message":"   "}'
-
-# 返回 code != 0 信封检查
-
-curl -X POST "http://localhost:8000/api/chat/" -H "accept: */*" -H "Content-Type: application/json" -d "{\"message\": \"帮我推荐一位 NLP 方向的导师\", \"session_id\": \"None\"}"
 ```
 
-## API 端点
+接口用 `app/data/seed_data.py` 的内存示例数据，便于第一阶段演示。
+
+### B. 接入 PostgreSQL + pgvector（数据层）
+
+前置：已有 PostgreSQL 16 + pgvector（目标机用 `scripts/bootstrap_pg.sh`；本地也可用 Docker `pgvector/pgvector:pg16`）。
+
+```bash
+cd backend
+
+# 0) 依赖
+pip install -r requirements.txt
+
+# 1) 配置：复制示例后只改本机值（.env 不入库）
+cp .env.example .env
+#   DATABASE_URL=postgresql+asyncpg://<用户>@127.0.0.1:<端口>/mentor_db
+
+# 2) 空库 -> 建表（初始迁移 20261101_0001）
+python -m alembic upgrade head
+python -m alembic current            # 期望：20261101_0001 (head)
+
+# 3) 导入 13 位虚构导师（幂等，可重复执行）
+python -m app.db.seed
+
+# 4) 预检 + 自检（见“简易验收”）
+python -m app.db.preflight
+python -m app.db.selfcheck
+
+# 5) 启动
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+回滚（清空表结构，保留 `vector` 扩展）：`python -m alembic downgrade base`。
+
+> 迁移与运行时共用 `app/db/session.py` 的引擎，连接超时等参数取 `DB_CONNECT_TIMEOUT_SECONDS`；连不上时 `alembic` 会直接给出排查提示（端口占用 / 未启动 / 连接串不符），而不是裸栈。
+
+### 种子导入的重复执行
+
+`python -m app.db.seed` 按**固定主键 `id = 1..13`** 做 `INSERT ... ON CONFLICT (id) DO UPDATE`：
+
+- 可反复执行：只刷新字段，不产生重复条目，不改动既有审核记录；
+- 导入后自动 `setval` 同步 `mentors_id_seq`（否则后续 `POST /api/mentors` 会主键冲突）；
+- 只导数据不生成向量：`python -m app.db.seed --skip-embedding`。
+
+### embedding 已配置 / 未配置时的初始化步骤
+
+| 场景 | 配置 | 初始化步骤 | 结果 |
+|---|---|---|---|
+| **已配置** | `EMBEDDING_PROVIDER=openai` + `EMBEDDING_API_BASE`/`MODEL`/`API_KEY`/`EMBEDDING_DIM=1024` | 迁移 → `python -m app.db.seed`（批量生成向量）→ `preflight --check-embedding` | 13 条 `mentor_embeddings`，`embedding_status='ready'` |
+| **未配置** | `EMBEDDING_PROVIDER=none`（或 key 留空） | 迁移 → `python -m app.db.seed`（打印 INFO，跳过向量） | 无向量，`embedding_status='not_applicable'`，RAG 走关键词降级 |
+| **离线冒烟** | `EMBEDDING_PROVIDER=mock` | 同上 | 写入确定性向量，仅验证链路，不代表语义质量 |
+| **调用失败** | 已配置但接口报错 | 同上 | `embedding_status='failed'`，不回滚数据，重跑 seed 可重试 |
+
+## 配置项速查
+
+### 数据库
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `DATABASE_URL` | `postgresql+asyncpg://user:password@localhost:5432/mentor_db` | 唯一连接串；驱动固定 `asyncpg` |
+| `DB_ECHO` | `false` | 打印 SQL（排错用） |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | `5` / `5` | 连接池 |
+| `DB_POOL_RECYCLE_SECONDS` | `1800` | 连接回收 |
+| `DB_CONNECT_TIMEOUT_SECONDS` | `10` | 建连超时 |
+| `SESSION_TTL_DAYS` | `7` | `sessions.expires_at` 的 TTL |
+
+### Embedding
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `EMBEDDING_PROVIDER` | `openai` | `openai` / `mock` / `none`（none 视为未配置） |
+| `EMBEDDING_DIM` | `1024` | 必须与库中 `vector(1024)` 一致，预检会比对 |
+| `EMBEDDING_API_BASE` / `EMBEDDING_MODEL` / `EMBEDDING_API_KEY` | 空 | OpenAI 兼容 `/embeddings`；key 只在本机 `.env` |
+| `EMBEDDING_BATCH_SIZE` / `EMBEDDING_TIMEOUT_SECONDS` / `EMBEDDING_MAX_RETRIES` | `16` / `30` / `2` | 批大小、超时与重试 |
+
+## 目标机 PostgreSQL / pgvector 预检与 bootstrap 核验
+
+目标环境：阿里云 PAI-DSW 非特权容器（Ubuntu 24.04 x86_64，无 Docker、无 sudo）。首次部署执行：
+
+```bash
+bash scripts/bootstrap_pg.sh      # 用户态编译 PostgreSQL 16 + pgvector，端口 55432，建库 mentor_db
+```
+
+脚本会打印 `SELECT version();`、`CREATE EXTENSION vector`、`SELECT '[1,2,3]'::vector;` 的结果，并给出
+`DATABASE_URL=postgresql+asyncpg://<登录用户>@127.0.0.1:55432/mentor_db`。
+
+### 用预检脚本核验（推荐，一条命令）
+
+```bash
+cd backend
+python -m app.db.preflight \
+  --pg-prefix "$HOME/pgsql" --pgdata "$HOME/pgdata" --pgport 55432 \
+  --check-embedding \
+  --out ../docs/process/phase2/evidence/database/preflight-$(date +%F).txt
+```
+
+检查项与判定：
+
+| 检查项 | 通过标准 |
+|---|---|
+| 数据库连接 | 打印 `PostgreSQL 16.x ...` |
+| pgvector 扩展 | `extversion=0.8.x` |
+| vector 类型 | `SELECT '[1,2,3]'::vector` 返回 `[1,2,3]` |
+| 5 张表 | 均存在（含行数） |
+| 8 个索引 | 含 `idx_mentor_embeddings_hnsw` |
+| 向量维度 | `vector(1024)` = `EMBEDDING_DIM` |
+| Alembic 版本 | `current == head` |
+| mentors.id 序列 | `last_value >= max(id)` |
+| bootstrap 产物 | 找到 `$HOME/pgsql/bin/postgres`、`$HOME/pgdata/PG_VERSION`、`vector*.so` |
+| embedding provider | `--check-embedding` 时真调一次，返回 1024 维 |
+
+退出码：`0` 无 FAIL；`1` 有 FAIL。`WARN`/`SKIP` 不影响退出码（例如非目标机上 bootstrap 项会 SKIP）。
+
+## 简易验收（数据层）
+
+```bash
+cd backend
+python -m app.db.preflight --check-embedding              # 结构 / 配置 / 连通性
+python -m app.db.selfcheck --query "机器人操作与强化学习"   # 链路自检
+```
+
+`selfcheck` 覆盖：5 表行数 → 主键序列 → 向量检索 TOP-3（只含 `approved`）→ 会话写入/TTL/清理 → 提交事务（`mentors` + `review_records` 同事务、级联删除还原）；临时数据执行后自动清理，不改动种子数据。
+
+- 完整复跑步骤与期望输出：`docs/process/phase2/2026-11-01-p2-02-db-acceptance.md`
+- 复跑证据（只增不改）：`docs/process/phase2/evidence/database/`
+
+## 交接启动方法（目标机）
+
+```bash
+# 1) 数据库（容器重启后 pgdata 可能丢失，需重跑 bootstrap + 迁移 + 种子）
+bash scripts/bootstrap_pg.sh
+$HOME/pgsql/bin/pg_ctl -D $HOME/pgdata -l $HOME/pgdata/postgres.log -o "-p 55432 -k $HOME/pgsql-run" start
+
+# 2) 后端（容器无 systemd，用 nohup 或 tmux 常驻）
+cd backend
+python -m alembic upgrade head
+python -m app.db.seed
+python -m app.db.preflight --out ../docs/process/phase2/evidence/database/preflight-$(date +%F).txt
+nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../server.log 2>&1 &
+
+# 3) 冒烟
+curl -s http://127.0.0.1:8000/test/hello
+```
+
+### 连接参数名（交接清单）
+
+| 参数 | 值 | 来源 |
+|---|---|---|
+| 主机 | `127.0.0.1` | `bootstrap_pg.sh` 仅监听回环 |
+| 端口 | `55432` | `PGPORT`（脚本默认） |
+| 数据库 | `mentor_db` | `DB_NAME`（脚本默认） |
+| 用户 | 容器登录用户（`id -un`） | 脚本按登录用户建库，本地 `trust` 认证 |
+| 密码 | 无（`initdb --auth=trust`） | 仅本地课程演示 |
+| 驱动 / DSN | `asyncpg` / `postgresql+asyncpg://<用户>@127.0.0.1:55432/mentor_db` | `DATABASE_URL` |
+| 向量维度 | `1024`（`vector(1024)`） | `EMBEDDING_DIM` |
+| 迁移版本 | `20261101_0001` | `alembic current` |
+| 安装目录 / 数据目录 | `$HOME/pgsql` / `$HOME/pgdata` | `PG_PREFIX` / `PGDATA` |
+
+> 密钥类配置（`EMBEDDING_API_KEY`、`ADMIN_TOKEN`）只在目标机 `backend/.env` 配置，仓库只保留 `.env.example`。
+
+## API 端点（当前）
 
 | 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/test/hello` | 健康检查 |
-| GET | `/api/mentors` | 列出导师（支持筛选） |
+|---|---|---|
+| GET | `/test/hello` | 健康检查（唯一不套信封的接口） |
+| GET | `/api/mentors` | 列出导师（内存示例数据） |
 | GET | `/api/mentors/{id}` | 导师详情 |
 | POST | `/api/chat` | AI 对话（RAG） |
 | GET | `/docs` | Swagger 交互文档 |
 
-## 配置
-
-编辑 `.env` 文件（从 `.env.example` 复制）：
-
+```bash
+curl http://localhost:8000/test/hello
+curl -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" \
+     -d '{"message":"帮我推荐一位 NLP 方向的导师"}'
 ```
-APP_NAME=SE-project-backend
-APP_VERSION=0.1.0
-DEBUG=true
-HOST=0.0.0.0
-PORT=8000
-```
+
+## 常见问题
+
+| 现象 | 原因与处理 |
+|---|---|
+| `alembic` 报 `UnicodeDecodeError: 'gbk' codec ...` | `alembic.ini` 必须纯 ASCII（alembic 用系统 locale 读该文件） |
+| `python -m alembic upgrade head` 报 **TimeoutError / 长时间卡住后超时** | 端口被**非 PostgreSQL 程序**占用：那种进程会“接受 TCP 但不回握手”，连接一直挂到超时。排查：`Get-NetTCPConnection -State Listen -LocalPort <端口> \| Select-Object OwningProcess` → `Get-Process -Id <PID>`（Linux：`ss -ltnp \| grep <端口>`）。本机已遇到：安全客户端 `isecspdaemon` 占用 55432，应改用 55433/55434 等空闲端口并在 `.env` 同步 `DATABASE_URL` |
+| preflight 报表缺失 | 未执行 `python -m alembic upgrade head` |
+| preflight 报向量维度不一致 | `EMBEDDING_DIM` 与库中 `vector(...)` 不符；换维度需新增迁移 |
+| 插入导师主键冲突 | 种子用固定 id，未重跑 `python -m app.db.seed`（其内置 `setval`） |
+| 连接被拒（`WinError 1225` / `ConnectionRefused`） | 端口无人监听：PostgreSQL 未启动或端口不符，检查 `pg_ctl status`、`docker ps` 与 `DATABASE_URL` |
+| seed 打印 `embedding 未配置` | 正常降级：条目 `not_applicable`，RAG 走关键词检索 |
