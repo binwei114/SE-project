@@ -58,11 +58,12 @@ backend/
 │       └── selfcheck.py     # 数据层自检 CLI
 ├── migrations/              # Alembic（env.py + versions/20261101_0001_init.py）
 ├── alembic.ini              # 纯 ASCII，连接串由 env.py 注入
+├── tests/                   # pytest（chat 会话/编排；2026-11-02 新增，见 §5）
 ├── requirements.txt
 └── .env.example
 ```
 
-> 实际实现按上表逐步落位；`review.py`、`conversation.py`、`query_rewriter.py`、`reranker.py`、`embedding.py`、`db/` 为第二阶段新增。旧 `services/retriever.py` 的 `VectorRetriever` 占位由 pgvector 实现替换。
+> 实际实现按上表逐步落位：`db/`、`migrations/`、`services/embedding.py`、`data/vector_store.py` 已落地（P2-02）；`services/conversation.py` 与 `routers/chat.py` 的会话/频控/信封/持久化已落地（P2-06）；`query_rewriter.py`、`reranker.py`、`review.py` 待接入。旧 `services/retriever.py` 的 `VectorRetriever` 占位由 pgvector 实现替换。
 
 ## 3. RAG 流程
 
@@ -119,7 +120,7 @@ backend/
 - `POST /api/chat`：单轮/多轮、410、无结果、`reason`、降级；
 - 统一信封与错误码。
 
-> 当前仓库尚未落地自动化测试与 CI；本期先补 pytest 冒烟测试和演示脚本（待补）。
+> 已落地：`backend/tests/`（pytest）覆盖 `POST /api/chat` 的会话创建/续用、410、输入错误、429 与 503；其余接口随接线补。2026-11-02 起 `python -m pytest tests` 可在 `backend/` 下直接运行（数据库不可用时自动 skip）。
 
 ## 6. 与前端/契约的对应
 
@@ -173,7 +174,8 @@ FastAPI 进程
 ### 7.5 本任务边界与后续接线
 
 - 已完成：`app/db/**`、`app/services/embedding.py`、`app/data/vector_store.py`、`migrations/**`；
-- **未接线**：`app/routers/mentors.py`、`chat.py`、`review.py` 仍用第一阶段内存数据（`USE_SEED_DATA`），`services/retriever.py` 的 `VectorRetriever` 占位尚未替换为 `vector_store` 实现；
+- 已完成（P2-06）：`app/services/conversation.py`（会话/消息/截断）、`routers/chat.py`（会话签发与续期、按 IP 频控、上下文、持久化、信封）；**RAG ⑦–⑩ 步空出**，`routers/chat.py::_rag_placeholder` 固定返回“知识库中暂无相关信息”；
+- **未接线**：`app/routers/mentors.py`、`review.py` 仍用第一阶段内存数据（`USE_SEED_DATA`）；`services/query_rewriter.py`、`reranker.py` 待新增；`services/retriever.py` 的 `VectorRetriever` 占位尚未替换为 `vector_store` 实现；
 - 接线时约定：公开列表/详情只查 `status='approved'`；检索先 JOIN `mentors` 过滤状态再返回引用；DB 不可用返回 503（`api.md` §1.4 降级约定）。
 
 ### 7.6 验证入口

@@ -55,6 +55,8 @@ class Settings:
 
     # 检索
     RAG_TOP_K: int = int(get_env("RAG_TOP_K", "3"))
+    RAG_RECALL_K: int = int(get_env("RAG_RECALL_K", "10"))
+    RAG_RETURN_K: int = int(get_env("RAG_RETURN_K", "3"))
 
     # 数据库（PostgreSQL 16 + pgvector，驱动固定 asyncpg）
     DATABASE_URL: str = get_env(
@@ -68,6 +70,12 @@ class Settings:
 
     # 会话（sessions.expires_at = now() + SESSION_TTL_DAYS）
     SESSION_TTL_DAYS: int = int(get_env("SESSION_TTL_DAYS", "7"))
+
+    # 对话上下文与输入限制（chat 编排；见 docs/spec/phase2/conversation_and_chat_backend_1.md §6/§8）
+    CONTEXT_MAX_TURNS: int = int(get_env("CONTEXT_MAX_TURNS", "10"))
+    CONTEXT_MAX_TOKENS: int = int(get_env("CONTEXT_MAX_TOKENS", "4000"))
+    CHAT_MAX_INPUT_CHARS: int = int(get_env("CHAT_MAX_INPUT_CHARS", "2000"))
+    CHAT_RATE_LIMIT_PER_MINUTE: int = int(get_env("CHAT_RATE_LIMIT_PER_MINUTE", "60"))
 
     # 示例数据开关（第一阶段使用内存示例数据）
     USE_SEED_DATA: bool = get_bool_env("USE_SEED_DATA", True)

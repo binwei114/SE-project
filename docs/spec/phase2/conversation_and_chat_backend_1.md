@@ -1,6 +1,6 @@
 # 对话服务（`conversation.py`）与 chat 路由编排约定
 
-> 版本：v1.0（2026-11-01，草案，待组内评审）
+> 版本：v1.1（2026-11-01 草案；2026-11-02 追加 §12「实现落地记录」）
 > 定位：规定 `backend/app/services/conversation.py` 与 `backend/app/routers/chat.py` 的**接口与调用方式**——会话创建/续期/读取、消息追加、上下文截断，以及 `POST /api/chat` 的编排顺序、事务提交点、错误码与降级口径。
 > 边界：**HTTP 契约以 `docs/spec/api.md`（v1.2 冻结）§3 为准**，本文只把契约落成实现约定，不新增对外字段、不改错误码；数据层用法见 `docs/spec/db_usage.md`；表结构见 `docs/spec/phase2/database_schema.md`。
 > 本文只写约定，不含实现改动。
@@ -284,3 +284,105 @@ class ChatEnvelope(BaseModel):
 2. user 消息是否**先落库再调 LLM**（本文约定是，理由是失败可追溯）；
 3. `citations` 是否存完整 `references`（本文约定完整存，便于后续会话读取）；
 4. 同 `session_id` 并发是否引入串行化（本文约定不引入，靠前端串行）。
+
+## 12. 实现落地记录（2026-11-02，[P2-06]）
+
+### 12.1 落地文件
+
+| 文件 | 内容 | 状态 |
+|---|---|---|
+| `backend/app/services/conversation.py` | `ContextMessage`、`SessionExpired`、`create_session`、`touch_session`、`append_message`、`load_context`、`prune_expired`、`estimate_tokens`、`truncate_context`、`to_llm_messages` | 新建，按 §5/§6 实现 |
+| `backend/app/routers/chat.py` | `ChatRequest`/`Reference`、`_normalize_message`、`_rag_placeholder`、`async def chat(...)` 编排 | 重写（原为同步 + 内存示例数据） |
+| `backend/app/dependencies.py` | `chat_rate_limit`（按 IP 单进程滑动窗口）、`reset_rate_limit`（测试用） | 新增依赖 |
+| `backend/app/core/config.py` | `CONTEXT_MAX_TURNS`/`CONTEXT_MAX_TOKENS`/`CHAT_MAX_INPUT_CHARS`/`CHAT_RATE_LIMIT_PER_MINUTE`/`RAG_RECALL_K`/`RAG_RETURN_K` | 新增（默认 10/4000/2000/60/10/3） |
+| `backend/tests/conftest.py`、`test_conversation_context.py`、`test_chat_api.py` | 见 §12.5 | 新建 |
+
+职责约束已落实：**只有 `conversation.py` 读写 `sessions`/`messages`**；路由不写 SQL；`conversation.py` 的方法全部接收外部 `AsyncSession` 且**不 commit**（提交点 A/B/C 在路由内）。
+
+### 12.2 RAG 空位（组内决定：完全空出）
+
+`app/routers/chat.py::_rag_placeholder(context, message)` 当前**固定返回**：
+
+```python
+return "知识库中暂无相关信息", [], True     # reply, references, no_relevant_info
+```
+
+- 不构造检索、不调用 LLM，避免在 RAG 未实现时产生"看似可用"的半成品；
+- 函数内已按 §7.3 ⑦–⑩ 写好接入清单（query_rewriter → embedding+vector_store → reranker → generator）与约束「RAG 服务不得写 `sessions`/`messages`」；
+- **接入时只替换该函数内部**，路由的会话、频控、事务、信封、持久化均不变。
+
+### 12.3 与 §7.3 的实际差异
+
+| 步骤 | 实际行为 |
+|---|---|
+| ⑦ 意图总结 | 跳过（空位） |
+| ⑧ 检索 | 跳过（空位）；因此在 RAG 接入前**不依赖** `mentor_embeddings`，也不读取 `mentors` |
+| ⑨ 重排 | 跳过（空位） |
+| ⑩ 生成 | 跳过：`reply` 固定 `知识库中暂无相关信息`，`references=[]`，`no_relevant_info=true` |
+| ⑪ 提交点 C | **照常执行**：assistant 消息（含 `citations`，空位时为 `[]`）落库 |
+| ⑫ 组装 | `references` 直接取 `citations`（空位时为空数组） |
+
+其余步骤（①频控、②校验、③会话、④提交 A、⑤上下文截断、⑥提交 B、⑬信封）与 §7.3 完全一致。
+
+### 12.4 配置项落地
+
+| 变量 | 默认 | 读取处 |
+|---|---|---|
+| `SESSION_TTL_DAYS` | 7 | `conversation._ttl_interval()` |
+| `CONTEXT_MAX_TURNS` / `CONTEXT_MAX_TOKENS` | 10 / 4000 | `conversation.truncate_context()` 默认值 |
+| `CHAT_MAX_INPUT_CHARS` | 2000 | `chat._normalize_message()` |
+| `CHAT_RATE_LIMIT_PER_MINUTE` | 60（`<=0` 关闭） | `dependencies.chat_rate_limit()` |
+| `RAG_RECALL_K` / `RAG_RETURN_K` | 10 / 3 | 预留给 RAG 接入（当前未使用） |
+
+### 12.5 测试
+
+```bash
+cd backend
+python -m alembic upgrade head        # 首次或空库时
+python -m pytest tests -q             # 数据库不可用 → 相关用例自动 skip
+```
+
+| 文件 | 用例数 | 覆盖 |
+|---|---|---|
+| `tests/test_conversation_context.py` | 8 | `estimate_tokens`、空历史、最近 10 轮、token 上限（含"至少保留最新 1 轮"）、孤立 assistant 丢弃、`to_llm_messages`、默认值取配置 |
+| `tests/test_chat_api.py` | 17 | 首轮建会话并落库、多轮复用与消息成对追加、`session_id` 空白视为新建、未知字段忽略、未知/非法/过期会话 410、空白 400、超长 400、长度上限边界、类型不符 422、缺字段 422、429（含可关闭）、数据库异常 503 |
+
+测试实现要点：`client` 为 session 级 `TestClient`，数据库断言通过 `client.portal.call(...)` 在同一事件循环执行（避免连接池跨 loop 复用）；`client` 主机名固定 `testclient`，频控键稳定。
+
+### 12.6 前端联调方法（可稳定触发各类返回）
+
+```bash
+cd backend
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+```bash
+# 1) 首次（不传 session_id）→ 200，签发 session_id
+curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" \
+     -d '{"message":"我想做体系结构方向的研究"}'
+
+# 2) 多轮（回传上一步的 session_id）→ 200，同一 session_id
+curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" \
+     -d '{"message":"那他的课题是什么？","session_id":"<上一步返回值>"}'
+
+# 3) 未知会话 → 410
+curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" \
+     -d '{"message":"你好","session_id":"11111111-1111-1111-1111-111111111111"}'
+
+# 4) 空白输入 → 400；5) 超长 → 400
+curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" -d '{"message":"   "}'
+
+# 6) 频控 → 429：把 CHAT_RATE_LIMIT_PER_MINUTE 临时设为 1 后连发两次（或改 .env 重启）
+```
+
+实测（2026-11-02，本机 8011 端口）：`200/200/410/400` 四种信封均符合 §7.5；RAG 空位下 `reply="知识库中暂无相关信息"`、`references=[]`、`no_relevant_info=true`。
+前端处理约定见 §9（首次不传 `session_id`、410 清本地、429 退避）。
+
+### 12.7 已知限制
+
+1. 频控为**单进程内存计数**（多 worker 不共享），阈值走配置，`<=0` 关闭；
+2. 同 `session_id` 并发不保证顺序（未引入 advisory lock），前端应串行；
+3. token 估算按字符数（中文 1 字≈1 token，英文高估），且**至少保留最新 1 轮**，可能略超 `CONTEXT_MAX_TOKENS`；
+4. RAG 未接入：不产生 `references`、不触发检索与生成（见 §12.2）；
+5. 本期不提供会话读取/列表/删除接口，也不做 SSE 流式；
+6. `tests/` 依赖真实 PostgreSQL；CI 环境需先准备库或接受 skip。

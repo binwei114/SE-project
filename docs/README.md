@@ -47,6 +47,7 @@
 | `docs/spec/phase2/导师库模块用户需求边界与分析.md` | 阶段分析 | F2/F3/F4 边界、KB/UC/T、6 张分析图 | v1.1 冻结（2026-10-30；2026-10-29 组内确认；§8 已标注回写） |
 | `docs/spec/phase2/backend_RAG开发计划.md` | 计划 | RAG 管线：会话、总结、向量、重排、降级 | v1.1 冻结（2026-10-30；2026-10-29 组内确认） |
 | `docs/spec/phase2/前后端对接事项建议.md` | 活文档 | 对接 1–6 的建议稿 | v0.1（已采纳，结论见 10/30 决策记录；不再作为决策依据） |
+| `docs/spec/phase2/conversation_and_chat_backend_1.md` | 活文档 | 对话服务（`conversation.py`）与 `POST /api/chat` 编排约定 + 实现落地记录 | v1.1（2026-11-02 追加实现落地记录） |
 
 ## 4. `docs/baseline/` 项目基线
 
@@ -97,7 +98,7 @@
 2. **v1.2 签字**：2026-10-29 组内确认已生效，三方签字后补；A2 已通过，A4 形式项（签字）与验证项（示例复跑）按 `2026-10-30-acceptance-record.md` 豁免并 11/12 前补证据；v1.1 已降回草案，不再补签。
 3. **示例数据**：`api.md` v1.2 与 RAG 计划的示例已改用 seed 实际姓名；`phase1/chat.md` 为归档件，历史示例（张示例/李演示）保留，不作为复跑依据。
 4. **部署**：A6 环境已确认（PAI-DSW x86_64 无 Docker）；`scripts/bootstrap_pg.sh` 已提供，实机编译/启动证据待补。
-5. **测试**：无自动化测试与 CI；本期补 pytest 冒烟测试与演示脚本（待补）。数据层已有 `python -m app.db.preflight` 与 `python -m app.db.selfcheck` 两个 CLI 冒烟入口（见 `backend/README.md`）。
+5. **测试**：无 CI；`backend/tests/` 已落地 pytest（chat 会话/错误码/频控，2026-11-02），其余接口随接线补；数据层另有 `python -m app.db.preflight` 与 `python -m app.db.selfcheck` 两个 CLI 冒烟入口（见 `backend/README.md`）。
 6. **数据层接线**：`backend/app/db`（ORM/迁移/种子/预检）已落地并通过本地复跑，但 `routers/` 仍用内存示例数据、`VectorRetriever` 占位未替换；接线后需补 `api.md` 附录 A 的接口级证据。
 7. **第二阶段材料仍缺**：课堂报告 PPT、AI 使用报告、甘特图阶段二更新、两个核心功能的演示证据（F1 完整 + F4 API 闭环；清单见 `项目开发指南.md` 第 5 节）。
 8. **审核页**：本期不做 `/admin/review`；审核用 API 脚本/curl 演示，`frontend_architecture.md` 已移除该页。
