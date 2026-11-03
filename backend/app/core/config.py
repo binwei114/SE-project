@@ -40,6 +40,8 @@ class Settings:
     LLM_API_KEY: str = get_env("LLM_API_KEY", "")
     LLM_API_BASE: str = get_env("LLM_API_BASE", "")
     LLM_MODEL: str = get_env("LLM_MODEL", "")
+    LLM_TIMEOUT_SECONDS: float = float(get_env("LLM_TIMEOUT_SECONDS", "30"))
+    LLM_MAX_RETRIES: int = int(get_env("LLM_MAX_RETRIES", "1"))
     EMBEDDING_API_KEY: str = get_env("EMBEDDING_API_KEY", "")
     EMBEDDING_API_BASE: str = get_env("EMBEDDING_API_BASE", "")
     EMBEDDING_MODEL: str = get_env("EMBEDDING_MODEL", "")
