@@ -90,7 +90,7 @@
 | `docs/logs/frontend/frontend_dev_log.md` | 前端开发日志与联调约定 |
 | `docs/logs/frontend/mentors_dev_log.md` | 导师库页面设计/实现记录 |
 | `docs/logs/frontend/scaffold_implementation.md` | 前端脚手架记录 |
-| `docs/logs/backend/` | 后端开发日志（占位 `.gitkeep`） |
+| `docs/logs/backend/rag_dev_log.md` | RAG 管线开发日志（接入、降级、11/3 检查点与风险记录） |
 
 ## 8. 已知遗留（文档层面）
 
@@ -98,7 +98,7 @@
 2. **v1.2 签字**：2026-10-29 组内确认已生效，三方签字后补；A2 已通过，A4 形式项（签字）与验证项（示例复跑）按 `2026-10-30-acceptance-record.md` 豁免并 11/12 前补证据；v1.1 已降回草案，不再补签。
 3. **示例数据**：`api.md` v1.2 与 RAG 计划的示例已改用 seed 实际姓名；`phase1/chat.md` 为归档件，历史示例（张示例/李演示）保留，不作为复跑依据。
 4. **部署**：A6 环境已确认（PAI-DSW x86_64 无 Docker）；`scripts/bootstrap_pg.sh` 已提供，实机编译/启动证据待补。
-5. **测试**：无 CI；`backend/tests/` 已落地 pytest（chat 会话/错误码/频控，2026-11-02），其余接口随接线补；数据层另有 `python -m app.db.preflight` 与 `python -m app.db.selfcheck` 两个 CLI 冒烟入口（见 `backend/README.md`）。
-6. **数据层接线**：`backend/app/db`（ORM/迁移/种子/预检）已落地并通过本地复跑，但 `routers/` 仍用内存示例数据、`VectorRetriever` 占位未替换；接线后需补 `api.md` 附录 A 的接口级证据。
+5. **测试**：无 CI；`backend/tests/` 已落地 pytest（chat 会话/错误码/频控，2026-11-02；RAG 服务单元测试，2026-11-03），其余接口随接线补；数据层另有 `python -m app.db.preflight` 与 `python -m app.db.selfcheck` 两个 CLI 冒烟入口（见 `backend/README.md`）。
+6. **数据层接线**：`backend/app/db`（ORM/迁移/种子/预检）已落地并通过本地复跑；chat 路由已接数据库并接入 RAG 管线（2026-11-03，向量检索走 `PgVectorStore`），`mentors` 路由仍用内存示例数据；接口级证据（`api.md` 附录 A）待补。
 7. **第二阶段材料仍缺**：课堂报告 PPT、AI 使用报告、甘特图阶段二更新、两个核心功能的演示证据（F1 完整 + F4 API 闭环；清单见 `项目开发指南.md` 第 5 节）。
 8. **审核页**：本期不做 `/admin/review`；审核用 API 脚本/curl 演示，`frontend_architecture.md` 已移除该页。

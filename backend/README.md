@@ -268,7 +268,7 @@ curl -s http://127.0.0.1:8000/test/hello
 | GET | `/test/hello` | 健康检查（唯一不套信封的接口） |
 | GET | `/api/mentors` | 列出导师（内存示例数据） |
 | GET | `/api/mentors/{id}` | 导师详情 |
-| POST | `/api/chat` | AI 对话（会话已接入；RAG 空位，见下文） |
+| POST | `/api/chat` | AI 对话（会话 + RAG 管线已接入，见下文） |
 | GET | `/docs` | Swagger 交互文档 |
 
 ```bash
@@ -281,7 +281,8 @@ curl -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" 
 
 - **会话**：首次不传（或传空）`session_id`，后端签发；之后原样回传；未知/非法/过期 → **410**；
 - **上下文**：服务端维护最近 `CONTEXT_MAX_TURNS=10` 轮且 ≤ `CONTEXT_MAX_TOKENS=4000`（先到者为准，至少保留最新 1 轮）；
-- **RAG 尚未接入**：`reply` 固定 `知识库中暂无相关信息`、`references=[]`、`no_relevant_info=true`；接入点见 `app/routers/chat.py::_rag_placeholder`（内部已列 4 步接入清单）；
+- **RAG 管线**（`app/routers/chat.py::_run_rag`）：意图总结 → 向量召回（`RAG_RECALL_K=10`）→ LLM 重排（展示 `RAG_RETURN_K=3`）→ 生成；`references` 含 `mentor_id/mentor_name/field/snippet/url/reason`，逐条复核 `status='approved'`，非 approved 条目不引用；
+- **降级**（响应结构不变，见 RAG 计划 §5）：embedding 未配置/失败/索引为空 → 关键词检索；总结失败 → 原始 `message` 检索；重排失败 → 距离/匹配度排序 + 模板 `reason`；生成失败 → Mock 拼装；检索无结果 → `知识库中暂无相关信息`（不编造）；
 - **频控**：按 IP 单进程 `CHAT_RATE_LIMIT_PER_MINUTE=60`（`<=0` 关闭）→ 超限 **429**；
 - **需要数据库**：`DATABASE_URL` 不可用 → **503**（不静默返回空答案）；
 - 方案与事务提交点：`docs/spec/phase2/conversation_and_chat_backend_1.md`。
@@ -289,7 +290,11 @@ curl -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" \
      -d '{"message":"我想做体系结构方向的研究"}'
-# → {"code":0,"message":"ok","data":{"session_id":"<uuid>","reply":"知识库中暂无相关信息","references":[],"no_relevant_info":true}}
+# 未配置 LLM/embedding（全降级）示例：
+# → {"code":0,"message":"ok","data":{"session_id":"<uuid>","reply":"针对您的问题「我想做体系结构方向的研究」……",
+#     "references":[{"mentor_id":12,"mentor_name":"秦朗","field":"tags","snippet":"标签：体系结构、硬件加速、存算一体",
+#                    "url":"/mentors/12","reason":"检索词命中字段：tags"}],"no_relevant_info":false}}
+# 无结果时：reply="知识库中暂无相关信息"、references=[]、no_relevant_info=true
 ```
 
 ## 测试（pytest）
@@ -304,6 +309,7 @@ python -m pytest tests -q          # 数据库不可用时相关用例自动 ski
 |---|---|
 | `tests/test_conversation_context.py` | 上下文截断：10 轮上限、token 上限、至少保留最新 1 轮、孤立 assistant 丢弃、默认值取配置 |
 | `tests/test_chat_api.py` | 会话创建与多轮复用、410（未知/非法/过期）、400（空白/超长）、422、429（含可关闭）、503 |
+| `tests/test_rag_services.py` | RAG 服务单元测试（不依赖 DB/外网）：LLM JSON 解析、总结/重排各层降级、编造 mentor_id 丢弃、无结果链路、references 形状、全降级链路 |
 
 > 测试需要真实 PostgreSQL（pgvector/JSONB 无法用 sqlite 替代）；断言通过 `client.portal.call(...)` 与请求共用同一个事件循环。
 
