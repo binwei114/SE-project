@@ -77,6 +77,7 @@
 | `docs/process/phase2/2026-10-28-freeze.md` | 2026-10-28 冻结记录 | 归档；v1.1 已于 10/30 降回草案，见新 freeze/errata |
 | `docs/process/phase2/2026-10-30-decisions.md` | 第二阶段执行基线决策（D1–D30） | **v1.0 执行基线**（组内确认后生效；签字后补） |
 | `docs/process/phase2/2026-10-30-freeze.md` | 2026-10-30 冻结记录（文件、版本、范围、未决项、签字） | **冻结**（2026-10-30 记录；2026-10-29 组内确认生效；签字后补） |
+| `docs/process/phase2/2026-11-03-p2-12-deploy-guide.md` | P2-12 部署整合说明（分工、版本整合清单、模型/embedding 配置、启动/恢复、A6 证据清单） | v0.1 初稿（2026-11-03；后续轮次追加新文件，不回改） |
 
 ## 7. `docs/logs/` 开发日志
 
@@ -85,7 +86,8 @@
 | `docs/logs/frontend/frontend_dev_log.md` | 前端开发日志与联调约定 |
 | `docs/logs/frontend/mentors_dev_log.md` | 导师库页面设计/实现记录 |
 | `docs/logs/frontend/scaffold_implementation.md` | 前端脚手架记录 |
-| `docs/logs/backend/` | 后端开发日志（占位 `.gitkeep`） |
+| `docs/logs/backend/` | 后端开发日志 |
+| `docs/logs/backend/deploy_dev_log.md` | 部署整合开发日志（P2-12） |
 
 ## 8. 已知遗留（文档层面）
 
