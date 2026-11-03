@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from app.models.mentor import Mentor
 
@@ -24,6 +24,13 @@ class KeywordRetriever(BaseRetriever):
         self._mentors = mentors
 
     def retrieve(self, query: str, top_k: int = 3) -> List[Mentor]:
+        return [m for m, _ in self.retrieve_scored(query, top_k)]
+
+    def retrieve_scored(self, query: str, top_k: int = 3) -> List[Tuple[Mentor, int]]:
+        """关键词检索，返回 (导师, 命中字段数) 并按命中数降序。
+
+        分数供重排降级路径排序使用（RAG 计划 §5：重排不可用 → 按匹配度排序）。
+        """
         query_lower = query.lower()
         scored: list[tuple[Mentor, int]] = []
         for mentor in self._mentors:
@@ -50,7 +57,7 @@ class KeywordRetriever(BaseRetriever):
             if score > 0:
                 scored.append((mentor, score))
         scored.sort(key=lambda x: x[1], reverse=True)
-        return [m for m, _ in scored[:top_k]]
+        return scored[: max(1, top_k)]
 
 
 class VectorRetriever(BaseRetriever):
