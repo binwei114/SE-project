@@ -61,9 +61,14 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+        business = request.url.path == '/api/mentors' and request.method == 'POST'
+        reason = request.url.path.endswith(('/reject', '/withdraw'))
+        errors = exc.errors()
+        semantic = {'missing', 'url_parsing', 'url_scheme', 'string_too_long', 'string_too_short'}
+        status = 400 if (business or reason) and any(e['type'] in semantic for e in errors) else 422
         return JSONResponse(
-            status_code=422,
-            content={"code": 422, "message": _validation_message(exc.errors()), "data": {}},
+            status_code=status,
+            content={"code": status, "message": _validation_message(exc.errors()), "data": {}},
         )
 
     @app.exception_handler(Exception)

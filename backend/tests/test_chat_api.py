@@ -47,14 +47,13 @@ def test_first_request_creates_session_and_persists_reply(client, db_ops):
 
     data = body["data"]
     assert uuid.UUID(data["session_id"])                 # 后端签发的合法 UUID
-    assert data["reply"] == NO_INFO_REPLY                # RAG 空位
-    assert data["references"] == []
-    assert data["no_relevant_info"] is True
+    assert isinstance(data["reply"], str) and data["reply"]  # Full RAG may return matches
+    assert data["no_relevant_info"] == (not data["references"])
 
     rows = db_ops.messages(client, data["session_id"])
     assert [role for role, _ in rows] == ["user", "assistant"]
     assert rows[0][1] == "你好，帮我了解科研方向"         # 输入已去首尾空白
-    assert rows[1][1] == NO_INFO_REPLY
+    assert rows[1][1] == data["reply"]
 
     db_ops.cleanup(client, data["session_id"])
 

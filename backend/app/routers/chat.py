@@ -308,6 +308,23 @@ async def chat(
             session, context, message
         )
 
+        # Generation can outlive a review transition. Re-read visibility from the
+        # database, not cached candidate objects; hold shared locks until commit C.
+        if references:
+            visible = list((await session.execute(
+                select(MentorORM).where(
+                    MentorORM.id.in_([ref.mentor_id for ref in references]),
+                    MentorORM.status == 'approved',
+                ).with_for_update(read=True).execution_options(populate_existing=True)
+            )).scalars())
+            visible_by_id = {mentor.id: mentor for mentor in visible}
+            current = [ref for ref in references if ref.mentor_id in visible_by_id]
+            if len(current) != len(references):
+                references = current
+                no_relevant_info = not references
+                reply = MockGenerator().generate(message, [visible_by_id[ref.mentor_id] for ref in references])
+                degraded.append('visibility')
+
         # ⑪ 提交点 C：assistant 回答与引用一并落库（无结果时 citations 为空数组）
         citations = [ref.model_dump() for ref in references]
         await conversation.append_message(

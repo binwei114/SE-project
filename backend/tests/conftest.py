@@ -62,9 +62,12 @@ def client(db_ready) -> TestClient:
 @pytest.fixture(autouse=True)
 def _reset_rate_limit():
     """每个用例前清空频控计数，避免相互影响。"""
+    from app.core.submission_limit import _hits
     reset_rate_limit()
+    _hits.clear()
     yield
     reset_rate_limit()
+    _hits.clear()
 
 
 # --------------------------------------------------------------------------- 数据库断言辅助

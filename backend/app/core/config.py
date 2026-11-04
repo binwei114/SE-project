@@ -55,6 +55,11 @@ class Settings:
     EMBEDDING_TIMEOUT_SECONDS: float = float(get_env("EMBEDDING_TIMEOUT_SECONDS", "30"))
     EMBEDDING_MAX_RETRIES: int = int(get_env("EMBEDDING_MAX_RETRIES", "2"))
 
+    # Mentor submission/review branch configuration.
+    REVIEW_AUTH_ENABLED: bool = get_bool_env('REVIEW_AUTH_ENABLED', False)
+    ADMIN_TOKEN: str = get_env('ADMIN_TOKEN', '')
+    SUBMIT_RATE_LIMIT_PER_MINUTE: int = int(get_env('SUBMIT_RATE_LIMIT_PER_MINUTE', '10'))
+
     # 检索
     RAG_TOP_K: int = int(get_env("RAG_TOP_K", "3"))
     RAG_RECALL_K: int = int(get_env("RAG_RECALL_K", "10"))

@@ -324,3 +324,20 @@ python -m pytest tests -q          # 数据库不可用时相关用例自动 ski
 | 插入导师主键冲突 | 种子用固定 id，未重跑 `python -m app.db.seed`（其内置 `setval`） |
 | 连接被拒（`WinError 1225` / `ConnectionRefused`） | 端口无人监听：PostgreSQL 未启动或端口不符，检查 `pg_ctl status`、`docker ps` 与 `DATABASE_URL` |
 | seed 打印 `embedding 未配置` | 正常降级：条目 `not_applicable`，RAG 走关键词检索 |
+
+
+## Local integration branch
+
+Combines `feature/backend_rag` (including conversation and database migrations) with
+`feature/mentor-library-api` for issue #30 HTTP/database integration tests.
+Mentor, review and chat endpoints all use the existing asynchronous database-session
+entry point and the same database. Apply Alembic migrations only; do not also execute
+the standalone mentor SQL DDL. Approval uses the shared embedding provider and index
+service; publication is committed first and stale index results are discarded after
+checking the current row's status and publication version under a lock.
+
+Run `python -m pytest tests` with an isolated, migrated PostgreSQL/pgvector database.
+The mentor state matrix uses public HTTP APIs and real transactions; delayed external
+embedding/model HTTP fixtures test concurrent withdrawal and republication. Real model
+credentials are not required for the public-layer integration check; generated replies
+and deterministic vectors must be identified as simulated.

@@ -102,3 +102,10 @@
 6. **数据层接线**：`backend/app/db`（ORM/迁移/种子/预检）已落地并通过本地复跑；chat 路由已接数据库并接入 RAG 管线（2026-11-03，向量检索走 `PgVectorStore`），`mentors` 路由仍用内存示例数据；接口级证据（`api.md` 附录 A）待补。
 7. **第二阶段材料仍缺**：课堂报告 PPT、AI 使用报告、甘特图阶段二更新、两个核心功能的演示证据（F1 完整 + F4 API 闭环；清单见 `项目开发指南.md` 第 5 节）。
 8. **审核页**：本期不做 `/admin/review`；审核用 API 脚本/curl 演示，`frontend_architecture.md` 已移除该页。
+
+## 2026-11-04 后端整合记录
+
+| 文件 | 内容 | 状态 |
+|---|---|---|
+| `docs/logs/backend/2026-11-04-local-integration.md` | 五处冲突、共享异步仓储、索引/引用并发保护及 90 项真实/边界测试 | 待人工评审 |
+| `docs/spec/phase2/mentor_library_api.md` | 导师查询、提交、审核 API 与本地整合差异 | 模块说明，接口以冻结 v1.2 为准 |

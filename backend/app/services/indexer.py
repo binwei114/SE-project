@@ -21,6 +21,7 @@ import argparse
 import asyncio
 import logging
 from typing import Any, Dict, List, Optional
+from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,44 +39,45 @@ from app.services.embedding import (
 logger = logging.getLogger(__name__)
 
 
-async def build_for_mentor(session: AsyncSession, mentor_id: int) -> str:
-    """为单条目生成并写入向量，返回新的 `embedding_status`。
+async def build_for_mentor(session: AsyncSession, mentor_id: int, *, snapshot: Optional[Dict[str, Any]] = None) -> str:
+    """Generate outside the approval transaction; lock and verify the version before writing.
 
-    - 条目不是 approved：删除残留向量并置 `not_applicable`；
-    - embedding 不可用 / 调用失败：置 `failed`（不抛出，审核结论不受影响，可重试）。
+    The caller owns commit/rollback. A supplied committed snapshot lets approval
+    release its database connection while the external provider is running.
     """
-    mentor = await session.get(Mentor, mentor_id)
-    if mentor is None:
+    source = SimpleNamespace(**snapshot) if snapshot is not None else await session.get(Mentor, mentor_id)
+    if source is None:
         raise ValueError(f"mentor_id={mentor_id} 不存在")
-    if mentor.status != "approved":
-        await _drop_vector(session, mentor_id)
-        mentor.embedding_status = "not_applicable"
-        return mentor.embedding_status
-
+    version = source.updated_at
+    vector = None
+    status = 'not_applicable'
     provider = get_embedding_provider()
-    if not provider.available:
-        mentor.embedding_status = "not_applicable"
-        logger.warning(
-            "embedding provider 不可用，mentor_id=%s 保持未向量化（配置后可重试）", mentor_id
-        )
-        return mentor.embedding_status
-    try:
-        vectors = await provider.embed_documents([build_mentor_text(mentor)])
-        vector = vectors[0]
-    except EmbeddingError as exc:
-        mentor.embedding_status = "failed"
-        logger.warning("embedding 失败，mentor_id=%s 置 failed（可重试）：%s", mentor_id, exc)
-        return mentor.embedding_status
+    if source.status == 'approved':
+        status = 'failed'
+        if provider.available:
+            try:
+                vector = (await provider.embed_documents([build_mentor_text(source)]))[0]
+                status = 'ready'
+            except EmbeddingError as exc:
+                logger.warning("embedding 失败，mentor_id=%s：%s", mentor_id, exc)
 
-    store = PgVectorStore(session)
-    await store.upsert(
-        mentor_id=mentor.id,
-        vector=vector,
-        model=provider.model,
-        source_fields=list(MENTOR_EMBEDDING_FIELDS),
-    )
-    mentor.embedding_status = "ready"
-    return mentor.embedding_status
+    current = (await session.execute(
+        select(Mentor).where(Mentor.id == mentor_id).with_for_update()
+        .execution_options(populate_existing=True)
+    )).scalar_one_or_none()
+    if current is None or current.status != source.status or current.updated_at != version:
+        return 'not_applicable'
+    if current.status != 'approved':
+        await _drop_vector(session, mentor_id)
+        current.embedding_status = 'not_applicable'
+        return current.embedding_status
+    if vector is not None:
+        await PgVectorStore(session).upsert(
+            mentor_id=mentor_id, vector=vector, model=provider.model,
+            source_fields=list(MENTOR_EMBEDDING_FIELDS),
+        )
+    current.embedding_status = status
+    return status
 
 
 async def drop_for_mentor(session: AsyncSession, mentor_id: int) -> str:
