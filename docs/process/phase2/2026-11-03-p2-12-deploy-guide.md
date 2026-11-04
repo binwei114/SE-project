@@ -23,7 +23,8 @@
 - 无 Docker / docker-in-docker；无 `sudo`；无系统 PostgreSQL；
 - 有 Python 3.12、gcc 13.3、make 4.3、cmake 3.26、git、curl/wget；
 - 数据库：用户态源码编译 PostgreSQL 16 + pgvector，安装 `$HOME/pgsql`、数据 `$HOME/pgdata`、端口 `55432`、仅监听 `127.0.0.1`、本地 `trust` 认证；
-- 应用：`uvicorn` 后台运行（容器无 systemd，用 `nohup`/`tmux`）。
+- 应用：`uvicorn` 后台运行（容器无 systemd，用 `nohup`/`tmux`）；
+- **环境实测核对（2026-11-04，后端③）**：Ubuntu 24.04.2 LTS、Python 3.12.3、gcc/make/curl/git 齐全、32 vCPU、512Gi 内存、数据盘 1.5T（可用 1.4T）——满足 `bootstrap_pg.sh` 用户态编译 PostgreSQL 16 + pgvector 的全部要求。
 
 ## 3. 待补信息（占位，本文不做假设）
 
