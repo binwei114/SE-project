@@ -52,7 +52,7 @@ function onSubmit() {
       ref="field"
       v-model="text"
       rows="1"
-      placeholder="问问科研方向或导师"
+      placeholder="继续提问，或者描述你的研究兴趣…"
       enterkeyhint="send"
       @keydown="onKeydown"
     ></textarea>

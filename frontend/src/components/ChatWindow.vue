@@ -7,9 +7,9 @@ import ChatMessage from './ChatMessage.vue'
 import ChatSidebar from './ChatSidebar.vue'
 
 const suggestions = [
-  '我想做自然语言和信息检索，有哪些导师？',
-  '软件工程和机器学习的方向有什么区别？',
-  '有做机器人或具身智能的导师吗？',
+  '帮我寻找导师',
+  '按方向找导师',
+  '如何联系导师',
 ]
 
 const draft = ref('')
@@ -94,8 +94,8 @@ function newChat() {
       </header>
       <div ref="scroller" class="scroller" @scroll="onScroll">
         <div v-if="messages.length === 0" class="empty">
-          <h1>有什么科研方向想了解？</h1>
-          <p class="description">基于知识库作答，并在回答下给出导师出处。可以连续追问，左侧能回到以前的对话。</p>
+          <span class="empty-eyebrow">开启探索</span><h1>想从哪里开始探索？</h1>
+          <p class="description">说说你的兴趣、课程经历，或想了解的研究领域。</p>
           <div class="suggestions">
             <button v-for="item in suggestions" :key="item" type="button" @click="ask(item)">{{ item }}</button>
           </div>

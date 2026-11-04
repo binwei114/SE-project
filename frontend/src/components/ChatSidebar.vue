@@ -30,11 +30,11 @@ function openThread(id: string) {
         </svg>
         新对话
       </button>
-      <RouterLink class="nav-link" to="/mentors" @click="emit('close')">导师库</RouterLink>
+      <RouterLink class="nav-link" to="/mentors" @click="emit('close')">导师探索</RouterLink>
     </div>
     <div class="history">
-      <div class="history-label">历史对话</div>
-      <p v-if="threads.length === 0" class="history-empty">还没有对话</p>
+      <RouterLink class="nav-link" :to="{ path: '/mentors', query: { research_direction: '自然语言处理', page: '1' } }">大模型与教育应用</RouterLink><span class="nav-link future-feature">收藏（后续迭代）</span><div v-if="threads.length" class="history-label">历史对话</div>
+
       <div
         v-for="thread in threads"
         :key="thread.id"
@@ -55,10 +55,10 @@ function openThread(id: string) {
       </div>
     </div>
     <div class="account">
-      <img class="account-avatar" :src="currentUser.avatar" :alt="currentUser.name" />
+      <span class="initial-avatar">{{ currentUser.name.slice(0, 1) }}</span>
       <div class="account-text">
         <div class="account-name">{{ currentUser.name }}</div>
-        <div class="account-role">{{ currentUser.role }}</div>
+        <div class="account-role">示例账号</div>
       </div>
     </div>
   </aside>

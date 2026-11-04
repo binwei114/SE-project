@@ -29,7 +29,7 @@ function isInternal(url: string) {
   <article class="turn" :class="role" :aria-busy="streaming ? 'true' : 'false'">
     <img class="portrait" :src="portrait" :alt="portraitAlt" />
     <div class="stack">
-      <div v-if="role === 'assistant'" class="who">{{ assistantProfile.name }}</div>
+      <div v-if="role === 'assistant'" class="who">未名研途 · 建议</div>
       <div class="bubble">
         <p v-if="noRelevantInfo" class="notice">未在知识库中找到相关条目</p>
         <p v-if="streaming && !content" class="thinking">正在检索知识库<span class="dots" aria-hidden="true"></span></p>
@@ -48,14 +48,14 @@ function isInternal(url: string) {
               <span class="ref-name">{{ item.mentor_name }}</span>
               <span class="ref-snippet">{{ item.snippet }}</span>
             </span>
-            <span class="ref-go">查看简介</span>
+            <span class="ref-go">查看档案 ↗</span>
           </RouterLink>
           <a v-else class="ref" :href="item.url" target="_blank" rel="noopener noreferrer">
             <span class="ref-copy">
               <span class="ref-name">{{ item.mentor_name }}</span>
               <span class="ref-snippet">{{ item.snippet }}</span>
             </span>
-            <span class="ref-go">查看简介</span>
+            <span class="ref-go">查看档案 ↗</span>
           </a>
         </template>
       </div>
