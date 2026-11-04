@@ -87,3 +87,5 @@ DEBUG=true
 HOST=0.0.0.0
 PORT=8000
 ```
+
+导师库后端接口：[接口说明](../docs/spec/phase2/mhxy_api_reference.md)。完整提交审核需 USE_SEED_DATA=false 及 PostgreSQL/pgvector；示例模式提交返回503。测试：安装 requirements-dev.txt 后运行 python -m pytest -q。

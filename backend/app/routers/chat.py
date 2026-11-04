@@ -2,7 +2,7 @@
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 
 from app.models.mentor import Mentor
@@ -10,6 +10,7 @@ from app.services.retriever import KeywordRetriever
 from app.services.generator import LLMGenerator, MockGenerator
 from app.core.config import settings
 from app.data.seed_data import SEED_MENTORS
+from app.data.mentor_repository import get_repository
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -61,7 +62,7 @@ def _build_references(mentors: list[Mentor]) -> list[dict]:
 
 
 @router.post("", response_model=ChatResponse)
-def chat(request: ChatRequest) -> ChatResponse:
+def chat(request: ChatRequest, repo=Depends(get_repository)) -> ChatResponse:
     """发送用户消息，返回 AI 回答及引用的知识库出处。
 
     流程：问题 → 检索 → 生成 → 出处组装。
@@ -71,8 +72,9 @@ def chat(request: ChatRequest) -> ChatResponse:
         raise HTTPException(status_code=400, detail="message 不能为空")
 
     # 检索层
-    retriever = KeywordRetriever(SEED_MENTORS)
-    top_k = len(SEED_MENTORS)  # 第一阶段返回所有匹配项
+    mentors = SEED_MENTORS if settings.USE_SEED_DATA else [Mentor(**m) for m in repo.list(1, 100000)['items']]
+    retriever = KeywordRetriever(mentors)
+    top_k = len(mentors)  # 第一阶段返回所有匹配项
     references: list[Mentor] = retriever.retrieve(request.message, top_k=top_k)
 
     # 生成层
@@ -81,6 +83,12 @@ def chat(request: ChatRequest) -> ChatResponse:
     else:
         generator = MockGenerator()
     reply = generator.generate(request.message, references)
+
+    if not settings.USE_SEED_DATA:
+        visible = {m['id'] for m in repo.list(1, 100000)['items']}
+        if any(m.id not in visible for m in references):
+            references = [m for m in references if m.id in visible]
+            reply = MockGenerator().generate(request.message, references)
 
     # 组装响应
     no_relevant_info = len(references) == 0

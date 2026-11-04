@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.routers import health_router, mentors_router, chat_router
+from app.routers.review import router as review_router
 
 
 def create_app() -> FastAPI:
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(mentors_router)
     app.include_router(chat_router)
+    app.include_router(review_router)
 
     @app.get("/")
     def root() -> dict:

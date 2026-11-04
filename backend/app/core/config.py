@@ -1,6 +1,8 @@
 """应用配置，通过环境变量注入。"""
 
 import os
+from dotenv import load_dotenv
+load_dotenv()
 from typing import Optional
 
 
@@ -32,6 +34,10 @@ class Settings:
     EMBEDDING_API_KEY: str = get_env("EMBEDDING_API_KEY", "")
     EMBEDDING_API_BASE: str = get_env("EMBEDDING_API_BASE", "")
     EMBEDDING_MODEL: str = get_env("EMBEDDING_MODEL", "")
+
+    REVIEW_AUTH_ENABLED: bool = get_bool_env('REVIEW_AUTH_ENABLED', False)
+    ADMIN_TOKEN: str = get_env('ADMIN_TOKEN', '')
+    SUBMIT_RATE_LIMIT_PER_MINUTE: int = int(get_env('SUBMIT_RATE_LIMIT_PER_MINUTE', '10'))
 
     # 检索
     RAG_TOP_K: int = int(get_env("RAG_TOP_K", "3"))

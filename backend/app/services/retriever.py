@@ -27,6 +27,8 @@ class KeywordRetriever(BaseRetriever):
         query_lower = query.lower()
         scored: list[tuple[Mentor, int]] = []
         for mentor in self._mentors:
+            if mentor.status != 'approved':
+                continue
             score = 0
             fields = [
                 mentor.name,
