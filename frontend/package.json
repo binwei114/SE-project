@@ -8,7 +8,11 @@
     "type-check": "vue-tsc --noEmit",
     "build": "npm run type-check && vite build",
     "preview": "vite preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "dev:sample": "vite --mode sample",
+    "test:live": "playwright test --config playwright.integration.config.ts"
   },
   "dependencies": {
     "element-plus": "^2.14.7",
@@ -22,6 +26,7 @@
     "@vitejs/plugin-vue": "^6.0.9",
     "typescript": "~5.9.3",
     "vite": "^8.3.3",
+    "vitest": "^5.1.0",
     "vue-tsc": "^3.3.12"
   }
 }

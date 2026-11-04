@@ -9,7 +9,7 @@ async function fillRequired(page: Page) {
   await page.getByLabel('学院', { exact: false }).fill('测试学院')
   await page.locator('#research_directions').selectOption(['人工智能', '理论'])
 }
-const evidence = '../docs/deliverables/phase2/issues-37-38/screenshots'
+const evidence = 'test-results/issue30-ui'
 
 test('server pagination, repeated filters, reset page, detail and refresh return', async ({ page }) => {
   const requests: URL[] = []

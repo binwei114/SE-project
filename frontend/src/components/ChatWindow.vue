@@ -56,6 +56,7 @@ async function submit() {
   draft.value = ''
   stickToBottom.value = true
   await send(text)
+  if (!draft.value && messages.value.at(-1)?.status === 'error') draft.value = text
 }
 
 function ask(text: string) {
@@ -121,7 +122,7 @@ function newChat() {
         <div class="dock-inner">
           <ChatComposer v-model="draft" :streaming="streaming" @submit="submit" @stop="stop" />
           <p class="hint">
-            {{ usingMock ? '当前是虚构示例的本地流式回复。' : '回答来自知识库。' }}
+            {{ usingMock ? '当前为虚构样例回复。' : '回答来自知识库。' }}
             对话保存在这台浏览器里。Enter 发送，Shift+Enter 换行。
           </p>
         </div>
