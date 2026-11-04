@@ -48,3 +48,21 @@ cd backend
 2. approve 事务（后端② P2-03）落地后，在其事务外调用 `indexer.build_for_mentor`（入口已备好，含 `--retry-failed` 修复方式）；
 3. `mentors` 路由仍是内存示例数据（他人范围）；`VectorRetriever` 占位类保留未删（chat 实际走 `PgVectorStore`，按 conversation 文档 §3 的调用关系）；
 4. 相似度阈值本期不设（冻结决策），召回率标定 11/12 前补（A7）。
+
+## 2026-11-04：LLM 真实链路验证通过；embedding 验证挂起
+
+### LLM 真实链路（`scripts/verify_llm.py`；provider=DeepSeek `deepseek-flash`，key 为后端③个人 key，仅存本机 `.env`）
+
+- **上下文总结**：真实调用成功（`degraded=False`，3759 ms）；多轮指代消解正确——历史"我想做体系结构方向的研究"+ assistant 引用秦朗，当前问题"他的课题是什么？最好对本科生友好"，输出 `search_query="秦朗 计算机体系结构 研究方向 课题 本科生友好"`（指代与偏好均被带入）；
+- **重排**：真实调用成功（`degraded=False`，5612 ms）；13 位种子候选、`RAG_RETURN_K=3` 上限下返回 2 条（秦朗/季远），`reason` 仅引用客观字段（研究方向/课题/标签/简介），`matched_fields` 正确，无候选外 mentor_id；
+- 结论：总结层与重排层真实 LLM 链路可用；真实链路与 mock 降级**分开记录、未混标**；证据为本机实测输出（脚本不打印 key）。
+
+### embedding 验证：挂起（provider 选型顺位更新）
+
+- 原因：候选百炼的账号实名认证问题（人脸验证需实名人本人，短期内无法解决）；
+- 处置：验证挂起，文档保持占位；候选顺位更新——①硅基流动 `BAAI/bge-m3`（免费、1024 维、OpenAI 兼容，仅改 `.env` 三个值）②借组员百炼 key（免费额度 100 万 token）③解决实名后用百炼 `qwen3.7-text-embedding-flash`；
+- 影响评估：不影响 LLM 链路与管线开发调试（检索层可用冻结的关键词降级，或 `EMBEDDING_PROVIDER=mock` 的确定性向量跑通全链路）；真实向量链路证据待 provider 就绪后补，未验证能力不宣称已跑通。
+
+### 环境探测（层次 B 准备）
+
+- 本机无 Docker；有 PostgreSQL 12.17 客户端（低于项目要求的 PG16，Windows 编译 pgvector 成本高）；层次 B 方案待定：Docker Desktop 跑 `pgvector/pgvector:pg16`（与目标机一致）/ 等 11/5 服务器冒烟。
