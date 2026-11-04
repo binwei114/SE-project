@@ -54,9 +54,9 @@ async def build_for_mentor(session: AsyncSession, mentor_id: int) -> str:
 
     provider = get_embedding_provider()
     if not provider.available:
-        mentor.embedding_status = "not_applicable"
+        mentor.embedding_status = "failed"
         logger.warning(
-            "embedding provider 不可用，mentor_id=%s 保持未向量化（配置后可重试）", mentor_id
+            "embedding provider 不可用，mentor_id=%s 置 failed（配置后可重试）", mentor_id
         )
         return mentor.embedding_status
     try:
