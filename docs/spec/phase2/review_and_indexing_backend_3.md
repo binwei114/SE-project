@@ -157,7 +157,7 @@ routers/review.py            仅编排：鉴权开关 → 校验 → 审核事�
 2. **reject 不防御性删向量** → 状态机保证 pending 无向量（有向量仅 approved；离开 approved 均已在事务内删除/置空），检索与引用层另有双重过滤，无需多余 DB 往返；
 3. **provider 未配置（approve 时未尝试）→ `embedding_status="failed"`** → 与 api.md §2.3"失败 failed、后台重试"一致；`not_applicable` 仅用于非 approved 条目与种子导入场景（schema §5），避免管理员把"需要向量但没配"误读为"无需向量"；`indexer` 已按此对齐。
 
-**架构决定（按后端②方案实施）**：
+**后端②方案**：
 
 4. **审核仓储采用 psycopg** + `backend/sql/001_phase2.sql`（全新空库手工建表）+ `requirements-dev.txt`——与冻结架构（asyncpg/Alembic 唯一体系）的差异作为书面豁免**记录进 P2-14"分析到设计调整说明"**；`db/session.py` 的 asyncpg 体系继续服务 RAG/会话/种子，两者并存、互不改动。**并存下的衔接约定：仓储管状态、`indexer` 管向量、`session_scope()` 桥接**——approve 审核事务提交后，路由经 `session_scope()` 调 `indexer.build_for_mentor`（见 §5.3/§7）。
 
