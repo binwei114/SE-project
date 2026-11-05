@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { chatUsesMock } from '../api/chat'
+import { nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useChatSession } from '../composables/useChatSession'
 import ChatComposer from './ChatComposer.vue'
 import ChatMessage from './ChatMessage.vue'
@@ -16,15 +15,24 @@ const draft = ref('')
 const stickToBottom = ref(true)
 const sidebarOpen = ref(false)
 const scroller = useTemplateRef('scroller')
-const { messages, threads, activeId, activeTitle, streaming, send, stop, startNew, openThread, removeThread, retry } =
-  useChatSession()
-const usingMock = chatUsesMock()
-const title = computed(() => activeTitle.value)
+
+const {
+  messages,
+  title,
+  loading,
+  send,
+  stop,
+  startNew,
+  retry,
+} = useChatSession()
 
 watch(
   () =>
     messages.value
-      .map((message) => `${message.content}:${message.references.length}:${message.status}`)
+      .map(
+        (message) =>
+          `${message.content}:${message.references.length}:${message.status}`,
+      )
       .join('|'),
   async () => {
     await nextTick()
@@ -35,7 +43,9 @@ watch(
 function onScroll() {
   const element = scroller.value
   if (!element) return
-  stickToBottom.value = element.scrollHeight - element.scrollTop - element.clientHeight < 48
+
+  stickToBottom.value =
+    element.scrollHeight - element.scrollTop - element.clientHeight < 48
 }
 
 function scrollToBottom() {
@@ -52,15 +62,25 @@ async function jumpToBottom() {
 
 async function submit() {
   const text = draft.value
-  if (!text.trim() || streaming.value) return
+
+  if (!text.trim() || loading.value) return
+
   draft.value = ''
   stickToBottom.value = true
+
   await send(text)
-  if (!draft.value && messages.value.at(-1)?.status === 'error') draft.value = text
+
+  if (
+    !draft.value &&
+    messages.value.at(-1)?.status === 'error'
+  ) {
+    draft.value = text
+  }
 }
 
 function ask(text: string) {
-  if (streaming.value) return
+  if (loading.value) return
+
   stickToBottom.value = true
   void send(text)
 }
@@ -76,12 +96,8 @@ function newChat() {
   <section class="workspace">
     <ChatSidebar
       :open="sidebarOpen"
-      :threads="threads"
-      :active-id="activeId"
       @close="sidebarOpen = false"
       @new="newChat"
-      @open="openThread"
-      @remove="removeThread"
     />
     <button v-if="sidebarOpen" class="backdrop" type="button" aria-label="关闭侧边栏" @click="sidebarOpen = false"></button>
     <div class="chat-main">
@@ -107,12 +123,12 @@ function newChat() {
             :key="message.id"
             :role="message.role"
             :content="message.content"
-            :streaming="message.status === 'streaming'"
+            :loading="message.status === 'loading'"
             :stopped="message.stopped"
             :error="message.error"
             :references="message.references"
             :no-relevant-info="message.noRelevantInfo"
-            :can-retry="message.status === 'error' && index === messages.length - 1 && !streaming"
+            :can-retry="message.status === 'error' && index === messages.length - 1 && !loading"
             @retry="retry"
           />
         </div>
@@ -120,10 +136,15 @@ function newChat() {
       <div class="dock">
         <button v-if="!stickToBottom && messages.length > 0" class="jump" type="button" @click="jumpToBottom">回到底部</button>
         <div class="dock-inner">
-          <ChatComposer v-model="draft" :streaming="streaming" @submit="submit" @stop="stop" />
+          <ChatComposer
+            v-model="draft"
+            :loading="loading"
+            @submit="submit"
+            @stop="stop"
+          />
           <p class="hint">
-            {{ usingMock ? '当前为虚构样例回复。' : '回答来自知识库。' }}
-            对话保存在这台浏览器里。Enter 发送，Shift+Enter 换行。
+            回答来自知识库。当前会话仅保留在页面内存中，刷新页面后将开启新会话。
+            Enter 发送，Shift+Enter 换行。
           </p>
         </div>
       </div>
