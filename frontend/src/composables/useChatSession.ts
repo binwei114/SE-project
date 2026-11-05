@@ -1,101 +1,81 @@
-import { computed, ref, watch } from 'vue'
-import { streamChat, type ChatHistoryTurn, type ChatReference } from '../api/chat'
+import { computed, ref } from 'vue'
+import { requestChat, type ChatReference } from '../api/chat'
+import { ApiError } from '../api/request'
 
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
-  status: 'done' | 'streaming' | 'error'
+  status: 'done' | 'loading' | 'error'
   references: ChatReference[]
   noRelevantInfo: boolean
   stopped: boolean
   error: string
 }
 
-export interface Conversation {
-  id: string
-  sessionId: string
-  title: string
-  updatedAt: number
-  messages: ChatMessage[]
-}
+const messages = ref<ChatMessage[]>([])
+const sessionId = ref('')
+const loading = ref(false)
 
-const STORAGE_KEY = 'se-chat.v1'
-
-const stored = readStorage()
-const threads = ref<Conversation[]>(stored.threads)
-const activeId = ref(stored.activeId || createId())
-const activeThread = threads.value.find((item) => item.id === activeId.value)
-const sessionId = ref(activeThread?.sessionId || createId())
-const messages = ref<ChatMessage[]>(activeThread ? normalizeLoaded(activeThread.messages) : [])
-const streaming = ref(false)
 let currentAbort: AbortController | null = null
 let runId = 0
-let hydrating = false
-let saveTimer = 0
-
-if (!activeThread) activeId.value = activeId.value || createId()
-
-watch(messages, () => scheduleSave(), { deep: true })
-watch(sessionId, () => scheduleSave())
 
 export function useChatSession() {
-  const history = computed(() =>
-    [...threads.value].filter((item) => item.messages.length > 0).sort((a, b) => b.updatedAt - a.updatedAt),
-  )
-  const activeTitle = computed(() => history.value.find((item) => item.id === activeId.value)?.title || '新对话')
+  const title = computed(() => {
+    const firstUserMessage = messages.value.find((item) => item.role === 'user')
+    if (!firstUserMessage) return '新对话'
+
+    const text = firstUserMessage.content.replace(/\s+/g, ' ').trim()
+    return text.length > 22 ? `${text.slice(0, 22)}…` : text
+  })
 
   async function send(rawText: string) {
     const text = rawText.trim()
-    if (!text || streaming.value) return
+    if (!text || loading.value) return
 
     const ticket = ++runId
+
     const userMessage = createMessage('user', text)
     const assistantMessage = createMessage('assistant', '')
-    assistantMessage.status = 'streaming'
-    messages.value.push(userMessage, assistantMessage)
-    streaming.value = true
+    assistantMessage.status = 'loading'
 
-    const historyTurns: ChatHistoryTurn[] = messages.value
-      .filter((item) => item.status === 'done' && item.content.trim() && item.id !== assistantMessage.id)
-      .filter((item) => item.id !== userMessage.id)
-      .map((item) => ({ role: item.role, content: item.content }))
+    messages.value.push(userMessage, assistantMessage)
+    loading.value = true
 
     const assistantId = assistantMessage.id
     const abort = new AbortController()
     currentAbort = abort
 
     try {
-      await streamChat({
-        message: text,
-        sessionId: sessionId.value,
-        history: historyTurns,
-        signal: abort.signal,
-        handlers: {
-          onSession(nextId) {
-            if (ticket === runId) sessionId.value = nextId
-          },
-          onDelta(chunk) {
-            if (ticket !== runId) return
-            updateMessage(assistantId, (message) => {
-              message.content += chunk
-            })
-          },
-          onReferences(references, noRelevantInfo) {
-            if (ticket !== runId) return
-            updateMessage(assistantId, (message) => {
-              message.references = references
-              message.noRelevantInfo = noRelevantInfo
-            })
-          },
+      const data = await requestChat(
+        {
+          message: text,
+          ...(sessionId.value ? { session_id: sessionId.value } : {}),
         },
-      })
+        abort.signal,
+      )
+
       if (ticket !== runId) return
+
+      if (!data.session_id) {
+        throw new Error('对话服务没有返回会话标识。')
+      }
+
+      // session_id 只能采用后端返回值，前端不得自行生成。
+      sessionId.value = data.session_id
+
       updateMessage(assistantId, (message) => {
         message.status = 'done'
+        message.noRelevantInfo = data.no_relevant_info
+        message.references = data.references
+
+        // 无相关知识时由页面统一展示固定提示，
+        // 不直接使用后端生成文本代替该状态。
+        message.content = data.no_relevant_info ? '' : data.reply
       })
     } catch (error) {
       if (ticket !== runId) return
+
       if (isAbortError(error)) {
         updateMessage(assistantId, (message) => {
           message.status = 'done'
@@ -103,15 +83,16 @@ export function useChatSession() {
         })
         return
       }
-      const messageText = error instanceof Error && error.message ? error.message : '对话服务暂时不可用，请稍后重试。'
+
+      const messageText = handleChatError(error)
+
       updateMessage(assistantId, (message) => {
         message.status = 'error'
         message.error = messageText
       })
     } finally {
       if (currentAbort === abort) currentAbort = null
-      if (ticket === runId) streaming.value = false
-      if (ticket === runId) flushSave()
+      if (ticket === runId) loading.value = false
     }
   }
 
@@ -120,46 +101,28 @@ export function useChatSession() {
   }
 
   function startNew() {
-    settleActive()
-    flushSave()
-    if (messages.value.length === 0) return
-    activeId.value = createId()
-    sessionId.value = createId()
+    currentAbort?.abort()
+    currentAbort = null
+    runId += 1
+
+    sessionId.value = ''
     messages.value = []
-    flushSave()
-  }
-
-  function openThread(id: string) {
-    if (id === activeId.value) return
-    const found = threads.value.find((item) => item.id === id)
-    if (!found) return
-    settleActive()
-    flushSave()
-    hydrating = true
-    activeId.value = found.id
-    sessionId.value = found.sessionId
-    messages.value = cloneMessages(found.messages)
-    hydrating = false
-    flushSave()
-  }
-
-  function removeThread(id: string) {
-    if (id === activeId.value) {
-      settleActive()
-      activeId.value = createId()
-      sessionId.value = createId()
-      hydrating = true
-      messages.value = []
-      hydrating = false
-    }
-    threads.value = threads.value.filter((item) => item.id !== id)
-    flushSave()
+    loading.value = false
   }
 
   async function retry() {
     const assistant = messages.value.at(-1)
     const user = messages.value.at(-2)
-    if (!assistant || !user || assistant.status !== 'error' || user.role !== 'user') return
+
+    if (
+      !assistant ||
+      !user ||
+      assistant.status !== 'error' ||
+      user.role !== 'user'
+    ) {
+      return
+    }
+
     const text = user.content
     messages.value.splice(messages.value.length - 2, 2)
     await send(text)
@@ -167,69 +130,71 @@ export function useChatSession() {
 
   return {
     messages,
-    threads: history,
-    activeId,
-    activeTitle,
-    streaming,
+    sessionId,
+    title,
+    loading,
     send,
     stop,
     startNew,
-    openThread,
-    removeThread,
     retry,
   }
 }
 
-function settleActive() {
-  currentAbort?.abort()
-  currentAbort = null
-  runId += 1
-  streaming.value = false
-  for (const message of messages.value) {
-    if (message.status === 'streaming') {
-      message.status = 'done'
-      message.stopped = true
+function handleChatError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 410) {
+      // 会话已经由服务端判定失效。
+      // 清除本地会话键，下一次请求将按首次请求重新建会话。
+      sessionId.value = ''
+      return '当前会话已失效，已切换为新会话，请重新发送本条消息。'
     }
+
+    if (error.status === 429) {
+      return '请求过于频繁，请稍后再试。'
+    }
+
+    if (error.status === 400 || error.status === 422) {
+      return error.message || '输入内容有误，请检查后重新发送。'
+    }
+
+    if (error.kind === 'timeout') {
+      return '请求超时，请稍后重试。'
+    }
+
+    if (error.kind === 'network') {
+      return '网络连接失败，请检查网络或后端服务后重试。'
+    }
+
+    if (error.kind === 'protocol') {
+      return '对话服务返回格式异常，请稍后重试。'
+    }
+
+    if (error.status >= 500) {
+      return '对话服务暂时不可用，请稍后重试。'
+    }
+
+    return error.message || '请求失败，请稍后重试。'
   }
-}
 
-function scheduleSave() {
-  if (hydrating) return
-  window.clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(flushSave, 160)
-}
-
-function flushSave() {
-  window.clearTimeout(saveTimer)
-  saveActive()
-}
-
-function saveActive() {
-  if (hydrating) return
-  if (messages.value.length === 0) {
-    threads.value = threads.value.filter((item) => item.id !== activeId.value)
-    writeStorage()
-    return
+  if (error instanceof Error && error.message) {
+    return error.message
   }
-  const record: Conversation = {
-    id: activeId.value,
-    sessionId: sessionId.value,
-    title: titleFrom(messages.value),
-    updatedAt: Date.now(),
-    messages: cloneMessages(messages.value),
-  }
-  const index = threads.value.findIndex((item) => item.id === activeId.value)
-  if (index === -1) threads.value.unshift(record)
-  else threads.value[index] = record
-  writeStorage()
+
+  return '对话服务暂时不可用，请稍后重试。'
 }
 
-function updateMessage(id: string, patch: (message: ChatMessage) => void) {
+function updateMessage(
+  id: string,
+  patch: (message: ChatMessage) => void,
+) {
   const message = messages.value.find((item) => item.id === id)
   if (message) patch(message)
 }
 
-function createMessage(role: ChatMessage['role'], content: string): ChatMessage {
+function createMessage(
+  role: ChatMessage['role'],
+  content: string,
+): ChatMessage {
   return {
     id: createId(),
     role,
@@ -242,55 +207,18 @@ function createMessage(role: ChatMessage['role'], content: string): ChatMessage 
   }
 }
 
-function titleFrom(list: ChatMessage[]): string {
-  const text = list.find((item) => item.role === 'user')?.content.replace(/\s+/g, ' ').trim() || '新对话'
-  return text.length > 22 ? `${text.slice(0, 22)}…` : text
-}
-
-function cloneMessages(list: ChatMessage[]): ChatMessage[] {
-  return JSON.parse(JSON.stringify(list)) as ChatMessage[]
-}
-
-function normalizeLoaded(list: ChatMessage[]): ChatMessage[] {
-  return cloneMessages(list).map((message) =>
-    message.status === 'streaming' ? { ...message, status: 'done', stopped: true } : message,
-  )
-}
-
 function createId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID()
+  }
+
+  // 这里只生成前端消息 id，不是 session_id。
   return `msg-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
-}
-
-function readStorage(): { activeId: string; threads: Conversation[] } {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { activeId: '', threads: [] }
-    const parsed = JSON.parse(raw) as { activeId?: unknown; threads?: unknown }
-    const threads = Array.isArray(parsed.threads) ? parsed.threads.filter(isConversation) : []
-    return { activeId: typeof parsed.activeId === 'string' ? parsed.activeId : '', threads }
-  } catch {
-    return { activeId: '', threads: [] }
-  }
-}
-
-function writeStorage() {
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ activeId: activeId.value, threads: threads.value }),
-    )
-  } catch {
-    // 浏览器拒绝写入时，当前页面里的对话仍然可用。
-  }
-}
-
-function isConversation(value: unknown): value is Conversation {
-  if (!value || typeof value !== 'object') return false
-  const item = value as Partial<Conversation>
-  return typeof item.id === 'string' && typeof item.sessionId === 'string' && typeof item.title === 'string' && Array.isArray(item.messages)
 }

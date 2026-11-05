@@ -4,7 +4,7 @@ import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue'
 const text = defineModel<string>({ required: true })
 
 const props = defineProps<{
-  streaming: boolean
+  loading: boolean
 }>()
 
 const emit = defineEmits<{
@@ -12,7 +12,8 @@ const emit = defineEmits<{
   stop: []
 }>()
 
-const field = useTemplateRef('field')
+const field = useTemplateRef<HTMLTextAreaElement>('field')
+
 const canSend = computed(() => text.value.trim().length > 0)
 
 onMounted(() => {
@@ -28,25 +29,39 @@ watch(text, async () => {
 function resize() {
   const element = field.value
   if (!element) return
+
   element.style.height = 'auto'
   element.style.height = `${Math.min(element.scrollHeight, 160)}px`
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+  if (
+    event.key !== 'Enter' ||
+    event.shiftKey ||
+    event.isComposing
+  ) {
+    return
+  }
+
   event.preventDefault()
-  if (!props.streaming) emit('submit')
+
+  if (!props.loading && canSend.value) {
+    emit('submit')
+  }
 }
 
 function onSubmit() {
-  if (props.streaming || !canSend.value) return
+  if (props.loading || !canSend.value) return
   emit('submit')
 }
 </script>
 
 <template>
   <form class="composer" @submit.prevent="onSubmit">
-    <label class="sr-only" for="chat-input">输入问题</label>
+    <label class="sr-only" for="chat-input">
+      输入问题
+    </label>
+
     <textarea
       id="chat-input"
       ref="field"
@@ -56,14 +71,52 @@ function onSubmit() {
       enterkeyhint="send"
       @keydown="onKeydown"
     ></textarea>
-    <button v-if="streaming" class="action" type="button" aria-label="停止生成" @click="emit('stop')">
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-        <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
+
+    <button
+      v-if="loading"
+      class="action"
+      type="button"
+      aria-label="取消请求"
+      @click="emit('stop')"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        aria-hidden="true"
+      >
+        <rect
+          x="7"
+          y="7"
+          width="10"
+          height="10"
+          rx="1.5"
+          fill="currentColor"
+        />
       </svg>
     </button>
-    <button v-else class="action" type="submit" aria-label="发送" :disabled="!canSend">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-        <path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+
+    <button
+      v-else
+      class="action"
+      type="submit"
+      aria-label="发送"
+      :disabled="!canSend"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="18"
+        height="18"
+        aria-hidden="true"
+      >
+        <path
+          d="M12 19V5M6 11l6-6 6 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
       </svg>
     </button>
   </form>
@@ -80,6 +133,7 @@ function onSubmit() {
   border-radius: 26px;
   box-shadow: 0 8px 28px rgba(32, 36, 42, 0.06);
 }
+
 textarea {
   flex: 1;
   min-width: 0;
@@ -93,7 +147,11 @@ textarea {
   font: inherit;
   line-height: 1.6;
 }
-textarea::placeholder { color: var(--color-text-secondary); }
+
+textarea::placeholder {
+  color: var(--color-text-secondary);
+}
+
 .action {
   flex: 0 0 auto;
   width: 36px;
@@ -107,8 +165,17 @@ textarea::placeholder { color: var(--color-text-secondary); }
   color: #fff;
   cursor: pointer;
 }
-.action:disabled { background: var(--color-border); color: var(--color-text-secondary); cursor: not-allowed; }
-.action:not(:disabled):hover { background: var(--color-accent); }
+
+.action:disabled {
+  background: var(--color-border);
+  color: var(--color-text-secondary);
+  cursor: not-allowed;
+}
+
+.action:not(:disabled):hover {
+  background: var(--color-accent);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
