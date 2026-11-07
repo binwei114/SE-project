@@ -49,6 +49,7 @@
 | `docs/spec/phase2/前后端对接事项建议.md` | 活文档 | 对接 1–6 的建议稿 | v0.1（已采纳，结论见 10/30 决策记录；不再作为决策依据） |
 | `docs/spec/phase2/conversation_and_chat_backend_1.md` | 活文档 | 对话服务（`conversation.py`）与 `POST /api/chat` 编排约定 + 实现落地记录 | v1.1（2026-11-02 追加实现落地记录） |
 | `docs/spec/phase2/会话、RAG、审核索引的内部调用约定.md` | 活文档 | 三份后端文档汇总：唯一写方矩阵、三条链路时序、事务提交点、错误码与降级总表、八条口径冲突 | v1.0（2026-11-04，汇总稿） |
+| `docs/spec/phase2/rag_services_backend_3.md` | 活文档 | RAG 内部接口交接：入口编排、六个服务签名、降级矩阵、事务边界、七段调试样例 | v1.0（2026-11-04） |
 
 ## 4. `docs/baseline/` 项目基线
 
