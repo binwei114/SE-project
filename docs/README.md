@@ -48,6 +48,7 @@
 | `docs/spec/phase2/backend_RAG开发计划.md` | 计划 | RAG 管线：会话、总结、向量、重排、降级 | v1.1 冻结（2026-10-30；2026-10-29 组内确认） |
 | `docs/spec/phase2/前后端对接事项建议.md` | 活文档 | 对接 1–6 的建议稿 | v0.1（已采纳，结论见 10/30 决策记录；不再作为决策依据） |
 | `docs/spec/phase2/conversation_and_chat_backend_1.md` | 活文档 | 对话服务（`conversation.py`）与 `POST /api/chat` 编排约定 + 实现落地记录 | v1.1（2026-11-02 追加实现落地记录） |
+| `docs/spec/phase2/会话、RAG、审核索引的内部调用约定.md` | 活文档 | 三份后端文档汇总：唯一写方矩阵、三条链路时序、事务提交点、错误码与降级总表、八条口径冲突 | v1.0（2026-11-04，汇总稿） |
 
 ## 4. `docs/baseline/` 项目基线
 
