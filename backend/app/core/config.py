@@ -61,7 +61,6 @@ class Settings:
     SUBMIT_RATE_LIMIT_PER_MINUTE: int = int(get_env('SUBMIT_RATE_LIMIT_PER_MINUTE', '10'))
 
     # 检索
-    RAG_TOP_K: int = int(get_env("RAG_TOP_K", "3"))
     RAG_RECALL_K: int = int(get_env("RAG_RECALL_K", "10"))
     RAG_RETURN_K: int = int(get_env("RAG_RETURN_K", "3"))
 
