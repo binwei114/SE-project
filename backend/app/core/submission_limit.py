@@ -13,6 +13,8 @@ def submission_limit(request: Request):
     now = monotonic()
     key = request.client.host if request.client else 'unknown'
     limit = settings.SUBMIT_RATE_LIMIT_PER_MINUTE
+    if limit <= 0:
+        return  # 0 及以下表示关闭频控（与 CHAT_RATE_LIMIT_PER_MINUTE 口径一致）
     with _lock:
         for ip in list(_hits):
             while _hits[ip] and _hits[ip][0] <= now - 60:
