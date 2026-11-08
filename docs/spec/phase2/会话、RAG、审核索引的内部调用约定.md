@@ -193,3 +193,4 @@ POST /api/review/{id}/{approve|reject|withdraw|restore}
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | v1.0 | 2026-11-04 | 汇总三份后端文档：唯一写方矩阵、共享值对象、三条链路时序、事务提交点总表、错误码与降级总表、8 条口径冲突（C1–C8）、端到端验收顺序 |
+| v1.1 | 2026-11-08 | 审查核对 §8 冲突 C1–C8，不改原文，结论记此：C1 已解决（`_run_rag` 位于 `app/routers/chat.py`，签名同 §3.2）；C2 已解决（全仓库统一 asyncpg，唯一引擎 `app/db/session.py`，无 psycopg）；C3 已解决（重试入口唯一，`indexer.retry_failed` / CLI `--retry-failed`）；C4 已解决（`USE_SEED_DATA` 默认改 false，种子回退仅限浏览接口且需显式开启）；C6 已解决（`pending` 仅事务内中间态，对外响应只出 `ready`/`failed`/`not_applicable`）；C7 已解决（测试全部真库夹具 `conftest.db_ready`，连不上即 skip）；C8 已解决（`reviewer` 统一：鉴权开 `admin`、关 `anonymous`，令牌不入库）；C5 悬着（`dependencies.chat_rate_limit` 与 `core/submission_limit.py` 两套实现，键口径一致——直连 IP、不信任转发头——抽公共滑动窗口留迭代二）。依据见 `docs/process/phase2/2026-11-08-branch-merge-record.md` §1 |
