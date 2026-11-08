@@ -9,6 +9,7 @@ import urllib.request
 from typing import List, Optional
 
 from app.models.mentor import Mentor
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ class LLMGenerator(BaseGenerator):
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with urllib.request.urlopen(req, timeout=settings.LLM_TIMEOUT_SECONDS) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
             reply = body["choices"][0]["message"]["content"].strip()
             if not reply:
