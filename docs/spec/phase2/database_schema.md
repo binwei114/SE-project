@@ -5,6 +5,8 @@
 > 定位：本文件是 OOD“数据管理”部分的施工图；表结构、约束、索引与关键事务以本文件为准。概念模型见 `docs/spec/phase2/整体模块与数据关系模型.md`。
 > 范围：`mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages`。收藏/对比（F6）留迭代二，不在本版。
 
+> 建表入口：以 Alembic 迁移（`backend/migrations/`）为唯一入口；`backend/sql/001_phase2.sql` 仅为对照文本，不保证与迁移同步，禁止用于实际建库。
+
 ## 1. 设计原则
 
 - 单表 `mentors`：提交即落库，`status="pending"`；审核只改状态，不换对象；`/api/review/{id}` 的 id 就是 `mentors.id`。

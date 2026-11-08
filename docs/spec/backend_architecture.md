@@ -2,6 +2,7 @@
 
 > 版本：v0.6（2026-10-30：部署环境改为 PAI-DSW x86_64 非特权容器，确定用户态源码编译 PostgreSQL 16 + pgvector；补审核/会话/embedding 模块；Top-K 改为召回 10/展示 3；2026-10-29 组内确认 embedding 1024 维 + OpenAI 兼容、频控用内存计数）
 > 历史：v0.5（2026-10-29 更新遗留项）；v0.4（2026-10-28 数据库选型结论）；v0.3（第二阶段 RAG 细化）；v0.2（第一阶段选型结论）。
+> 2026-11-01 追加：§2 目录树按落地文件补齐 `app/db/` 与 `migrations/`，新增 §7「数据层实现」。**仅记录实现，不改动 §1–§6 的既有结论**；待组内评审后再决定是否升版本号。
 
 ## 1. 技术选型
 
@@ -47,13 +48,22 @@ backend/
 │   ├── data/
 │   │   ├── seed_data.py     # 13 位虚构导师
 │   │   └── vector_store.py  # pgvector 封装（含内存回退）
-│   └── db/                  # SQLAlchemy 模型、会话、迁移入口（新增）
-├── migrations/              # Alembic
+│   └── db/                  # 数据层（唯一连接入口）
+│       ├── base.py          # 声明基类 + 约束命名规则
+│       ├── models.py        # 5 张表 ORM 模型
+│       ├── session.py       # 引擎 / 会话 / 事务边界
+│       ├── health.py        # 连接与结构探测
+│       ├── seed.py          # 种子导入（幂等）
+│       ├── preflight.py     # 目标机预检 CLI
+│       └── selfcheck.py     # 数据层自检 CLI
+├── migrations/              # Alembic（env.py + versions/20261101_0001_init.py）
+├── alembic.ini              # 纯 ASCII，连接串由 env.py 注入
+├── tests/                   # pytest（chat 会话/编排；2026-11-02 新增，见 §5）
 ├── requirements.txt
 └── .env.example
 ```
 
-> 实际实现按上表逐步落位；`review.py`、`conversation.py`、`query_rewriter.py`、`reranker.py`、`embedding.py`、`db/` 为第二阶段新增。旧 `services/retriever.py` 的 `VectorRetriever` 占位由 pgvector 实现替换。
+> 实际实现按上表逐步落位：`db/`、`migrations/`、`services/embedding.py`、`data/vector_store.py` 已落地（P2-02）；`services/conversation.py` 与 `routers/chat.py` 的会话/频控/信封/持久化已落地（P2-06）；`query_rewriter.py`、`reranker.py`、`review.py` 待接入。旧 `services/retriever.py` 的 `VectorRetriever` 占位由 pgvector 实现替换。
 
 ## 3. RAG 流程
 
@@ -110,7 +120,7 @@ backend/
 - `POST /api/chat`：单轮/多轮、410、无结果、`reason`、降级；
 - 统一信封与错误码。
 
-> 当前仓库尚未落地自动化测试与 CI；本期先补 pytest 冒烟测试和演示脚本（待补）。
+> 已落地：`backend/tests/`（pytest）覆盖 `POST /api/chat` 的会话创建/续用、410、输入错误、429 与 503；其余接口随接线补。2026-11-02 起 `python -m pytest tests` 可在 `backend/` 下直接运行（数据库不可用时自动 skip）。
 
 ## 6. 与前端/契约的对应
 
@@ -118,3 +128,63 @@ backend/
 - 数据表：`docs/spec/phase2/database_schema.md`；
 - 模型与顺序：`docs/spec/phase2/analysis_models.md`；
 - 页面/状态：`docs/spec/frontend_architecture.md` v0.4。
+
+## 7. 数据层实现（2026-11-01 追加，P2-02）
+
+> 本节记录实现落地，**不改动 §1–§6 的结论**；表结构权威来源仍是 `database_schema.md`，ORM 细节见 `docs/spec/ORM.md`。
+
+### 7.1 进程拓扑
+
+数据层在**后端进程内**：`app/db/` 直接持有 `asyncpg` 连接池并访问 PostgreSQL 16 + pgvector，不引入独立数据库服务进程，也不存在第二个连接体系。
+
+```text
+FastAPI 进程
+├── app/routers/**            HTTP 入口（本任务未接线，见 7.5）
+├── app/services/embedding.py embedding provider（配置驱动，可降级）
+├── app/data/vector_store.py  pgvector 读写（含内存回退）
+└── app/db/                   唯一连接入口
+    ├── session.py            create_async_engine + async_sessionmaker
+    └── models.py             ORM（Base.metadata 供 Alembic 使用）
+        ↕ asyncpg
+  PostgreSQL 16 + pgvector（目标机：用户态 $HOME/pgsql，端口 55432）
+```
+
+### 7.2 会话与事务
+
+- 获取方式：`session_scope()`（脚本/服务层，自动提交/回滚）与 `get_db_session()`（FastAPI 依赖，不自动提交）；
+- 其余模块**不得**自行 `create_engine`；
+- `commit` 由业务层掌握：FastAPI 的 yield 依赖清理在响应之后，依赖里提交会产生“提交晚于响应”的竞态；
+- 连接池参数走配置（`DB_POOL_SIZE`、`DB_MAX_OVERFLOW`、`pool_pre_ping`、`pool_recycle`）。
+
+### 7.3 迁移与种子
+
+| 项 | 约定 |
+|---|---|
+| 迁移工具 | Alembic，初始迁移 `20261101_0001_init`（扩展、5 表、CHECK、GIN/HNSW 索引、`updated_at` 触发器） |
+| 引擎复用 | `migrations/env.py` 直接使用 `app/db/session.py::get_engine()`，连接池与 `DB_CONNECT_TIMEOUT_SECONDS` 与运行时一致（避免迁移另建一套连接配置） |
+| 连接串来源 | `migrations/env.py` 从 `app.core.config` 注入，`alembic.ini` 保持纯 ASCII 且不含 URL |
+| 向量维度 | 迁移写死 `vector(1024)`；ORM 读 `EMBEDDING_DIM`；预检比对两者 |
+| 种子 | `python -m app.db.seed`，固定 id 1–13 的 upsert（可重复执行）+ `setval` 同步序列 |
+| 种子与 embedding | 已配置 provider：导入后批量生成向量并置 `embedding_status='ready'`；未配置：保持 `not_applicable`，RAG 走关键词降级；调用失败：置 `failed`，不回滚审核结论 |
+
+### 7.4 Embedding provider 配置
+
+`EMBEDDING_PROVIDER` 统一决定实现：`openai`（OpenAI 兼容 `/embeddings`，维度取 `EMBEDDING_DIM`，需 `EMBEDDING_API_BASE/MODEL/KEY`）、`mock`（本地确定性向量，仅离线冒烟/验收）、`none`（关闭）。provider 不可用时 `available=False`，上层降级，**响应结构不变**。返回维度与 `EMBEDDING_DIM` 不符直接抛错，避免写入错误维度。
+
+### 7.5 本任务边界与后续接线
+
+- 已完成：`app/db/**`、`app/services/embedding.py`、`app/data/vector_store.py`、`migrations/**`；
+- 已完成（P2-06）：`app/services/conversation.py`（会话/消息/截断）、`routers/chat.py`（会话签发与续期、按 IP 频控、上下文、持久化、信封）；**RAG ⑦–⑩ 步空出**，`routers/chat.py::_rag_placeholder` 固定返回“知识库中暂无相关信息”；
+- **已接线（PR #51 集成）**：`app/routers/mentors.py`、`review.py` 走共享数据库会话；`services/query_rewriter.py`、`reranker.py` 已实现并接入对话编排；向量检索经 `app/data/vector_store.py`；`USE_SEED_DATA=true` 仅保留浏览接口的内存示例回退（默认 false）；
+- 接线时约定：公开列表/详情只查 `status='approved'`；检索先 JOIN `mentors` 过滤状态再返回引用；DB 不可用返回 503（`api.md` §1.4 降级约定）。
+
+### 7.6 验证入口
+
+| 命令（backend/ 下） | 用途 |
+|---|---|
+| `python -m app.db.preflight` | 目标机 PostgreSQL/pgvector/表/索引/维度/迁移版本/序列预检，`--out` 写证据 |
+| `python -m app.db.selfcheck` | 数据层自检：表行数、序列、向量检索 TOP-3、会话链路、提交事务 |
+| `alembic upgrade head` / `downgrade base` | 建表与回滚 |
+| `python -m app.db.seed` | 导入 13 位虚构导师（幂等） |
+
+复跑证据：`docs/process/phase2/evidence/database/`；复跑步骤：`docs/process/phase2/2026-11-01-p2-02-db-acceptance.md`；方法与查询写法：`docs/spec/db_usage.md`。

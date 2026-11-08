@@ -1,0 +1,5 @@
+[PASS] 连接与表：连接串 postgresql+asyncpg://group6:***@127.0.0.1:55433/mentor_db；行数 {'mentors': 13, 'review_records': 0, 'mentor_embeddings': 13, 'sessions': 0, 'messages': 0}
+[PASS] mentors.id 序列：last_value=14 ≥ max(id)=13
+[PASS] 向量检索 TOP-3：query=「我想做机器人操作与强化学习方向的研究」→ 5.陆行 d=0.4618；6.林知远 d=0.6698；2.叶衡 d=0.6917（库内向量 13 条，仅 approved 参与）
+[PASS] 会话链路：session_id=780dbd3f-5e60-4d66-9c74-57f696c02881 写入 2 条消息，TTL≈7.00 天，已清理
+[PASS] 提交事务：新条目 id=14（序列自增）＋1 条 submit 记录，已级联清理

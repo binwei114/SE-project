@@ -1,53 +1,55 @@
-"""导师知识库路由（对齐 docs/spec/api.md 第 1 节，路径不含尾斜杠，统一信封）。"""
-
-from typing import Optional
-
-from fastapi import APIRouter, HTTPException, Query
-
+"""导师查询与提交，遵循冻结的 API v1.2。"""
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.core.errors import ok
-from app.models.mentor import Mentor
-from app.data.seed_data import SEED_MENTORS
+from app.core.config import settings
+from app.data.mentor_repository import get_repository
+from app.models.submission import Submission
+from app.core.submission_limit import submission_limit
 
-router = APIRouter(prefix="/api/mentors", tags=["mentors"])
-
-
-def _get_mentors() -> list[Mentor]:
-    """获取导师列表（第一阶段从示例数据读取）。"""
-    return SEED_MENTORS
-
-@router.get("")
-def list_mentors(
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
-    college: Optional[str] = Query(default=None),
-    research_direction: Optional[str] = Query(default=None),
-    tag: Optional[str] = Query(default=None),
-) -> dict:
-    """分页列出导师条目，支持按学院、研究方向、标签筛选。"""
-    mentors = _get_mentors()
-
-    if college:
-        mentors = [m for m in mentors if college in m.college]
-    if research_direction:
-        mentors = [
-            m
-            for m in mentors
-            if any(research_direction in d for d in m.research_directions)
-        ]
-    if tag:
-        mentors = [m for m in mentors if any(tag in t for t in m.tags)]
-
-    total = len(mentors)
-    start = (page - 1) * page_size
-    items = [m.model_dump(mode="json") for m in mentors[start : start + page_size]]
-    return ok({"items": items, "total": total, "page": page, "page_size": page_size})
+router = APIRouter(prefix='/api/mentors', tags=['mentors'])
 
 
-@router.get("/{mentor_id}")
-def get_mentor(mentor_id: int) -> dict:
-    """导师条目详情（含标签、课题、主页与论文链接）。"""
-    for mentor in _get_mentors():
-        if mentor.id == mentor_id:
-            return ok(mentor.model_dump(mode="json"))
+def pagination(page, page_size):
+    if page < 1 or not 1 <= page_size <= 100:
+        raise HTTPException(400, '分页参数超出范围')
 
-    raise HTTPException(status_code=404, detail="导师条目不存在")
+
+def public(item):
+    data = {k: v for k, v in item.items() if k != 'embedding_status' and not (k == 'source_url' and v is None)}
+    data['homepage_url'] = data.get('homepage_url') or ''
+    return data
+
+
+@router.get('')
+async def list_mentors(page: int = 1, page_size: int = 20, college: str | None = None,
+                 research_direction: list[str] | None = Query(None), tag: list[str] | None = Query(None),
+                 repo=Depends(get_repository)):
+    pagination(page, page_size)
+    if settings.USE_SEED_DATA:
+        from app.data.seed_data import SEED_MENTORS
+        rows = [m.model_dump(mode='json') for m in SEED_MENTORS if m.status == 'approved']
+        rows = [m for m in rows if (not college or college.lower() in m['college'].lower()) and (not research_direction or set(research_direction) & set(m['research_directions'])) and (not tag or set(tag) & set(m['tags']))]
+        rows.sort(key=lambda m: m['id'])
+        data = dict(items=rows[(page-1)*page_size:page*page_size], total=len(rows), page=page, page_size=page_size)
+    else:
+        data = await repo.list(page, page_size, college=college, directions=research_direction, tags=tag)
+    data['items'] = [public(m) for m in data['items']]
+    return ok(data)
+
+
+@router.get('/{mentor_id}')
+async def get_mentor(mentor_id: int, repo=Depends(get_repository)):
+    if settings.USE_SEED_DATA:
+        from app.data.seed_data import SEED_MENTORS
+        for m in SEED_MENTORS:
+            if m.id == mentor_id and m.status == 'approved':
+                return ok(public(m.model_dump(mode='json')))
+        raise HTTPException(404, '导师条目不存在')
+    return ok(public(await repo.get(mentor_id, public=True)))
+
+
+@router.post('', status_code=201, dependencies=[Depends(submission_limit)])
+async def submit(payload: Submission, repo=Depends(get_repository)):
+    if settings.USE_SEED_DATA:
+        raise HTTPException(503, '提交需要数据库模式，请设置 USE_SEED_DATA=false')
+    return ok(await repo.submit(payload.checked()))
