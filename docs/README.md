@@ -29,8 +29,10 @@
 | 文件 | 性质 | 内容 | 状态 |
 |---|---|---|---|
 | `docs/spec/requirements.md` | 活文档 | 需求规格（F1–F7、N1–N5、优先级、数据范围） | **v0.5 冻结**（2026-10-30；2026-10-29 组内确认；签字后补） |
-| `docs/spec/api.md` | 活文档 | 接口契约：通用约定、导师库、审核、AI 对话 | **v1.2 冻结**（2026-10-30；2026-10-29 组内确认；签字后补；v1.1 已降回草案） |
-| `docs/spec/backend_architecture.md` | 活文档 | 后端分层、RAG 流程、选型与部署 | v0.6 冻结（2026-10-30；2026-10-29 组内确认） |
+| `docs/spec/api.md` | 活文档 | 接口契约：通用约定、导师库、审核、AI 对话；附录 A 为数据层实现对照（非契约） | **v1.2 冻结**（2026-10-30；2026-10-29 组内确认；签字后补；v1.1 已降回草案）；2026-11-01 追加附录 A（不改版本号） |
+| `docs/spec/backend_architecture.md` | 活文档 | 后端分层、RAG 流程、选型与部署；§7 数据层实现 | v0.6 冻结（2026-10-30；2026-10-29 组内确认）；2026-11-01 追加 §7 数据层实现（未改版本号，待评审） |
+| `docs/spec/ORM.md` | 活文档 | SQLAlchemy ORM 模型、约束命名、会话/事务、迁移与种子约定（P2-02） | v1.0（2026-11-01，新建） |
+| `docs/spec/db_usage.md` | 活文档 | 数据层使用手册：已实现方法、业务查询范式、向量/embedding 用法、踩坑与待补接口（P2-02） | v1.0（2026-11-01，新建） |
 | `docs/spec/frontend_architecture.md` | 活文档 | 页面、交互、目录、接口与状态约定 | v0.4 冻结（2026-10-30；2026-10-29 组内确认；提交页做、审核页不做） |
 | `docs/spec/phase1/chat.md` | 归档 | 第一阶段对话窗口切片、C1–C7 | v0.3（归档，仅追溯；会话口径已被 v1.2 取代） |
 
@@ -45,6 +47,9 @@
 | `docs/spec/phase2/导师库模块用户需求边界与分析.md` | 阶段分析 | F2/F3/F4 边界、KB/UC/T、6 张分析图 | v1.1 冻结（2026-10-30；2026-10-29 组内确认；§8 已标注回写） |
 | `docs/spec/phase2/backend_RAG开发计划.md` | 计划 | RAG 管线：会话、总结、向量、重排、降级 | v1.1 冻结（2026-10-30；2026-10-29 组内确认） |
 | `docs/spec/phase2/前后端对接事项建议.md` | 活文档 | 对接 1–6 的建议稿 | v0.1（已采纳，结论见 10/30 决策记录；不再作为决策依据） |
+| `docs/spec/phase2/conversation_and_chat_backend_1.md` | 活文档 | 对话服务（`conversation.py`）与 `POST /api/chat` 编排约定 + 实现落地记录 | v1.1（2026-11-02 追加实现落地记录） |
+| `docs/spec/phase2/会话、RAG、审核索引的内部调用约定.md` | 活文档 | 三份后端文档汇总：唯一写方矩阵、三条链路时序、事务提交点、错误码与降级总表、八条口径冲突 | v1.0（2026-11-04，汇总稿） |
+| `docs/spec/phase2/rag_services_backend_3.md` | 活文档 | RAG 内部接口交接：入口编排、六个服务签名、降级矩阵、事务边界、七段调试样例 | v1.0（2026-11-04） |
 
 ## 4. `docs/baseline/` 项目基线
 
@@ -77,6 +82,8 @@
 | `docs/process/phase2/2026-10-28-freeze.md` | 2026-10-28 冻结记录 | 归档；v1.1 已于 10/30 降回草案，见新 freeze/errata |
 | `docs/process/phase2/2026-10-30-decisions.md` | 第二阶段执行基线决策（D1–D30） | **v1.0 执行基线**（组内确认后生效；签字后补） |
 | `docs/process/phase2/2026-10-30-freeze.md` | 2026-10-30 冻结记录（文件、版本、范围、未决项、签字） | **冻结**（2026-10-30 记录；2026-10-29 组内确认生效；签字后补） |
+| `docs/process/phase2/2026-11-01-p2-02-db-acceptance.md` | P2-02 数据库模块简易验收方法（复跑步骤 + 边界场景 + 证据清单 + 开发库与目标环境差异对照） | v1.0（2026-11-01，只增不改） |
+| `docs/process/phase2/evidence/database/` | 数据库模块复跑证据（migrate / seed / preflight / selfcheck / schema） | 2026-11-01 首轮，只增不改 |
 
 ## 7. `docs/logs/` 开发日志
 
@@ -85,7 +92,7 @@
 | `docs/logs/frontend/frontend_dev_log.md` | 前端开发日志与联调约定 |
 | `docs/logs/frontend/mentors_dev_log.md` | 导师库页面设计/实现记录 |
 | `docs/logs/frontend/scaffold_implementation.md` | 前端脚手架记录 |
-| `docs/logs/backend/` | 后端开发日志（占位 `.gitkeep`） |
+| `docs/logs/backend/rag_dev_log.md` | RAG 管线开发日志（接入、降级、11/3 检查点与风险记录） |
 
 ## 8. 已知遗留（文档层面）
 
@@ -93,9 +100,10 @@
 2. **v1.2 签字**：2026-10-29 组内确认已生效，三方签字后补；A2 已通过，A4 形式项（签字）与验证项（示例复跑）按 `2026-10-30-acceptance-record.md` 豁免并 11/12 前补证据；v1.1 已降回草案，不再补签。
 3. **示例数据**：`api.md` v1.2 与 RAG 计划的示例已改用 seed 实际姓名；`phase1/chat.md` 为归档件，历史示例（张示例/李演示）保留，不作为复跑依据。
 4. **部署**：A6 环境已确认（PAI-DSW x86_64 无 Docker）；`scripts/bootstrap_pg.sh` 已提供，实机编译/启动证据待补。
-5. **测试**：无自动化测试与 CI；本期补 pytest 冒烟测试与演示脚本（待补）。
-6. **第二阶段材料仍缺**：课堂报告 PPT、AI 使用报告、甘特图阶段二更新、两个核心功能的演示证据（F1 完整 + F4 API 闭环；清单见 `项目开发指南.md` 第 5 节）。
-7. **审核页**：本期不做 `/admin/review`；审核用 API 脚本/curl 演示，`frontend_architecture.md` 已移除该页。
+5. **测试**：无 CI；`backend/tests/` 已落地 pytest（chat 会话/错误码/频控，2026-11-02；RAG 服务单元测试，2026-11-03），其余接口随接线补；数据层另有 `python -m app.db.preflight` 与 `python -m app.db.selfcheck` 两个 CLI 冒烟入口（见 `backend/README.md`）。
+6. **数据层接线**：`backend/app/db`（ORM/迁移/种子/预检）已落地并通过本地复跑；chat 路由已接数据库并接入 RAG 管线（2026-11-03，向量检索走 `PgVectorStore`），`mentors` 路由仍用内存示例数据；接口级证据（`api.md` 附录 A）待补。
+7. **第二阶段材料仍缺**：课堂报告 PPT、AI 使用报告、甘特图阶段二更新、两个核心功能的演示证据（F1 完整 + F4 API 闭环；清单见 `项目开发指南.md` 第 5 节）。
+8. **审核页**：本期不做 `/admin/review`；审核用 API 脚本/curl 演示，`frontend_architecture.md` 已移除该页。
 
 ## 2026-11-04 新增交付索引
 
@@ -103,3 +111,10 @@
 |---|---|---|---|
 | `docs/deliverables/phase2/issues-37-38/README.md` | 阶段交付 | 导师库/详情/提交页交互、字段状态、截图、14项测试与真实联调步骤；#41/#42 素材 | 草案，待人工评审与后端联调 |
 | `docs/deliverables/phase2/issues-37-38/screenshots/` | 证据 | Playwright契约响应下实际页面截图，非真实数据库验收 | 2026-11-04 |
+
+## 2026-11-04 后端整合记录
+
+| 文件 | 内容 | 状态 |
+|---|---|---|
+| `docs/logs/backend/2026-11-04-local-integration.md` | 五处冲突、共享异步仓储、索引/引用并发保护及 90 项真实/边界测试 | 待人工评审 |
+| `docs/spec/phase2/mentor_library_api.md` | 导师查询、提交、审核 API 与本地整合差异 | 模块说明，接口以冻结 v1.2 为准 |

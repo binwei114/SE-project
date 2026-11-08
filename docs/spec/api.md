@@ -503,3 +503,30 @@ withdrawn → pending
   - [ ] 后端负责人（杨须濡、王尧）
   - [ ] 审查测试（温昊麟）
   - [ ] 日期：2026-10-30
+
+## 附录 A. 数据层实现对照（非 HTTP 契约，2026-11-01 追加）
+
+> 本附录由 P2-02 数据库模块交付时追加，**不属于上述冻结范围，不改变第 0–3 节的契约内容**，因此本文版本号仍为 v1.2；如需纳入契约，另行评审升版。
+> 表结构与约束以 `docs/spec/phase2/database_schema.md` v1.0 为准，ORM 细节见 `docs/spec/ORM.md`，实现位置见 `backend/app/db/`。
+
+### A.1 接口 → 表/操作
+
+| 接口 | 表与操作 | 实现落点（后续接线用） |
+|---|---|---|
+| `GET /api/mentors` | `mentors WHERE status='approved'` + 分页/`college ILIKE`/数组 `&&` | `app/db/models.py::Mentor` |
+| `GET /api/mentors/{id}` | `mentors WHERE id=$1 AND status='approved'` | 同上 |
+| `POST /api/mentors` | 同事务 `INSERT mentors` + `INSERT review_records(decision='submit')` | `session_scope()` + 两个 ORM 模型 |
+| `GET /api/review/pending` | `mentors WHERE status='pending'`，按 `created_at` 升序 | `Mentor` |
+| `GET /api/review/{id}` | `mentors` + `review_records WHERE mentor_id=$1 ORDER BY id` | `Mentor.review_records` |
+| `approve` | `UPDATE mentors SET status='approved', embedding_status='pending'` + `review_records`；随后写 `mentor_embeddings`，成功置 `ready`、失败置 `failed` | `app/data/vector_store.py::PgVectorStore.upsert` |
+| `reject` / `withdraw` | 改状态 + `review_records`；withdraw 另删 `mentor_embeddings` 行 | `PgVectorStore.delete` |
+| `restore` | `withdrawn → pending`，`embedding_status='not_applicable'` | — |
+| `POST /api/chat` | 读/续期 `sessions`、追加 `messages`；检索 `mentor_embeddings JOIN mentors ... status='approved'` | `app/data/vector_store.py::PgVectorStore.search` |
+
+### A.2 与契约相关的实现约定（不新增对外字段）
+
+- **会话过期**：`sessions.expires_at = now() + SESSION_TTL_DAYS`（默认 7 天）且 `expires_at > now()` 才算有效，否则 `POST /api/chat` 返回 410；会话 id 由后端签发（`gen_random_uuid()`）。
+- **幂等审核**：重复 approve/reject 一律返回 200，**不新增 `review_records` 行、不重复写向量**；`review_records` 只追加，不 update/delete。
+- **embedding 失败**：只置 `embedding_status='failed'`，不回滚审核结论；向量检索降级为关键词，响应结构不变。
+- **数据库不可用**：写入类接口返回 503（`code=503`），不静默丢数据；健康检查用 `app/db/health.py::check_database()`。
+- **向量可见性**：检索 SQL 先 JOIN `mentors` 并过滤 `status='approved'`，即使 `mentor_embeddings` 有残留也不会被召回。
