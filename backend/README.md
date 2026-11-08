@@ -137,6 +137,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 > 迁移与运行时共用 `app/db/session.py` 的引擎，连接超时等参数取 `DB_CONNECT_TIMEOUT_SECONDS`；连不上时 `alembic` 会直接给出排查提示（端口占用 / 未启动 / 连接串不符），而不是裸栈。
 
+> **建表入口唯一**：以 Alembic 迁移为准；`sql/001_phase2.sql` 仅作人工核对表结构的对照文本，不保证与迁移同步，禁止用于实际建库。
+
 ### 种子导入的重复执行
 
 `python -m app.db.seed` 按**固定主键 `id = 1..13`** 做 `INSERT ... ON CONFLICT (id) DO UPDATE`：
