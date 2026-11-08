@@ -25,6 +25,7 @@ class Mentor(BaseModel):
     homepage_url: Optional[HttpUrl] = None
     papers: List[Paper] = Field(default_factory=list)
     tags: List[str] = Field(default_factory=list)
+    source_url: Optional[HttpUrl] = None
     status: str = "approved"  # pending / approved / rejected
     created_by: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
