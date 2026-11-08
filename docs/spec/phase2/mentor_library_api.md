@@ -10,7 +10,7 @@
 
 | 配置项 | 含义 |
 |---|---|
-| USE_SEED_DATA | 默认 true，兼容示例浏览；完整提交审核闭环需 false |
+| USE_SEED_DATA | 默认 false（数据库模式）；示例浏览需显式设 true |
 | DATABASE_URL | PostgreSQL 连接串，使用项目现有 postgresql+asyncpg:// 写法；整合分支仓储复用共享 AsyncSession |
 | REVIEW_AUTH_ENABLED | 默认 false，演示时审核公开；true 开启管理员令牌校验 |
 | ADMIN_TOKEN | 管理员访问令牌，不入库、不提交仓库 |

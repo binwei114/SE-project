@@ -175,7 +175,7 @@ FastAPI 进程
 
 - 已完成：`app/db/**`、`app/services/embedding.py`、`app/data/vector_store.py`、`migrations/**`；
 - 已完成（P2-06）：`app/services/conversation.py`（会话/消息/截断）、`routers/chat.py`（会话签发与续期、按 IP 频控、上下文、持久化、信封）；**RAG ⑦–⑩ 步空出**，`routers/chat.py::_rag_placeholder` 固定返回“知识库中暂无相关信息”；
-- **未接线**：`app/routers/mentors.py`、`review.py` 仍用第一阶段内存数据（`USE_SEED_DATA`）；`services/query_rewriter.py`、`reranker.py` 待新增；`services/retriever.py` 的 `VectorRetriever` 占位尚未替换为 `vector_store` 实现；
+- **已接线（PR #51 集成）**：`app/routers/mentors.py`、`review.py` 走共享数据库会话；`services/query_rewriter.py`、`reranker.py` 已实现并接入对话编排；向量检索经 `app/data/vector_store.py`；`USE_SEED_DATA=true` 仅保留浏览接口的内存示例回退（默认 false）；
 - 接线时约定：公开列表/详情只查 `status='approved'`；检索先 JOIN `mentors` 过滤状态再返回引用；DB 不可用返回 503（`api.md` §1.4 降级约定）。
 
 ### 7.6 验证入口

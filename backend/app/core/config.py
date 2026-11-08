@@ -84,8 +84,8 @@ class Settings:
     CHAT_MAX_INPUT_CHARS: int = int(get_env("CHAT_MAX_INPUT_CHARS", "2000"))
     CHAT_RATE_LIMIT_PER_MINUTE: int = int(get_env("CHAT_RATE_LIMIT_PER_MINUTE", "60"))
 
-    # 示例数据开关（第一阶段使用内存示例数据）
-    USE_SEED_DATA: bool = get_bool_env("USE_SEED_DATA", True)
+    # 示例数据开关：默认 false（数据库模式）；显式 true 时浏览接口回退内存示例数据
+    USE_SEED_DATA: bool = get_bool_env("USE_SEED_DATA", False)
 
     @property
     def embedding_configured(self) -> bool:
