@@ -158,7 +158,8 @@ function handleChatError(error: unknown): string {
     }
 
     if (error.kind === 'timeout') {
-      return '请求超时，请稍后重试。'
+      // 与公共请求层及已确认决策 D06 的措辞一致（frontend_public_api.md）。
+      return '请求超时，暂时无法确认结果'
     }
 
     if (error.kind === 'network') {
