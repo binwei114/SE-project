@@ -39,3 +39,9 @@ npm run preview
 - `src/stores/`：Pinia 状态模块，当前未创建业务 store。
 - `src/App.vue`：应用布局。
 - `mentors/`：导师目录、详情页、北京大学相关院系目录与虚构示例数据。
+
+## #37 / #38 导师库与资料提交交付（2026-11-04）
+
+导师列表、详情与新增 `/submit` 始终调用真实 API，无硬编码导师兜底。开发代理为 `http://127.0.0.1:8000`，或配置 `VITE_API_BASE_URL`。当前 main 后端尚未提供 v1.2 提交及完整筛选，实现需与 #33/#34 联调。
+
+浏览器回归：`npm run test:e2e`，首次使用先 `npx playwright install chromium`；Windows 已安装 Edge 可先设置 `$env:PW_CHANNEL='msedge'`。测试明确拦截契约样例，不代表数据库验收。截图、字段状态说明、真实联调步骤与依赖见 `docs/deliverables/phase2/issues-37-38/README.md`（仓库根目录相对路径）。

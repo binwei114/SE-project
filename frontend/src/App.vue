@@ -14,6 +14,7 @@ const isChat = computed(() => route.name === 'chat')
         <nav aria-label="主导航">
           <RouterLink to="/">AI 对话</RouterLink>
           <RouterLink to="/mentors" :class="{ 'router-link-exact-active': route.path.startsWith('/mentors') }">导师库</RouterLink>
+          <RouterLink to="/submit">提交资料</RouterLink>
           <RouterLink to="/test/hello">Hello demo</RouterLink>
         </nav>
       </div>
