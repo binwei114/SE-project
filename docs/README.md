@@ -78,6 +78,8 @@
 | `docs/process/phase2/2026-10-30-decisions.md` | 第二阶段执行基线决策（D1–D30） | **v1.0 执行基线**（组内确认后生效；签字后补） |
 | `docs/process/phase2/2026-10-30-freeze.md` | 2026-10-30 冻结记录（文件、版本、范围、未决项、签字） | **冻结**（2026-10-30 记录；2026-10-29 组内确认生效；签字后补） |
 | `docs/process/phase2/2026-11-03-p2-12-deploy-guide.md` | P2-12 部署整合说明（分工、版本整合清单、模型/embedding 配置、启动/恢复、A6 证据清单） | v0.1 初稿（2026-11-03；后续轮次追加新文件，不回改） |
+| `docs/process/phase2/2026-11-08-p2-12-deploy-execution.md` | P2-12 服务器部署执行记录（实测流程、踩坑修正：阿里镜像/--without-icu/pip 源/pkill 坑） | v1.0（2026-11-08，只增不改） |
+| `docs/process/phase2/evidence/deploy/2026-11-08-deploy-evidence.md` | A6 原始证据（PG16.4/vector0.8.0/向量查询/数据状态/API 冒烟/提交号/模式声明） | 2026-11-08，只增不改 |
 
 ## 7. `docs/logs/` 开发日志
 
