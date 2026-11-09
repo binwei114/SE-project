@@ -1,0 +1,43 @@
+// API v1.2: docs/spec/api.md. Wire fields retain the backend's snake_case names.
+export interface Envelope<T> { code: number; message: string; data: T }
+export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
+export type MentorStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
+export interface MentorPaper { title: string; url: string }
+export interface MentorSubmission {
+  name: string
+  title: string
+  college: string
+  research_directions: string[]
+  major?: string
+  topics?: string[]
+  description?: string
+  homepage_url?: string
+  papers?: MentorPaper[]
+  tags?: string[]
+  source_url?: string
+}
+export interface MentorDto extends Required<Omit<MentorSubmission, 'source_url'>> {
+  id: number
+  status: MentorStatus
+  created_by: string
+  created_at: string
+  updated_at: string
+  source_url?: string
+}
+export type MentorListResult = Page<MentorDto>
+export interface SubmissionResult { id: number; status: 'pending'; message: string }
+export interface ChatRequest { message: string; session_id?: string }
+export interface ChatReference {
+  mentor_id: number
+  mentor_name: string
+  field: 'research_directions' | 'topics' | 'description' | 'tags' | 'papers'
+  snippet: string
+  url: string
+  reason: string
+}
+export interface ChatResponse {
+  session_id: string
+  reply: string
+  references: ChatReference[]
+  no_relevant_info: boolean
+}

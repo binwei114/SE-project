@@ -9,7 +9,7 @@ async function fillRequired(page: Page) {
   await page.getByLabel('学院', { exact: false }).fill('测试学院')
   await page.locator('#research_directions').selectOption(['人工智能', '理论'])
 }
-const evidence = '../docs/deliverables/phase2/issues-37-38/screenshots'
+const evidence = 'test-results/issue30-ui'
 
 test('server pagination, repeated filters, reset page, detail and refresh return', async ({ page }) => {
   const requests: URL[] = []
@@ -24,11 +24,14 @@ test('server pagination, repeated filters, reset page, detail and refresh return
   await page.screenshot({ path: `${evidence}/mentors.png`, fullPage: true })
   await page.getByRole('button', { name: '下一页' }).click()
   await expect(page.getByText('测试导师21')).toBeVisible()
+  await page.locator('summary').filter({ hasText: '研究方向' }).click()
   await page.getByLabel('人工智能', { exact: true }).check()
   await expect(page.getByText('测试导师12')).toBeVisible()
   await page.getByLabel('理论', { exact: true }).check()
+  await page.locator('summary').filter({ hasText: '标签' }).click()
   await page.getByLabel('NLP', { exact: true }).check()
   await page.getByLabel('测试', { exact: true }).check()
+  await page.locator('.college-filter > summary').click()
   await page.getByLabel('学院', { exact: true }).fill('测试学院')
   await page.getByRole('button', { name: '应用学院筛选' }).click()
   await expect.poll(() => requests.at(-1)?.searchParams.get('college')).toBe('测试学院')
@@ -37,11 +40,12 @@ test('server pagination, repeated filters, reset page, detail and refresh return
   expect(requests.at(-1)?.searchParams.get('page')).toBe('1')
   const listUrl = page.url()
   await page.getByRole('link', { name: /测试导师12/ }).click()
-  await expect(page.getByRole('heading', { name: '测试导师12教授' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '测试导师12', exact: true })).toBeVisible()
   await page.screenshot({ path: `${evidence}/detail.png`, fullPage: true })
   await page.reload()
-  await page.getByRole('link', { name: '← 返回导师目录' }).click()
+  await page.getByRole('link', { name: '← 返回导师库' }).click()
   await expect(page).toHaveURL(listUrl)
+  await page.locator('.college-filter > summary').click()
   await page.getByRole('button', { name: '重置筛选' }).click()
   await expect(page).toHaveURL(/\/mentors$/)
 })
@@ -66,6 +70,7 @@ test('older list response cannot replace newer filter result', async ({ page }) 
     await reply(route, { items: [mentor(old ? 1 : 2)], total: 1, page: 1, page_size: 20 })
   })
   await page.goto('/mentors')
+  await page.locator('.college-filter > summary').click()
   await page.getByLabel('学院', { exact: true }).fill('新学院')
   await page.getByRole('button', { name: '应用学院筛选' }).click()
   await expect(page.getByText('测试导师2')).toBeVisible()
@@ -166,7 +171,7 @@ test('chat reference opens live detail', async ({ page }) => {
   await page.locator('textarea').fill('测试问题')
   await page.locator('textarea').press('Enter')
   await page.getByRole('link', { name: /测试导师12/ }).click()
-  await expect(page.getByRole('heading', { name: '测试导师12教授' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '测试导师12', exact: true })).toBeVisible()
 })
 
 test('mobile submit has no horizontal overflow', async ({ page }) => {

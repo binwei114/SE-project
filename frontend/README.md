@@ -1,47 +1,48 @@
 # 前端工程
 
-技术栈：Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus。
-使用 Node.js 22.12+ 的 22.x 版本，或 Node.js 24 LTS。
+Vue 3 + TypeScript + Vite；UI 使用已有组件与 Figma 三页布局。Node.js 22.12+。
 
-## 启动
+## 真实模式启动
 
 ```sh
 cd frontend
 npm ci
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 5175
 ```
 
-访问终端输出的地址（默认 http://localhost:5173）。首页 `/` 是 AI 对话，
-支持多轮输入，回答逐段流出。左侧可以查看并继续历史对话，记录保存在本机浏览器。
-开发模式下默认使用虚构示例，不依赖后端。`/test/hello` 显示 `hello world`。
-`/mentors`、`/mentors/:id` 使用导师库原型：按学院或方向浏览，对话里的出处会跳到对应详情。
+默认请求真实后端，Vite 将 `/api` 代理到 `127.0.0.1:8000`。跨站联调时在本机 `.env` 设置 `VITE_API_BASE_URL`；不在仓库保存真实配置。后端需使用独立集成分支并启动 PostgreSQL/pgvector，初始化与启动步骤见仓库根目录的 `docs/deliverables/phase2/issue-30/implementation.md`。
 
-连接真实接口时，复制 `.env.example` 为 `.env`，设置 `VITE_CHAT_MOCK=false`。
-后端若返回 `text/event-stream`，按增量渲染；若返回现有 JSON，前端会把完整回答逐段显示。
+路由：`/` 对话、`/mentors` 导师库、`/mentors/:id` 详情、`/submit` 提交、`/test/hello` 课程 demo。
 
-## 检查与构建
+所有业务请求复用公共 JSON 入口。查询/提交等待 30 秒，聊天 120 秒；不自动重试，不在公共层弹窗；后端中文错误交页面展示。超时仅表示前端停止等待，不能据此判断服务端未执行。
+
+聊天公共入口已对齐 v1.2 JSON，不再发送历史或解析 SSE。旧页面仍保留本地历史和前端会话键逻辑，这部分待 #6 迁移，不能将公共入口测试通过当作完整聊天页面验收通过。
+
+## 显式样例模式
 
 ```sh
-npm run type-check
-npm run build
-npm run preview
+npm run dev:sample
 ```
 
-构建产物位于 `dist/`。部署时需将前端页面路由回退到 `index.html`，
-使直接访问 `/test/hello` 等路径正常工作。
+样例模式有醒目标记，导师库、详情、聊天和提交共用同一虚构种子数据与数字编号，不发出后端请求。提交仅展示不入库的待审回执，不增加公开导师。此模式不验证真实数据库、多轮上下文或模型质量。
 
-## 目录
+默认模式下连接失败会显示错误，绝不静默切换样例。旧的 `VITE_CHAT_MOCK` 开关已移除。
 
-- `src/api/`：后端接口封装，后续按 `docs/spec/api.md` 实现。
-- `src/views/`：路由页面。
-- `src/components/`：共享组件。
-- `src/router/`：路由定义。
-- `src/stores/`：Pinia 状态模块，当前未创建业务 store。
-- `src/App.vue`：应用布局。
-- `mentors/`：导师目录、详情页、北京大学相关院系目录与虚构示例数据。
+## 检查与验证
 
-## #37 / #38 导师库与资料提交交付（2026-11-04）
+```sh
+npm test                     # 公共入口、业务适配和显式样例的独立行为测试
+npm run type-check
+npm run build
+npm run test:integration     # 需要前端 5175、后端 8000 与真实数据库同时运行
+npm run test:e2e             # 浏览器契约响应回归，不能代替真实数据库联调
+npm run test:live            # 真实浏览器提交/浏览 + 样例模式；需要后端和数据库
+```
 
-导师列表、详情与新增 `/submit` 始终调用真实 API，无硬编码导师兜底。开发代理为 `http://127.0.0.1:8000`，或配置 `VITE_API_BASE_URL`。当前 main 后端尚未提供 v1.2 提交及完整筛选，实现需与 #33/#34 联调。
+浏览器测试可先运行 `npx playwright install chromium`，或使用已安装的 Chrome：macOS/Linux 在命令前设置 `PW_CHANNEL=chrome`，PowerShell 使用 `$env:PW_CHANNEL='chrome'`。
 
-浏览器回归：`npm run test:e2e`，首次使用先 `npx playwright install chromium`；Windows 已安装 Edge 可先设置 `$env:PW_CHANNEL='msedge'`。测试明确拦截契约样例，不代表数据库验收。截图、字段状态说明、真实联调步骤与依赖见 `docs/deliverables/phase2/issues-37-38/README.md`（仓库根目录相对路径）。
+`test:integration` 使用公共 API 函数通过真实前端代理验证提交、待审、发布、聊天引用和下架；可通过 `API_TEST_BASE_URL` 选择另一个已运行的前端代理。审核调用只用于隔离联调环境，无审核页面。
+
+`test:live` 自动启动测试用前端端口 5177 与样例端口 5179；后端仍由用户事先启动。截图写入本轮 #30 交付目录；原有契约测试截图写入忽略的 `test-results`，不覆盖历史交付证据。
+
+部署需将页面路由回退到 `index.html`。`mentors/` 现有目录保持原位，公共调用约定和文件归属见 `docs/spec/phase2/frontend_public_api.md`。

@@ -66,22 +66,22 @@ function changePage(next: number) { void router.push({ query: { ...route.query, 
 
 <template>
   <div class="mentor-library">
-    <div class="library-heading"><div><h1>导师库</h1><p class="description">了解研究方向、课题与公开资料，找到进一步探索的入口。</p></div><RouterLink class="reset-filters" to="/submit">提交导师资料</RouterLink></div>
+    <div class="library-heading"><div><span class="page-eyebrow">FACULTY DIRECTORY</span><h1>探索导师</h1><p class="description">从研究兴趣出发，认识可能与你同行的人。</p></div><RouterLink class="reset-filters" to="/submit">提交导师资料</RouterLink></div>
     <section class="library-filters" aria-label="导师筛选">
-      <form class="filter-controls" @submit.prevent="applyFilters">
+      <details class="filter-group college-filter"><summary>{{ college || '全部院系' }} ⌄</summary><form class="filter-controls" @submit.prevent="applyFilters">
         <label class="search-control">学院<input v-model="college" placeholder="输入学院名称（包含匹配）" /></label>
         <button class="reset-filters" type="submit">应用学院筛选</button>
         <button class="reset-filters" type="button" @click="router.push('/mentors')">重置筛选</button>
-      </form>
-      <fieldset class="filter-group"><legend>研究方向（可多选）</legend>
+      </form></details>
+      <details class="filter-group"><summary>研究方向 ⌄</summary>
         <div class="tag-options"><label v-for="direction in merge(directions, selectedDirections)" :key="direction"><input v-model="selectedDirections" type="checkbox" :value="direction" @change="applyFilters" />{{ direction }}</label></div>
         <p v-if="!directions.length" class="filter-note">当前尚无可选方向；成功加载导师后显示。</p>
-      </fieldset>
-      <fieldset class="filter-group"><legend>标签（可多选、精确匹配）</legend>
+      </details>
+      <details class="filter-group"><summary>标签 ⌄</summary>
         <div class="tag-options"><label v-for="tag in merge(tags, selectedTags)" :key="tag"><input v-model="selectedTags" type="checkbox" :value="tag" @change="applyFilters" />{{ tag }}</label></div>
         <form class="filter-controls" @submit.prevent="addTag"><label>其他标签<input v-model="tagInput" placeholder="输入完整标签" /></label><button type="submit" class="reset-filters">添加标签筛选</button></form>
-      </fieldset>
-      <p class="filter-note">同一维度多选满足任一项，不同维度需同时满足。候选方向与标签来自本次浏览已加载条目，不代表完整词表。</p>
+      </details>
+      <details class="filter-help"><summary>筛选说明</summary><p class="filter-note">同一维度多选满足任一项，不同维度需同时满足。候选方向与标签来自本次浏览已加载条目，不代表完整词表。</p></details>
     </section>
     <section :aria-busy="loading" aria-live="polite">
       <div v-if="loading" class="mentor-skeleton" role="status">正在加载导师列表…<div v-for="n in 3" :key="n" /></div>
@@ -90,9 +90,9 @@ function changePage(next: number) { void router.push({ query: { ...route.query, 
         <div class="board-heading"><h2>导师条目</h2><span>共 {{ total }} 条</span></div>
         <div class="mentor-rows">
           <RouterLink v-for="mentor in mentors" :key="mentor.id" :to="{ path: `/mentors/${mentor.id}`, query: { returnTo: route.fullPath } }" class="mentor-row">
-            <span class="mentor-identity"><strong>{{ mentor.name }}</strong><small>{{ mentor.title }} · {{ mentor.college }}</small></span>
+            <span class="mentor-monogram" aria-hidden="true">{{ mentor.name.slice(0, 1) }}</span><span class="mentor-identity"><strong>{{ mentor.name }}</strong><small>{{ mentor.college }} · {{ mentor.title }}</small></span>
             <span class="mentor-tags"><span v-for="direction in mentor.research_directions" :key="direction">{{ direction }}</span></span>
-            <span class="detail-link">查看详情 →</span>
+            <span class="detail-link">查看档案 ↗</span>
           </RouterLink>
           <p v-if="!mentors.length" class="empty-area">没有符合条件的导师<template v-if="total > 0">，当前页已无条目，请返回上一页或重置筛选</template>。</p>
         </div>

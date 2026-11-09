@@ -42,24 +42,24 @@ onBeforeUnmount(() => active?.abort())
 
 <template>
   <div class="mentor-detail" :aria-busy="loading">
-    <RouterLink class="back-link" :to="returnTo">← 返回导师目录</RouterLink>
+    <RouterLink class="back-link" :to="returnTo">← 返回导师库</RouterLink>
     <div v-if="loading" class="mentor-skeleton" role="status">正在加载导师详情…<div v-for="n in 3" :key="n" /></div>
     <section v-else-if="notFound" class="profile-not-found"><h1>条目不存在或未公开</h1><p>请返回导师目录查看公开条目。</p></section>
     <section v-else-if="loadError" class="profile-not-found" role="alert"><h1>加载失败</h1><p>{{ loadError }}</p><button class="reset-filters" @click="loadMentor">重试</button></section>
     <template v-else-if="mentor">
-      <div class="profile-heading"><div><p class="profile-college">{{ mentor.college }}</p><h1>{{ mentor.name }}<span class="profile-title">{{ mentor.title }}</span></h1></div></div>
       <div class="profile-layout">
         <aside class="profile-facts">
-          <h2>基本信息</h2><dl><dt>职称</dt><dd>{{ mentor.title }}</dd><dt>所属学院</dt><dd>{{ mentor.college }}</dd><dt>专业</dt><dd>{{ mentor.major || '未提供' }}</dd></dl>
-          <h3>研究方向</h3><div class="mentor-tags"><span v-for="item in mentor.research_directions" :key="item">{{ item }}</span></div>
-          <h3>标签</h3><div class="mentor-tags"><span v-for="tag in mentor.tags" :key="tag">{{ tag }}</span></div><p v-if="!mentor.tags.length">未提供</p>
-          <h3>学术主页</h3><a v-if="safeWebUrl(mentor.homepage_url)" :href="safeWebUrl(mentor.homepage_url)" target="_blank" rel="noopener noreferrer">{{ mentor.homepage_url }}</a><p v-else>{{ mentor.homepage_url || '未提供' }}</p>
+          <div class="faculty-monogram" aria-hidden="true">{{ mentor.name.slice(0, 1) }}</div>
+          <p class="faculty-eyebrow">导师档案 / FACULTY</p>
+          <h1>{{ mentor.name }}</h1>
+          <p>{{ mentor.college }} · {{ mentor.title }}</p>
+          <p class="future-feature">收藏（后续迭代）</p>
         </aside>
         <div class="profile-content">
-          <section><h2>研究简介</h2><p>{{ mentor.description || '未提供' }}</p></section>
+          <section><h2>研究方向</h2><p>{{ mentor.research_directions.join('、') || '未提供' }}</p></section><section><h2>关于导师</h2><p>{{ mentor.description || '未提供' }}</p></section>
           <section><h2>研究课题</h2><ol v-if="mentor.topics.length" class="topic-list"><li v-for="(topic, index) in mentor.topics" :key="index">{{ topic }}</li></ol><p v-else>未提供</p></section>
-          <section><h2>论文</h2><div v-for="(paper, index) in mentor.papers" :key="index" class="paper-row"><div><h3>{{ paper.title }}</h3><a v-if="safeWebUrl(paper.url)" :href="safeWebUrl(paper.url)" target="_blank" rel="noopener noreferrer">{{ paper.url }}</a><span v-else>{{ paper.url }}</span></div></div><p v-if="!mentor.papers.length">未提供</p></section>
-          <section class="source-section"><h2>信息来源</h2><a v-if="safeWebUrl(mentor.source_url)" :href="safeWebUrl(mentor.source_url)" target="_blank" rel="noopener noreferrer">{{ mentor.source_url }}</a><p v-else>{{ mentor.source_url || '未提供来源链接' }}</p></section>
+          <section><h2>代表研究</h2><div v-for="(paper, index) in mentor.papers" :key="index" class="paper-row"><div><h3>{{ paper.title }}</h3><a v-if="safeWebUrl(paper.url)" :href="safeWebUrl(paper.url)" target="_blank" rel="noopener noreferrer">{{ paper.url }}</a><span v-else>{{ paper.url }}</span></div></div><p v-if="!mentor.papers.length">未提供</p></section>
+          <section><h2>基本信息与学术主页</h2><p>专业：{{ mentor.major || '未提供' }}</p><p v-if="mentor.tags.length">标签：{{ mentor.tags.join('、') }}</p><a v-if="safeWebUrl(mentor.homepage_url)" :href="safeWebUrl(mentor.homepage_url)" target="_blank" rel="noopener noreferrer">学术主页 ↗</a><p v-else>未提供学术主页</p></section><section class="source-section"><h2>信息来源</h2><a v-if="safeWebUrl(mentor.source_url)" :href="safeWebUrl(mentor.source_url)" target="_blank" rel="noopener noreferrer">{{ mentor.source_url }}</a><p v-else>{{ mentor.source_url || '未提供来源链接' }}</p></section>
         </div>
       </div>
     </template>

@@ -1,29 +1,9 @@
 import { request } from './request'
 export { ApiError } from './request'
 
-export interface MentorPaper { title: string; url: string }
-export interface MentorSubmission {
-  name: string
-  title: string
-  college: string
-  research_directions: string[]
-  major?: string
-  topics?: string[]
-  description?: string
-  homepage_url?: string
-  papers?: MentorPaper[]
-  tags?: string[]
-  source_url?: string
-}
-export interface MentorDto extends Required<Omit<MentorSubmission, 'source_url'>> {
-  id: number
-  status: 'pending' | 'approved' | 'rejected' | 'withdrawn'
-  created_by: string
-  created_at: string
-  updated_at: string
-  source_url?: string
-}
-export interface MentorListResult { items: MentorDto[]; total: number; page: number; page_size: number }
+import type { MentorSubmission, MentorDto, MentorListResult, SubmissionResult } from './types'
+export type { MentorPaper, MentorSubmission, MentorDto, MentorListResult, SubmissionResult } from './types'
+
 export interface MentorListQuery {
   page?: number
   pageSize?: number
@@ -31,7 +11,6 @@ export interface MentorListQuery {
   researchDirection?: string | string[]
   tag?: string | string[]
 }
-export interface SubmissionResult { id: number; status: 'pending'; message: string }
 
 export function fetchMentors(options: MentorListQuery = {}, signal?: AbortSignal): Promise<MentorListResult> {
   const params = new URLSearchParams({ page: String(options.page ?? 1), page_size: String(options.pageSize ?? 20) })

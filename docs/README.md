@@ -40,6 +40,7 @@
 
 | 文件 | 性质 | 内容 | 状态 |
 |---|---|---|---|
+| `docs/spec/phase2/frontend_public_api.md` | 活文档 | Issue #30 公共调用约定与实施决策 | 已实现，待人工评审 |
 | `docs/spec/phase2/analysis_models.md` | 阶段分析 | F1/F4 用况、类、顺序、状态、包图；视图—图—接口对照 | **v1.0 冻结**（2026-10-30；2026-10-29 组内确认） |
 | `docs/spec/phase2/database_schema.md` | 阶段分析 | PostgreSQL 16 + pgvector DDL、索引、关键事务、迁移 | **v1.0 冻结**（2026-10-30；2026-10-29 组内确认） |
 | `docs/spec/phase2/整体模块与数据关系模型.md` | 阶段分析 | 系统上下文、模块关系、数据关系、演进路线 | v1.1 冻结（2026-10-30；2026-10-29 组内确认） |
@@ -89,6 +90,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| `docs/logs/frontend/2026-11-04-issue30-tdd.md` | #30 TDD 红绿与真实联调过程 |
 | `docs/logs/frontend/frontend_dev_log.md` | 前端开发日志与联调约定 |
 | `docs/logs/frontend/mentors_dev_log.md` | 导师库页面设计/实现记录 |
 | `docs/logs/frontend/scaffold_implementation.md` | 前端脚手架记录 |
@@ -109,6 +111,8 @@
 
 | 文件 | 性质 | 内容 | 状态 |
 |---|---|---|---|
+| `docs/deliverables/phase2/issue-30/implementation.md` | 交付记录 | #30 TDD 红绿过程、冲突处理、真实联调及启动说明 | 已实现，待人工评审 |
+| `docs/deliverables/phase2/issue-30/integration-prd.md` | 计划 | #30 公共层与真实后端集成 PRD：决策、冲突解决、模块及测试 | v0.1 计划；实现结果见同目录 implementation.md |
 | `docs/deliverables/phase2/issues-37-38/README.md` | 阶段交付 | 导师库/详情/提交页交互、字段状态、截图、14项测试与真实联调步骤；#41/#42 素材 | 已评审并完成真实联调（2026-11-08，随 PR #47） |
 | `docs/deliverables/phase2/issues-37-38/screenshots/` | 证据 | Playwright契约响应下实际页面截图，非真实数据库验收 | 2026-11-04 |
 
