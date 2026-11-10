@@ -1,0 +1,19 @@
+flowchart TD
+    App["App.vue：公共外壳与导航"] --> Router["Vue Router / RouterView"]
+    App --> Side["ExploreSidebar：导师库侧栏"]
+    Router --> Chat["ChatView / ChatWindow"]
+    Router --> List["MentorLibrary"]
+    Router --> Detail["MentorDetail"]
+    Router --> Submit["SubmitView"]
+    Chat --> Composer["ChatComposer：输入与命令"]
+    Chat --> Message["ChatMessage：回答与出处"]
+    Chat --> State["useChatSession：消息与会话状态"]
+    State --> ChatAPI["api/chat.ts"]
+    List --> MentorAPI["api/mentors.ts"]
+    Detail --> MentorAPI
+    Submit --> MentorAPI
+    Submit --> Validator["mentorSubmission：词表与输入校验"]
+    Detail --> Validator
+    ChatAPI --> Request["api/request.ts：传输与错误解析"]
+    MentorAPI --> Request
+    Request --> Backend["后端 HTTP API 边界"]

@@ -1,0 +1,26 @@
+sequenceDiagram
+    actor V as 访问者
+    participant UI as SubmitView
+    participant VAL as validateSubmission
+    participant API as 后端API边界
+    V->>UI: 填写资料，点击提交并等待审核
+    UI->>VAL: 校验必填、长度、方向词表、网址、论文行
+    VAL-->>UI: 字段错误集合
+    alt 校验不通过
+        UI-->>V: 标记错误并聚焦首个错误字段，保留输入
+    else 校验通过
+        UI-->>V: 显示正在提交，禁用表单与提交按钮
+        UI->>API: POST /api/mentors
+        alt 返回有效正整数id且status为pending
+            API-->>UI: id、status、message
+            UI-->>V: 显示待审回执并将焦点移至回执
+            opt 用户选择提交另一条资料
+                V->>UI: 提交另一条资料
+                UI-->>V: 清空表单及旧回执
+            end
+        else 请求异常或回执不符合约定
+            API-->>UI: 错误或无效回执
+            UI-->>V: 显示错误、恢复操作、保留本页输入
+            Note over V,UI: 结果不确定时先核实，避免重复提交
+        end
+    end
