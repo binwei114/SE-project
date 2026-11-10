@@ -1,0 +1,41 @@
+部署态前端产物与请求取证（2026-11-10，D1 补充）
+执行人：审查测试负责人（AI 辅助执行）
+访问方式：本地转发 8080 → 服务器 127.0.0.1:8000；浏览器 Playwright（系统 Edge，无头）
+
+== 1. 部署产物标识 ==
+命令：ssh group6@8.130.213.80 -p 1021 "cd ~/app/frontend-dist && ls -l && grep -o 'assets/index-[A-Za-z0-9._-]*' index.html"
+total 12
+drwxrwxr-x 2 group6 group6 4096 Nov  9 16:17 assets
+drwxrwxr-x 2 group6 group6 4096 Nov  9 16:17 avatars
+-rw-rw-r-- 1 group6 group6  426 Nov  9 16:16 index.html
+--- index refs ---
+assets/index-DTnmMVCf.js
+assets/index-DDOaWEEm.css
+（Nov 9 16:16 UTC = 2026-11-10 00:16 CST）
+
+== 2. 当前主干同机构建产物（对照） ==
+命令：cd frontend && npm run build（main @ 47f17a7）
+dist/index.html                   0.42 kB
+dist/assets/index-CNsHDaSD.css   60.26 kB
+dist/assets/index-KE-KNExZ.js   155.48 kB
+dist/assets/sample-WFeM-4sT.js   11.18 kB
+→ 与部署产物 hash 不同，非同一次构建
+
+== 3. 部署页面实际请求（浏览器捕获） ==
+assets: /assets/index-DTnmMVCf.js , /assets/index-DDOaWEEm.css
+storage before: {"ls":[],"ss":[]}
+REQ POST http://127.0.0.1:8080/api/chat
+body {"message":"体系结构方向有哪些导师","session_id":"42898a75-ac3c-4d6f-998f-109a4ff5ca73","history":[]}
+RES 410 {"code":410,"message":"会话已失效，请开启新会话","data":{}}
+
+== 4. 版本判定 ==
+主干 a42785d（2026-11-05 14:42 +0800，feat: implement multi-turn chat frontend）改动
+frontend/src/composables/useChatSession.ts 等 6 个文件，删除客户端生成的 session_id 与 history 上送，
+改为 `...(sessionId.value ? { session_id: sessionId.value } : {})`，并注明"session_id 只能采用后端返回值"。
+部署产物仍自行生成 session_id 并上送 history → 由早于 a42785d 的源码构建。
+
+== 5. 后端对照（证明非后端缺陷） ==
+POST /api/chat 不带 session_id      → 200
+POST /api/chat session_id=""        → 200
+POST /api/chat session_id=null      → 200
+POST /api/chat session_id="not-a-uuid" → 410
