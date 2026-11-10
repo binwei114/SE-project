@@ -76,6 +76,10 @@ class Settings:
 
     # 会话（sessions.expires_at = now() + SESSION_TTL_DAYS）
     SESSION_TTL_DAYS: int = int(get_env("SESSION_TTL_DAYS", "7"))
+    # 过期会话清理周期（秒）；<=0 时不启动后台清理（启动时仍会清理一次）
+    SESSION_PRUNE_INTERVAL_SECONDS: float = float(
+        get_env("SESSION_PRUNE_INTERVAL_SECONDS", "3600")
+    )
 
     # 对话上下文与输入限制（chat 编排；见 docs/spec/phase2/conversation_and_chat_backend_1.md §6/§8）
     CONTEXT_MAX_TURNS: int = int(get_env("CONTEXT_MAX_TURNS", "10"))

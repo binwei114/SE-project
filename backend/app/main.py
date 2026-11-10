@@ -1,6 +1,9 @@
 """FastAPI 应用入口。"""
 
+import asyncio
+import logging
 import os
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -10,12 +13,34 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
+from app.db.maintenance import cleanup_expired_sessions, start_cleanup_task
 from app.routers import health_router, mentors_router, chat_router
 from app.routers.review import router as review_router
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """启动时清理一次过期会话，之后按配置周期清理。"""
+    try:
+        await asyncio.wait_for(cleanup_expired_sessions(), timeout=5)
+    except asyncio.TimeoutError:
+        logger.warning("session cleanup on startup timed out")
+
+    cleanup_task = start_cleanup_task()
+    try:
+        yield
+    finally:
+        if cleanup_task is not None:
+            cleanup_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await cleanup_task
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
+        lifespan=lifespan,
         title=settings.APP_NAME,
         version=settings.APP_VERSION,
         description="面向本科生的科研方向与导师规划选择平台 - 后端 API",

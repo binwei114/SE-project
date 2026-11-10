@@ -1,9 +1,13 @@
-"""pytest 公共夹具（P2-06 chat 会话/编排测试）。
+"""pytest 公共夹具（数据库与会话清理测试）。
 
 约定：
 
+- 测试默认连接**独立测试库**：优先 `TEST_DATABASE_URL`；未设置时把
+  `DATABASE_URL` 的库名加上 `_test`（如 `mentor_db_test`）。不会使用开发/演示库。
+- 测试库在会话首次运行时自动创建，并执行 `alembic upgrade head`；不会自动清空
+  已有测试数据（避免误删），需要干净库时请显式删除 `*_test` 库。
 - 用例默认需要真实 PostgreSQL（`pgvector` / `JSONB` 无法用 sqlite 替代）；
-  `db_ready` 在连不上 `DATABASE_URL` 时 `pytest.skip`，不把环境问题算成失败。
+  `db_ready` 在连不上测试库时 `pytest.skip`，不把环境问题算成失败。
 - **事件循环只用一份**：`client` 为 session 级 `TestClient`，测试中的数据库断言通过
   `client.portal.call(...)` 在同一个事件循环里执行，避免连接池跨 loop 复用。
 """
@@ -11,16 +15,113 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, List, Tuple
 from uuid import UUID
 
+import asyncpg
 import pytest
+from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:  # 允许直接 `pytest tests`（不经 python -m）
     sys.path.insert(0, str(BACKEND_DIR))
+
+load_dotenv(BACKEND_DIR / ".env", override=False)
+
+
+def _derive_test_database_url() -> str:
+    """确定测试库连接串；必须在导入 app.* 之前调用。"""
+    explicit = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if explicit:
+        test_url = explicit
+    else:
+        base = os.environ.get("DATABASE_URL", "").strip()
+        if not base:
+            return ""
+        url = make_url(base)
+        database = url.database or "mentor_db"
+        if not database.endswith("_test"):
+            database = f"{database}_test"
+        test_url = str(url.set(database=database))
+    # 覆盖进程内的 DATABASE_URL，让 settings/engine/迁移都指向测试库。
+    os.environ["DATABASE_URL"] = test_url
+    return test_url
+
+
+TEST_DATABASE_URL = _derive_test_database_url()
+
+
+async def _ensure_test_database() -> None:
+    """在测试库不存在时创建它（不删除已有库）。"""
+    if not TEST_DATABASE_URL:
+        return
+    url = make_url(TEST_DATABASE_URL)
+    database = url.database
+    if not database or not re.fullmatch(r"[A-Za-z0-9_]+", database):
+        raise RuntimeError(f"测试库名不合法：{database!r}")
+    connect_kwargs = {
+        "user": url.username,
+        "password": url.password,
+        "host": url.host or "127.0.0.1",
+        "port": url.port or 5432,
+    }
+    admin = None
+    last_error: Exception | None = None
+    for admin_db in ("postgres", "template1"):
+        try:
+            admin = await asyncpg.connect(
+                database=admin_db, timeout=5, **connect_kwargs
+            )
+            break
+        except Exception as exc:  # noqa: BLE001 - 尝试下一个维护库
+            last_error = exc
+    if admin is None:
+        raise RuntimeError(f"无法连接 PostgreSQL 测试服务器：{last_error}") from last_error
+    try:
+        exists = await admin.fetchval(
+            "SELECT 1 FROM pg_database WHERE datname = $1", database
+        )
+        if not exists:
+            await admin.execute(f'CREATE DATABASE "{database}"')
+    finally:
+        await admin.close()
+
+
+def _migrate_test_database() -> None:
+    env = os.environ.copy()
+    env["DATABASE_URL"] = TEST_DATABASE_URL
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            "测试库迁移失败：\n"
+            f"stdout:\n{result.stdout}\n"
+            f"stderr:\n{result.stderr}"
+        )
+
+
+@pytest.fixture(scope="session")
+def test_database() -> None:
+    """会话级：确保测试库存在并迁移到 head。"""
+    if TEST_DATABASE_URL:
+        try:
+            asyncio.run(_ensure_test_database())
+        except Exception as exc:  # noqa: BLE001 - 数据库不可用时按约定 skip
+            pytest.skip(f"测试数据库不可用：{exc}")
+        _migrate_test_database()
+    yield
+
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import delete, func, select, text, update  # noqa: E402
@@ -46,9 +147,11 @@ def _db_ready() -> bool:
 
 
 @pytest.fixture(scope="session")
-def db_ready() -> bool:
+def db_ready(test_database) -> bool:
+    if not TEST_DATABASE_URL:
+        pytest.skip("未配置测试数据库（请设置 TEST_DATABASE_URL 或 DATABASE_URL）")
     if not _db_ready():
-        pytest.skip("数据库不可用（请配置 DATABASE_URL 并执行 alembic upgrade head）")
+        pytest.skip("测试数据库不可用（请检查 TEST_DATABASE_URL 与 PostgreSQL）")
     return True
 
 
