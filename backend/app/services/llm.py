@@ -59,7 +59,7 @@ async def chat_completion(
     messages: Sequence[dict],
     *,
     temperature: float = 0.2,
-    max_tokens: int = 1024,
+    max_tokens: int | None = None,
 ) -> str:
     """调用 chat/completions 并返回文本内容；失败抛 `LLMError`。"""
     if not llm_configured():
@@ -68,8 +68,10 @@ async def chat_completion(
         "model": settings.LLM_MODEL,
         "messages": list(messages),
         "temperature": temperature,
-        "max_tokens": max_tokens,
+        "max_tokens": settings.LLM_MAX_TOKENS if max_tokens is None else max_tokens,
     }
+    if settings.LLM_REASONING_EFFORT:
+        payload["reasoning_effort"] = settings.LLM_REASONING_EFFORT
     url = f"{settings.LLM_API_BASE.rstrip('/')}/chat/completions"
     last_error: Optional[Exception] = None
     for attempt in range(settings.LLM_MAX_RETRIES + 1):

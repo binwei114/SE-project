@@ -192,7 +192,7 @@ async def rerank(
                 ),
             },
         ]
-        raw = await llm.chat_completion(messages, temperature=0.1, max_tokens=1024)
+        raw = await llm.chat_completion(messages, temperature=0.1)
         data = llm.parse_json_payload(raw)
         if isinstance(data, dict):
             # 容忍 {"results": [...]} 之类的包装

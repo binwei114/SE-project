@@ -92,8 +92,10 @@ class LLMGenerator(BaseGenerator):
                 {"role": "user", "content": context},
             ],
             "temperature": 0.3,
-            "max_tokens": 1024,
+            "max_tokens": settings.LLM_MAX_TOKENS,
         }
+        if settings.LLM_REASONING_EFFORT:
+            payload["reasoning_effort"] = settings.LLM_REASONING_EFFORT
 
         try:
             req = urllib.request.Request(
