@@ -42,6 +42,10 @@ class Settings:
     LLM_MODEL: str = get_env("LLM_MODEL", "")
     LLM_TIMEOUT_SECONDS: float = float(get_env("LLM_TIMEOUT_SECONDS", "30"))
     LLM_MAX_RETRIES: int = int(get_env("LLM_MAX_RETRIES", "1"))
+    # 单次 LLM 输出上限；推理型/本地模型可调大，默认保持原 1024
+    LLM_MAX_TOKENS: int = int(get_env("LLM_MAX_TOKENS", "1024"))
+    # 可选：OpenAI 兼容的 reasoning_effort（如 Ollama/Qwen 用 none 关闭思考）
+    LLM_REASONING_EFFORT: str = get_env("LLM_REASONING_EFFORT", "")
     EMBEDDING_API_KEY: str = get_env("EMBEDDING_API_KEY", "")
     EMBEDDING_API_BASE: str = get_env("EMBEDDING_API_BASE", "")
     EMBEDDING_MODEL: str = get_env("EMBEDDING_MODEL", "")

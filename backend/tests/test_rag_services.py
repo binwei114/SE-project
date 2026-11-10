@@ -118,6 +118,39 @@ def test_parse_unclosed_json_raises():
         parse_json_payload('{"a": 1')
 
 
+def test_chat_completion_payload_uses_configured_limits(monkeypatch):
+    import json
+
+    import httpx
+
+    captured = {}
+
+    def handler(request):
+        captured.update(json.loads(request.content))
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "ok"}}]}
+        )
+
+    async def run():
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        monkeypatch.setattr(llm_module, "_client", client)
+        monkeypatch.setattr(settings, "LLM_API_KEY", "test")
+        monkeypatch.setattr(settings, "LLM_API_BASE", "http://test")
+        monkeypatch.setattr(settings, "LLM_MODEL", "test-model")
+        monkeypatch.setattr(settings, "LLM_MAX_TOKENS", 2048)
+        monkeypatch.setattr(settings, "LLM_REASONING_EFFORT", "none")
+        try:
+            return await llm_module.chat_completion(
+                [{"role": "user", "content": "hi"}]
+            )
+        finally:
+            await client.aclose()
+
+    assert asyncio.run(run()) == "ok"
+    assert captured["max_tokens"] == 2048
+    assert captured["reasoning_effort"] == "none"
+
+
 # --------------------------------------------------------------------------- query_rewriter
 
 
