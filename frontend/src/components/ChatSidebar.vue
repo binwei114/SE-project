@@ -56,20 +56,6 @@ function createNewChat() {
     </div>
 
     <div class="history">
-      <RouterLink
-        class="nav-link"
-        :to="{
-          path: '/mentors',
-          query: {
-            research_direction: '自然语言处理',
-            page: '1',
-          },
-        }"
-        @click="emit('close')"
-      >
-        大模型与教育应用
-      </RouterLink>
-
       <span class="nav-link future-feature">
         收藏（后续迭代）
       </span>
