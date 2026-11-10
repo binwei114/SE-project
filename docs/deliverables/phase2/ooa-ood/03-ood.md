@@ -10,7 +10,15 @@
 
 - 素材：`analysis_models.md` §4/§6.2；`database_schema.md`。
 - 内容：Mentor、ReviewRecord、MentorEmbedding、Session、Message、Citation 的职责与关系。
-- 状态：`[ ] 设计类说明`
+- 状态：`[x] 会话域设计类说明`（Mentor/ReviewRecord/MentorEmbedding 待后端②）
+
+**会话域类职责（后端①，#35 供稿）**
+
+- `Session`：会话聚合根，只由后端签发（前端不生成）；凭 `expires_at` 自我描述有效期，无状态字段、无软删除标志。
+- `Message`：会话内消息，`id` 自增定序；`role` 只取 `user`/`assistant`；不存用户标识（本期无鉴权）。
+- `Citation`：引用值对象，`mentor_id`/`field`/`snippet`/`reason`，以 JSONB 数组内嵌于 `Message`，不建单独表、不建外键。
+- 关系：`Session 1—0..* Message`（组合，级联删除）；`Message 1—0..* Citation`（聚合/值）；`Citation ..> Mentor`（弱引用，只作快照）。
+- 职责归属：持久化只集中在一个会话服务（`services/conversation.py`），其他模块（含 RAG 各服务）不读写 `sessions`/`messages`。
 
 ## 2. 人机交互（必须）
 
@@ -51,7 +59,23 @@
 - 素材：`conversation_and_chat_backend_1.md`；`analysis_models.md` §5/§6.1。
 - 内容：会话签发/续期/410、上下文截断、提交点 A/B/C、RAG 编排。
 - 供稿：后端①（#35）。
-- 状态：`[x] 素材` `[ ] 汇总成章`
+- 状态：`[x] 素材` `[x] 会话控制与持久化段`（RAG 编排段待后端③）
+
+**会话控制与持久化（后端①，#35 供稿）**
+
+- 签发：请求不带 `session_id`（或空串）→ `INSERT sessions(expires_at = now()+7d) RETURNING`；id 由服务端生成，前端存内存，刷新即新会话。
+- 续期与 410：携带 id → `UPDATE … WHERE expires_at > now() RETURNING`；无返回行（不存在/已过期/非 UUID）统一 `SessionExpired` → 410「会话已失效，请开启新会话」。
+- 上下文截断：`load_context`（`id` 升序、限条数防爆内存）→ `truncate_context` 纯函数：轮数 10 / token 4000 先到者为准，从最新向前取、整条丢弃、结果不以 assistant 开头；只影响送入 LLM 的上下文，不删库。
+- 提交点 A/B/C：A＝会话创建或续期后（避免 LLM 长耗时期间持有事务、占用连接）；B＝user 消息后（LLM 失败仍可追溯提问）；C＝assistant 消息 + `citations` 后（库内与响应一致，下一轮上下文不缺条）。
+- 事务边界：会话服务只 `flush` 不 `commit`，提交点全部由路由控制；异常时由连接依赖统一 `rollback`；数据库不可用→503，**不**降级成空答案。
+
+| 提交点 | 时机 | 内容 | 不提交的后果 |
+|---|---|---|---|
+| A | 会话解析后 | `sessions` | 长耗时调用期间占用连接池 |
+| B | user 消息写入后 | `messages(user)` | 失败时提问丢失 |
+| C | assistant 消息写入后 | `messages(assistant)` + `citations` | 库与响应不一致 |
+
+> 汇报版只讲这 5 条 + 上表；11 步完整编排、错误码全表、降级矩阵留 11/15 终稿（归后端③段）。
 
 ### 3.2 审核控制
 

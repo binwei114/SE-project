@@ -40,7 +40,15 @@
   - `Session`、`Message`、`Citation`；
   - 关系：收录、历次审核、向量、会话包含、引用。
 - 缺口：课程模板要求的属性/操作/关系文字表（终稿另行安排）。
-- 状态：`[x] 图` `[ ] 汇报说明` `[ ] 终稿表`
+- 状态：`[x] 图` `[x] 汇报说明·会话部分`（Mentor/ReviewRecord/MentorEmbedding 待后端②）`[ ] 终稿表`
+
+**汇报说明 · Session / Message / Citation（后端①，#35 供稿）**
+
+- `Session`＝服务端唯一会话凭据：`session_id`(UUID) + `created_at`/`last_active_at`/`expires_at`；`expires_at = now() + SESSION_TTL_DAYS(7 天)`，每次有效请求续期。
+- `Message`＝会话内的一条记录：自增 `id` 定序（不用 `created_at`，同毫秒不可靠）、`role ∈ user/assistant`、`content`、`citations`(JSONB)。
+- `Citation`＝引用值对象（`mentor_id`/`field`/`snippet`/`reason`），随 `Message` 存 JSONB，**不建外键**。
+- 关系：`Session 1 *-- 0..* Message`（删会话级联删消息）；`Message 1 o-- 0..* Citation`；`Citation ..> Mentor` 为弱引用。
+- 不建外键的理由：导师下架/清理不连带删除历史消息，历史引用保留当时的客观快照；代价是引用可见性需在生成时复核 `status="approved"`。
 
 ## 3. 顺序图
 
@@ -71,7 +79,15 @@
 - 图源：`analysis_models.md` §6.1。
 - 供稿：后端①（#35）。
 - 汇报版说明：New → Active → Expired；TTL 7 天；过期 410。
-- 状态：`[x] 图` `[ ] 说明`
+- 状态：`[x] 图` `[x] 说明`
+
+**汇报说明（3–5 条）**
+
+- `New`：请求不带 `session_id`（或传空串），后端 `INSERT sessions` 后返回新 `session_id`，前端只在内存保存。
+- `Active`：携带有效 `session_id` 的每次请求都续期（`last_active_at=now()`、`expires_at=now()+TTL`），状态自循环。
+- `Expired`：超过 TTL 7 天未活动；判定只看 `expires_at > now()`，**不做软删除**，靠惰性清理（`prune_expired`）删除并级联删消息。
+- 不存在 / 已过期 / `session_id` 非 UUID，三者对外表现一致：抛 `SessionExpired` → **410**「会话已失效，请开启新会话」；前端清本地 id，下次提问自动新建。
+- 消息生命周期与状态对应：每个 `Active` 周期内按轮写入 user + assistant 一对，过期后由 `prune_expired` 随会话一并清除（本期不提供会话读取/列表接口）。
 
 ### 4.2 导师条目状态
 
