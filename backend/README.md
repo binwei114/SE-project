@@ -301,17 +301,30 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 
 ## 测试（pytest）
 
+测试默认连接**独立测试库**：优先 `TEST_DATABASE_URL`；未设置时把 `DATABASE_URL` 的库名加上 `_test`（如 `mentor_db` → `mentor_db_test`）。首次运行会自动创建测试库并执行 `alembic upgrade head`，不会使用开发/演示库。
+
 ```bash
 cd backend
-python -m alembic upgrade head     # 首次或空库时
-python -m pytest tests -q          # 数据库不可用时相关用例自动 skip
+export DATABASE_URL='postgresql+asyncpg://group6@127.0.0.1:55432/mentor_db'
+export EMBEDDING_PROVIDER=mock   # 向量相关用例不调用外部服务
+python -m pytest tests -q        # 测试库不可用时相关用例自动 skip
 ```
+
+如需显式指定测试库：
+
+```bash
+export TEST_DATABASE_URL='postgresql+asyncpg://group6@127.0.0.1:55432/mentor_db_test'
+python -m pytest tests -q
+```
+
+> 不要把 `TEST_DATABASE_URL` 指向开发/演示库；测试会写入并保留部分联调数据。
 
 | 文件 | 覆盖 |
 |---|---|
 | `tests/test_conversation_context.py` | 上下文截断：10 轮上限、token 上限、至少保留最新 1 轮、孤立 assistant 丢弃、默认值取配置 |
 | `tests/test_chat_api.py` | 会话创建与多轮复用、410（未知/非法/过期）、400（空白/超长）、422、429（含可关闭）、503 |
 | `tests/test_rag_services.py` | RAG 服务单元测试（不依赖 DB/外网）：LLM JSON 解析、总结/重排各层降级、编造 mentor_id 丢弃、无结果链路、references 形状、全降级链路 |
+| `tests/test_session_cleanup.py` | 过期会话清理：过期会话与消息被删除、活跃会话保留 |
 
 > 测试需要真实 PostgreSQL（pgvector/JSONB 无法用 sqlite 替代）；断言通过 `client.portal.call(...)` 与请求共用同一个事件循环。
 
