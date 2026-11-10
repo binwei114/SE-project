@@ -345,6 +345,22 @@ python -m pytest tests -q
 
 > 测试需要真实 PostgreSQL（pgvector/JSONB 无法用 sqlite 替代）；断言通过 `client.portal.call(...)` 与请求共用同一个事件循环。
 
+## F1/F4 验收复跑（#40）
+
+在已迁移、已导入种子的测试库上运行：
+
+```bash
+cd backend
+export DATABASE_URL='postgresql+asyncpg://group6@127.0.0.1:55432/mentor_db_test'
+export EMBEDDING_PROVIDER=none
+python -m app.db.seed --skip-embedding   # 仅在空库/首次运行时
+python scripts/acceptance_phase2.py
+```
+
+覆盖 F4 提交→待审→通过→公开→下架→恢复→驳回，以及 F1 多轮、无结果、410。
+未配置 LLM 时多轮指代消解会降级为原始问题，脚本会给出 warning；真实多轮语义需配置
+`LLM_*` 后复跑。
+
 ## 常见问题
 
 | 现象 | 原因与处理 |
