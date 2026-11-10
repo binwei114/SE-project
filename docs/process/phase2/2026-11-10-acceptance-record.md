@@ -104,6 +104,16 @@
 | D4 | A9 | AI 使用报告未产出 | `docs/process/phase2/` 无对应文件 | #43 |
 | D5 | A10 | 阶段二甘特图未更新、PPT 未产出；Project 无"已完成"状态，8 条已关闭 issue 仍停留在待开始/进行中/待评审 | `kanban-snapshot.tsv`、`docs/deliverables/phase2/` 清点 | #44 / #45 |
 
+### 5.1 D1 补充证据（同日复核）
+
+- 部署产物：`~/app/frontend-dist/index.html` 引用 `assets/index-DTnmMVCf.js`、`index-DDOaWEEm.css`；目录时间 2026-11-09 16:16 UTC（= 2026-11-10 00:16 CST）。
+- 当前主干 `47f17a7` 的本机构建产物为 `index-KE-KNExZ.js`、`index-CNsHDaSD.css`，与部署产物不是同一次构建。
+- 部署页实际发出的请求体（浏览器捕获）：`{"message":"体系结构方向有哪些导师","session_id":"42898a75-…","history":[]}` → 410；即页面**自行生成会话键**并上送 `history`。
+- 主干在 `a42785d`（2026-11-05 14:42 +0800，`feat: implement multi-turn chat frontend`）已删除客户端生成的 `session_id` 与 `history`，改为仅回传后端签发的 `session_id`（`frontend/src/composables/useChatSession.ts`）。
+- 结论：部署产物由**早于 `a42785d` 的源码**构建，但在 11-10 00:16 才上传；`git pull` 只更新后端源码，前端静态产物需本机构建后单独上传，合并主干不会改变服务器页面。
+- 影响：对外可见页面在重建上传前不可用于演示；A6/A8 的页面级证据以当前源码拍摄的 `screenshots/src-page-*.png` 为准。
+- 取证原始输出：`docs/process/phase2/evidence/acceptance/2026-11-10/acc-deployed-frontend.txt`。
+
 ## 6. 补充观察（不影响判定）
 
 1. 演示库 `mentors` 14 条 = 13 条种子 + 1 条 withdrawn 记录（`acc-a6-fix.txt`），对外可见集合仍是 13 条。
