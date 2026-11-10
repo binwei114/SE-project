@@ -1,0 +1,13 @@
+=== 5. A6 现场 ===
+psql: error: connection to server on socket "/tmp/.s.PGSQL.55432" failed: No such file or directory
+	Is the server running locally and accepting connections on that socket?
+psql: error: connection to server on socket "/tmp/.s.PGSQL.55432" failed: No such file or directory
+	Is the server running locally and accepting connections on that socket?
+psql: error: connection to server on socket "/tmp/.s.PGSQL.55432" failed: No such file or directory
+	Is the server running locally and accepting connections on that socket?
+{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}
+GET / = 200 text/html; charset=utf-8
+GET /mentors = 200 text/html; charset=utf-8
+GET /submit = 200 text/html; charset=utf-8
+=== 7. 演示实例仍健康 ===
+{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}

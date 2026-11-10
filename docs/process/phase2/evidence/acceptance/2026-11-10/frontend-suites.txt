@@ -1,0 +1,84 @@
+前端四套测试（第一轮 初步验收，2026-11-10）
+执行人：审查测试负责人（AI 辅助执行）
+代码版本：main @ 47f17a7（工作分支 feature/issue-40-phase2-acceptance，未改代码）
+环境：Windows 10/11，Node v22.21.1，npm 11.17.0，浏览器通道 PW_CHANNEL=msedge
+配置模式：不涉及后端与数据库（本组仅前端构建/单测/e2e 契约测试）
+
+================================================================
+[1] npm run type-check
+命令：cd frontend && npm run type-check
+结果：exit 0，无类型错误输出
+
+> se-project-frontend@0.1.0 type-check
+> vue-tsc --noEmit
+
+================================================================
+[2] npm run build（含 type-check + vite build）
+命令：cd frontend && npm run build
+结果：exit 0
+
+> se-project-frontend@0.1.0 build
+> npm run type-check && vite build
+> se-project-frontend@0.1.0 type-check
+> vue-tsc --noEmit
+
+vite v8.3.3 building client environment for production...
+✓ 1633 modules transformed.
+dist/index.html                   0.42 kB │ gzip:  0.31 kB
+dist/assets/index-CNsHDaSD.css   60.26 kB │ gzip: 10.72 kB
+dist/assets/sample-WFeM-4sT.js   11.18 kB │ gzip:  3.65 kB
+dist/assets/index-KE-KNExZ.js   155.48 kB │ gzip: 59.36 kB
+✓ built in 7.54s
+
+================================================================
+[3] npm test（vitest 单测）
+命令：cd frontend && npm test
+结果：exit 0，3 个文件 / 18 条用例全过
+
+✓ tests/unit/request.spec.ts (10 tests) 44ms
+✓ tests/unit/api-adapters.spec.ts (3 tests) 35ms
+✓ tests/unit/sample.spec.ts (5 tests) 97ms
+
+Test Files  3 passed (3)
+     Tests  18 passed (18)
+  Duration  1.14s
+
+================================================================
+[4] npm run test:e2e（Playwright，契约/拦截响应）
+命令：cd frontend && set PW_CHANNEL=msedge && npm run test:e2e
+结果：exit 0，16 条全过
+
+Running 16 tests using 1 worker
+ok  1 tests/chat-multiturn.spec.ts:6:1 › 多轮消息按序渲染、回传 session_id，出错消息可重试
+ok  2 tests/mentors.spec.ts:14:1 › server pagination, repeated filters, reset page, detail and refresh return
+ok  3 tests/mentors.spec.ts:53:1 › list loading, network error retry and empty state
+ok  4 tests/mentors.spec.ts:66:1 › older list response cannot replace newer filter result
+ok  5 tests/mentors.spec.ts:81:1 › detail 404, invalid id, retry, unsafe links
+ok  6 tests/mentors.spec.ts:95:1 › required, length, URL and paper validation prevents requests
+ok  7 tests/mentors.spec.ts:115:34 › submission 200: payload, duplicate guard and pending receipt
+ok  8 tests/mentors.spec.ts:115:34 › submission 201: payload, duplicate guard and pending receipt
+ok  9 tests/mentors.spec.ts:145:3 › submission 400 preserves message and form
+ok 10 tests/mentors.spec.ts:145:3 › submission 422 preserves message and form
+ok 11 tests/mentors.spec.ts:145:3 › submission 429 preserves message and form
+ok 12 tests/mentors.spec.ts:145:3 › submission 503 preserves message and form
+ok 13 tests/mentors.spec.ts:156:1 › submission network failure and malformed response do not show success
+ok 14 tests/mentors.spec.ts:167:1 › chat reference opens live detail
+ok 15 tests/mentors.spec.ts:177:1 › mobile submit has no horizontal overflow
+ok 16 tests/ui-public-api.spec.ts:3:1 › chat timeout keeps the original question available for manual retry
+
+16 passed (28.2s)
+
+================================================================
+[5] 环境前置说明（不计为代码缺陷）
+- 首次执行 npm run test:e2e（未设 PW_CHANNEL）时 16 条全部失败，报错统一为
+  browserType.launch: Executable doesn't exist at
+  %LOCALAPPDATA%\ms-playwright\chromium_headless_shell-1248\chrome-headless-shell-win64\chrome-headless-shell.exe
+  即本机未安装 Playwright 自带 Chromium；设置 PW_CHANNEL=msedge 使用系统 Edge 后 16 条全过。
+- 结论：默认通道需先 `npx playwright install`，否则测试环境不完整；不影响产品代码结论。
+- e2e 为契约/拦截响应测试，只能证明渲染与交互逻辑，不作后端连通性证据。
+
+================================================================
+[6] 本轮未覆盖
+- npm run test:integration：需要 127.0.0.1:5175 的后端；
+- npm run test:live：需要经隧道打到服务器的后端（8000）；
+两者均因服务器 SSH 未就绪（本轮执行时无免密）未执行，待补跑。

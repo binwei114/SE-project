@@ -90,6 +90,9 @@
 | `docs/process/phase2/evidence/deploy/2026-11-08-deploy-evidence.md` | A6 原始证据（PG16.4/vector0.8.0/向量查询/数据状态/API 冒烟/提交号/模式声明） | 2026-11-08，只增不改 |
 | `docs/process/phase2/evidence/deploy/2026-11-10-redeploy-evidence.md` | 重新部署到 `7c814f2` 的 A6 复验：版本/扩展/向量/预检/API/96 tests/重启 | 2026-11-10，只增不改 |
 | `docs/process/phase2/2026-11-09-p2-12-server-usage.md` | 服务器使用手册（登录/访问/.env 详解/服务管理/前后端更新流程/重灌/失败恢复） | v1.0（2026-11-09，只增不改） |
+| `docs/process/phase2/acceptance_record.md` | 第二阶段验收索引与总判定（按轮次指向各日期记录） | 随轮次追加；第一轮 2026-11-10 |
+| `docs/process/phase2/2026-11-10-acceptance-record.md` | 第一轮初步验收：A1–A10 判定、复跑明细、缺陷与未关闭项 | v1.0（2026-11-10，只增不改） |
+| `docs/process/phase2/evidence/acceptance/2026-11-10/` | 第一轮验收原始输出（pytest、F1/F4 脚本、契约样本、A6、429/503、前端四套、Kanban 快照与页面截图） | 2026-11-10，只增不改 |
 
 ## 7. `docs/logs/` 开发日志
 

@@ -1,0 +1,16 @@
+=== 临时实例与演示实例状态 ===
+listening:
+uvicorn processes:
+group5    351091 3497399  0 Oct11 ?        00:31:37 /home/group5/livelife/releases/be-36054e98da12f78c20f9ea6ee30b71cf50fba275/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18002 --root-path /api/versions/be-36054e98da12f78c20f9ea6ee30b71cf50fba275
+group5   1414847 3497399  0 Nov07 ?        00:02:51 /home/group5/livelife/releases/be-af13faa3a7e97b6220665a5e4404cefacef7fa44/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18000 --root-path /api/versions/be-af13faa3a7e97b6220665a5e4404cefacef7fa44
+group5   1491450 3497399  0 Nov08 ?        00:02:28 /home/group5/livelife/releases/be-6f5fa7aa324b41eb976711e5217c63398ee3e045/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18003 --root-path /api/versions/be-6f5fa7aa324b41eb976711e5217c63398ee3e045
+group5   1494009 3497399  0 Nov08 ?        00:02:31 /home/group5/livelife/releases/be-23e01364b39335bb4e7bbcebe13d262df19a4fcb/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18004 --root-path /api/versions/be-23e01364b39335bb4e7bbcebe13d262df19a4fcb
+group5   1507761 3497399  0 Nov08 ?        00:02:27 /home/group5/livelife/releases/be-575cf6092438148060fa16209ef0c00cd5975ad5/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18005 --root-path /api/versions/be-575cf6092438148060fa16209ef0c00cd5975ad5
+group5   1749254 1749219  0 Nov09 ?        00:01:17 /home/group5/livelife/releases/be-198c4a049a32d76f82be52625c7a5218829d6065/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18001 --root-path /api/versions/be-198c4a049a32d76f82be52625c7a5218829d6065
+group5   1781065 1781036  0 Nov09 ?        00:01:02 /home/group5/livelife/releases/be-e550a8ea1b13431de88d2836cf7d79ad9ceda975/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18006 --root-path /api/versions/be-e550a8ea1b13431de88d2836cf7d79ad9ceda975
+group6   2014832       1  0 03:26 ?        00:00:00 bash -c cd ~/app/backend && setsid .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ~/server.log 2>&1 < /dev/null & exit 0
+group6   2014833 2014832  0 03:26 ?        00:00:14 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+group5   2025597 2025561  0 04:36 ?        00:00:10 /home/group5/livelife/releases/be-c9d82540a3206088df53bf6cf56d07fbc31c1e6c/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18007 --root-path /api/versions/be-c9d82540a3206088df53bf6cf56d07fbc31c1e6c
+group5   2029102 2029064  0 04:47 ?        00:00:09 /home/group5/livelife/releases/be-446deca270eb2c9fc37900a0f21285137a62a668/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 18008 --root-path /api/versions/be-446deca270eb2c9fc37900a0f21285137a62a668
+health:
+{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}
