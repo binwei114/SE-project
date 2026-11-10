@@ -85,6 +85,10 @@
 | `docs/process/phase2/2026-10-30-freeze.md` | 2026-10-30 冻结记录（文件、版本、范围、未决项、签字） | **冻结**（2026-10-30 记录；2026-10-29 组内确认生效；签字后补） |
 | `docs/process/phase2/2026-11-01-p2-02-db-acceptance.md` | P2-02 数据库模块简易验收方法（复跑步骤 + 边界场景 + 证据清单 + 开发库与目标环境差异对照） | v1.0（2026-11-01，只增不改） |
 | `docs/process/phase2/evidence/database/` | 数据库模块复跑证据（migrate / seed / preflight / selfcheck / schema） | 2026-11-01 首轮，只增不改 |
+| `docs/process/phase2/2026-11-03-p2-12-deploy-guide.md` | P2-12 部署整合说明（分工、版本整合清单、模型/embedding 配置、启动/恢复、A6 证据清单） | v0.1 初稿（2026-11-03；后续轮次追加新文件，不回改） |
+| `docs/process/phase2/2026-11-08-p2-12-deploy-execution.md` | P2-12 服务器部署执行记录（实测流程、踩坑修正：阿里镜像/--without-icu/pip 源/pkill 坑） | v1.0（2026-11-08，只增不改） |
+| `docs/process/phase2/evidence/deploy/2026-11-08-deploy-evidence.md` | A6 原始证据（PG16.4/vector0.8.0/向量查询/数据状态/API 冒烟/提交号/模式声明） | 2026-11-08，只增不改 |
+| `docs/process/phase2/2026-11-09-p2-12-server-usage.md` | 服务器使用手册（登录/访问/.env 详解/服务管理/前后端更新流程/重灌/失败恢复） | v1.0（2026-11-09，只增不改） |
 
 ## 7. `docs/logs/` 开发日志
 
@@ -95,6 +99,7 @@
 | `docs/logs/frontend/mentors_dev_log.md` | 导师库页面设计/实现记录 |
 | `docs/logs/frontend/scaffold_implementation.md` | 前端脚手架记录 |
 | `docs/logs/backend/rag_dev_log.md` | RAG 管线开发日志（接入、降级、11/3 检查点与风险记录） |
+| `docs/logs/backend/deploy_dev_log.md` | 部署整合开发日志（P2-12） |
 
 ## 8. 已知遗留（文档层面）
 
