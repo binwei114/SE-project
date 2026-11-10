@@ -530,3 +530,17 @@ withdrawn → pending
 - **embedding 失败**：只置 `embedding_status='failed'`，不回滚审核结论；向量检索降级为关键词，响应结构不变。
 - **数据库不可用**：写入类接口返回 503（`code=503`），不静默丢数据；健康检查用 `app/db/health.py::check_database()`。
 - **向量可见性**：检索 SQL 先 JOIN `mentors` 并过滤 `status='approved'`，即使 `mentor_embeddings` 有残留也不会被召回。
+
+
+## 附录 B. 运维探活端点（非 HTTP 契约，2026-11-10 追加）
+
+> 本附录只记录部署/运维使用的探活端点，**不属于第 0–3 节的业务契约，不改变 v1.2 契约内容**；前端与业务调用方不应依赖它。
+> 实现：`backend/app/routers/health.py::health`；探测逻辑：`backend/app/db/health.py::check_database(with_tables=False)`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/health` | 数据库连通性探活；不检查业务表/索引 |
+
+- 数据库可用：HTTP 200，统一信封 `{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}`。
+- 数据库不可用：HTTP 503，统一信封 `{"code":503,"message":"数据库不可用","data":{"status":"degraded","database":"unavailable"}}`。
+- 该端点不替代 `/test/hello`；后者仍是课程 demo 心跳和信封规则的唯一例外。

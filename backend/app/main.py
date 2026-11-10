@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.db.maintenance import cleanup_expired_sessions, start_cleanup_task
-from app.routers import health_router, mentors_router, chat_router
+from app.routers import health_router, ops_router, mentors_router, chat_router
 from app.routers.review import router as review_router
 
 logger = logging.getLogger(__name__)
@@ -57,6 +57,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     app.include_router(health_router)
+    app.include_router(ops_router)
     app.include_router(mentors_router)
     app.include_router(chat_router)
     app.include_router(review_router)
