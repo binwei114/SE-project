@@ -184,6 +184,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 ```bash
 bash scripts/bootstrap_pg.sh      # 用户态编译 PostgreSQL 16 + pgvector，端口 55432，建库 mentor_db
+# 默认从阿里云镜像下载源码；可覆盖：
+# PG_SOURCE_URL='https://.../postgresql-16.4.tar.bz2' bash scripts/bootstrap_pg.sh
 ```
 
 脚本会打印 `SELECT version();`、`CREATE EXTENSION vector`、`SELECT '[1,2,3]'::vector;` 的结果，并给出
@@ -262,6 +264,21 @@ curl -s http://127.0.0.1:8000/test/hello
 | 安装目录 / 数据目录 | `$HOME/pgsql` / `$HOME/pgdata` | `PG_PREFIX` / `PGDATA` |
 
 > 密钥类配置（`EMBEDDING_API_KEY`、`ADMIN_TOKEN`）只在目标机 `backend/.env` 配置，仓库只保留 `.env.example`。
+
+## 前端静态产物挂载（部署）
+
+设置 `FRONTEND_DIST_DIR` 指向 `frontend/dist`，FastAPI 会在同一进程内伺服页面与 `/api`：
+
+```bash
+cd frontend && npm ci && npm run build
+cd ../backend
+export FRONTEND_DIST_DIR=/path/to/SE-project/frontend/dist
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+- 未设置 `FRONTEND_DIST_DIR`：保持纯 API 模式，`/` 返回 JSON。
+- 设置且目录存在：`/`、`/mentors/:id`、`/submit` 回退 `index.html`；`/api`、`/docs`、`/test` 仍走原路由，不被静态回退截获。
+- 产物目录只读；不要把 `.env`、密钥或数据库文件放进 `dist/`。
 
 ## API 端点（当前）
 

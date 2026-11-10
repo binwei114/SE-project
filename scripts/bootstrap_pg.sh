@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # 用户态安装 PostgreSQL 16 + pgvector（PAI-DSW 非特权容器用）
 # 用法：bash scripts/bootstrap_pg.sh
-# 可选环境变量：PG_VERSION / PGVECTOR_REF / PG_PREFIX / PGDATA / PGPORT
+# 可选环境变量：PG_VERSION / PG_SOURCE_URL / PGVECTOR_REF / PG_PREFIX / PGDATA / PGPORT
 set -euo pipefail
 
 PG_VERSION="${PG_VERSION:-16.4}"
+# 默认走阿里云镜像；可用 PG_SOURCE_URL 覆盖为完整 tar.bz2 地址
+PG_SOURCE_URL="${PG_SOURCE_URL:-https://mirrors.aliyun.com/postgresql/source/v${PG_VERSION}/postgresql-${PG_VERSION}.tar.bz2}"
 PGVECTOR_REF="${PGVECTOR_REF:-v0.8.0}"
 PG_PREFIX="${PG_PREFIX:-$HOME/pgsql}"
 PGDATA="${PGDATA:-$HOME/pgdata}"
@@ -30,17 +32,24 @@ mkdir -p "$BUILD_DIR" "$RUN_DIR" "$(dirname "$PGDATA")"
 if [[ ! -x "$PG_PREFIX/bin/postgres" ]]; then
   log "下载 PostgreSQL ${PG_VERSION} 源码"
   cd "$BUILD_DIR"
+  if [[ -f "postgresql-${PG_VERSION}.tar.bz2" ]] && \
+     ! tar -tjf "postgresql-${PG_VERSION}.tar.bz2" >/dev/null 2>&1; then
+    log "已有压缩包损坏，重新下载"
+    rm -f "postgresql-${PG_VERSION}.tar.bz2"
+  fi
   if [[ ! -f "postgresql-${PG_VERSION}.tar.bz2" ]]; then
-    curl -fL --retry 3 -o "postgresql-${PG_VERSION}.tar.bz2" \
-      "https://ftp.postgresql.org/pub/source/v${PG_VERSION}/postgresql-${PG_VERSION}.tar.bz2"
+    tmp_tar="postgresql-${PG_VERSION}.tar.bz2.part"
+    rm -f "$tmp_tar"
+    curl -fL --retry 3 -o "$tmp_tar" "$PG_SOURCE_URL"
+    mv "$tmp_tar" "postgresql-${PG_VERSION}.tar.bz2"
   fi
   if [[ ! -d "postgresql-${PG_VERSION}" ]]; then
     tar -xjf "postgresql-${PG_VERSION}.tar.bz2"
   fi
 
-  log "编译 PostgreSQL（--without-readline --without-zlib，避开无 root 装开发头文件）"
+  log "编译 PostgreSQL（--without-readline --without-zlib --without-icu，避开无 root 装开发头文件）"
   cd "postgresql-${PG_VERSION}"
-  ./configure --prefix="$PG_PREFIX" --without-readline --without-zlib
+  ./configure --prefix="$PG_PREFIX" --without-readline --without-zlib --without-icu
   make -j"$(nproc)"
   make install
 else
