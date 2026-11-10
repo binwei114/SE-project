@@ -88,6 +88,7 @@
 | `docs/process/phase2/2026-11-03-p2-12-deploy-guide.md` | P2-12 部署整合说明（分工、版本整合清单、模型/embedding 配置、启动/恢复、A6 证据清单） | v0.1 初稿（2026-11-03；后续轮次追加新文件，不回改） |
 | `docs/process/phase2/2026-11-08-p2-12-deploy-execution.md` | P2-12 服务器部署执行记录（实测流程、踩坑修正：阿里镜像/--without-icu/pip 源/pkill 坑） | v1.0（2026-11-08，只增不改） |
 | `docs/process/phase2/evidence/deploy/2026-11-08-deploy-evidence.md` | A6 原始证据（PG16.4/vector0.8.0/向量查询/数据状态/API 冒烟/提交号/模式声明） | 2026-11-08，只增不改 |
+| `docs/process/phase2/evidence/deploy/2026-11-10-redeploy-evidence.md` | 重新部署到 `7c814f2` 的 A6 复验：版本/扩展/向量/预检/API/96 tests/重启 | 2026-11-10，只增不改 |
 | `docs/process/phase2/2026-11-09-p2-12-server-usage.md` | 服务器使用手册（登录/访问/.env 详解/服务管理/前后端更新流程/重灌/失败恢复） | v1.0（2026-11-09，只增不改） |
 
 ## 7. `docs/logs/` 开发日志
