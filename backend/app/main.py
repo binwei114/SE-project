@@ -63,8 +63,9 @@ def create_app() -> FastAPI:
 
     # 部署整合（P2-12）：设置 FRONTEND_DIST_DIR 指向前端 npm run build 产物后，
     # 页面与 /api 同源由本进程一并伺服；未设置（本地开发/纯 API）时保持原行为。
-    dist_dir = Path(os.getenv("FRONTEND_DIST_DIR", "") or "")
-    if dist_dir.is_dir():
+    dist_setting = os.getenv("FRONTEND_DIST_DIR", "").strip()
+    dist_dir = Path(dist_setting) if dist_setting else None
+    if dist_dir is not None and dist_dir.is_dir():
         _mount_spa(app, dist_dir.resolve())
     else:
 
