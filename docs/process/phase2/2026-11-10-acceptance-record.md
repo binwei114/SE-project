@@ -114,6 +114,14 @@
 - 影响：对外可见页面在重建上传前不可用于演示；A6/A8 的页面级证据以当前源码拍摄的 `screenshots/src-page-*.png` 为准。
 - 取证原始输出：`docs/process/phase2/evidence/acceptance/2026-11-10/acc-deployed-frontend.txt`。
 
+### 5.2 D1 修复（同日）
+
+- 处置：本机 `cd frontend && npm run build`（不设 `VITE_API_BASE_URL`、不用 `--mode sample`）→ 打包 `dist/` → 上传 → 服务器 `~/app/frontend-dist` 整目录替换，旧目录保留为 `~/app/frontend-dist.old` 以便回滚；未改动仓库任何代码，构建产物不入库。
+- 产物核对：服务器 `index.html` 现引用 `assets/index-KE-KNExZ.js`、`assets/index-CNsHDaSD.css`，与本机在 `47f17a7` 的构建输出一致（两次构建 hash 相同）。
+- 服务端验证：`GET /` 200 `text/html`、`GET /assets/index-KE-KNExZ.js` 200 `text/javascript`、`GET /mentors` 200、`/health` 200。
+- 页面复验：经转发在浏览器打开部署页，首轮提问 `/api/chat` 返回 **200**、references 2 条，页面无 410 文案；截图 `screenshots/deployed-page-chat-200.png`。
+- 结论：D1 关闭；服务器对外页面已与验收目标代码一致。
+
 ## 6. 补充观察（不影响判定）
 
 1. 演示库 `mentors` 14 条 = 13 条种子 + 1 条 withdrawn 记录（`acc-a6-fix.txt`），对外可见集合仍是 13 条。
