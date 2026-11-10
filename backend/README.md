@@ -284,8 +284,9 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/test/hello` | 健康检查（唯一不套信封的接口） |
-| GET | `/api/mentors` | 列出导师（内存示例数据） |
+| GET | `/health` | 运维探活：数据库可用返回 200 信封；不可用返回 503 |
+| GET | `/test/hello` | 课程 demo 心跳（唯一不套信封的接口） |
+| GET | `/api/mentors` | 列出 approved 导师（数据库模式） |
 | GET | `/api/mentors/{id}` | 导师详情 |
 | POST | `/api/chat` | AI 对话（会话 + RAG 管线已接入，见下文） |
 | GET | `/docs` | Swagger 交互文档 |

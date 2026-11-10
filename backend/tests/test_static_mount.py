@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main_module
+import app.routers.health as health_module
 
 
 def _make_dist(root: Path) -> Path:
@@ -31,8 +32,12 @@ def app_client(monkeypatch):
     async def noop_cleanup() -> int:
         return 0
 
+    async def health_ok(with_tables=True):
+        return {"available": True}
+
     monkeypatch.setattr(main_module, "cleanup_expired_sessions", noop_cleanup)
     monkeypatch.setattr(main_module, "start_cleanup_task", lambda: None)
+    monkeypatch.setattr(health_module, "check_database", health_ok)
 
     def _make_client(dist: Path | None) -> TestClient:
         if dist is None:
@@ -55,6 +60,7 @@ def test_static_files_and_spa_fallback(tmp_path, app_client):
         assert client.get("/assets/app.js").text == 'console.log("static-ok")'
         assert "Swagger UI" in client.get("/docs").text
         assert client.get("/test/hello").json() == {"message": "hello world"}
+        assert client.get("/health").json()["code"] == 0
         assert client.get("/api/not-found").json()["code"] == 404
         # 目录穿越不能读到 dist 之外的文件；未命中时回退 index.html。
         traversal = client.get("/%2e%2e/%2e%2e/etc/passwd")
