@@ -89,7 +89,40 @@
 - 素材：`rag_services_backend_3.md`；`backend_RAG开发计划.md`；内部调用约定。
 - 内容：总结→检索→重排→生成的降级矩阵；`no_relevant_info`；引用可见性复核。
 - 供稿：后端③（#36）。
-- 状态：`[x] 素材` `[ ] 汇总成章`
+- 状态：`[x] 素材` `[x] 汇总成章（RAG 段，2026-11-10 供）`
+
+**RAG 控制与降级（后端③，#36 供稿）**
+
+控制流（六步管线，对应 `chat.py::_run_rag`；素材 `rag_services_backend_3.md` §3/§4）：
+
+- ① **意图总结** `summarize(context, message)`：把多轮上下文压缩为 `search_query`（严格 JSON：意图/约束/检索串）；LLM 不可用或解析失败 → 用原始 `message` 检索（`degraded += rewrite`）。
+- ② **向量检索** `embed_query` + `PgVectorStore.search`（召回 K=10，SQL `JOIN mentors` 过滤 `approved`）；embedding 不可用/调用失败/索引为空 → `KeywordRetriever` 关键词计分（`degraded += vector`）。
+- ③ **重排** `rerank(query, candidates)`：LLM 只从候选内选最贴合的 3 条并输出 `reason`（只引用条目内客观字段）；**候选外的 `mentor_id` 一律丢弃**，全部无效或 LLM 不可用 → 距离/匹配度排序 + 模板 reason（`degraded += rerank`）。
+- ④ **生成** `generator.generate`：候选为空跳过 LLM；LLM 失败 → Mock 拼装（`degraded += generate`）。
+- 编排层**只读不写**（会话/消息归后端①，提交点见 §3.1）；每层失败在层内吸收，**任一层故障响应结构不变**。
+
+降级矩阵（与实现一一对应，`degraded` 标记写入日志便于取证）：
+
+| 层 | 故障 | 降级行为 | 标记 |
+|---|---|---|---|
+| 总结 | LLM 不可用 / JSON 解析失败 | 原始 `message` 作检索串 | `rewrite` |
+| 检索 | provider 不可用 / 调用失败 / 索引为空 | 关键词计分检索 | `vector` |
+| 重排 | LLM 不可用 / 输出无效 | 距离/匹配度排序 + 模板 reason | `rerank` |
+| 生成 | LLM 不可用 / 失败 | Mock 拼装 | `generate` |
+| 检索候选为空 | 正常分支 | 跳过重排，固定话术 | —（非降级） |
+
+`no_relevant_info` 判定：检索候选为空（关键词 0 命中），或重排输出空数组（"候选均不相关"，属合法输出而非故障）→ `reply="知识库中暂无相关信息"`、`references=[]`、`no_relevant_info=true`，**不编造**。
+
+引用可见性复核（三层，满足"非 approved 不可引用"红线）：检索 SQL `JOIN mentors … status='approved'`；引用组装前逐条复核条目状态（withdrawn 即使向量残留也不可引用）；`field`/`snippet`/`matched_fields` 只取五个可引用字段的客观文本。approve/withdraw 与向量的不对称衔接（写入在事务外尽力而为、删除在事务内确定生效）由 `indexer` 承担，embedding 失败不回滚审核结论。
+
+OOA→OOD 调整原因（供 §5 汇总）：OOA 顺序图为"检索 → 生成"两步线性；OOD 细化为六步管线并引入 `degraded` 标记集合。原因：① 多轮对话引入后单次检索噪声大，须先压缩意图；② 真实 LLM/embedding 依赖可用性不稳定（首期实测证实），必须保证任一层故障时响应结构恒定；③ 重排结果须可追溯——`reason` 只引用条目客观字段并与引用可见性复核配合，落实"不编造"约束。
+
+**真实 / 降级证据各 1 条**：
+
+- **真实链路**（生产服务器，2026-11-10；DeepSeek `deepseek-flash` + `qwen3.7-text-embedding-flash` 1024 维）：`verify_embedding.py` 实测 1024 维一致（相关对 0.2908 / 无关对 0.2678）；`verify_llm.py` 总结 + 重排均 `degraded: False`；`seed` 导入 13 条真实向量（`ready=13 failed=0`）；`/api/chat` 首轮"体系结构方向"返回秦朗/季远，第二轮复用同一 `session_id` 仍返回 references；`acceptance_phase2.py` 0 failed。详见 `evidence/deploy/2026-11-10-redeploy-evidence.md`。
+- **降级链路**（本地单测 `test_rag_services.py::test_run_rag_full_degraded_chain`，后端全量 97 passed）：provider 未配置时同管线返回结构完整的响应，`degraded=[rewrite, vector, rerank, generate]` 全标记，`references` 含模板 reason，非 approved 条目被剔除，无结果时 `no_relevant_info=true` 且不编造。
+
+> 汇报版建议：本段只讲"六步管线 + 降级矩阵表 + 三层可见性复核"三块，证据页各放 1 条截图；`session_scope` 桥接与 `indexer` 函数签名细节留终稿（归数据管理段衔接）。
 
 ## 4. 数据管理（必须）
 
