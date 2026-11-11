@@ -22,6 +22,8 @@
 
 ## 2. 人机交互（必须）
 
+前端③已提供[人机交互设计正文](frontend-hci/hci.md)及三份可编辑图源/PNG，覆盖以下页面与公共结构；统一终稿时整合章节编号。独立评审与验收待完成。
+
 ### 2.1 对话页
 
 - 素材：`frontend_architecture.md` §2；`issue-30/implementation.md`；#6。

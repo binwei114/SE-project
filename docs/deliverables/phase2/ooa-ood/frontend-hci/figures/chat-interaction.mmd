@@ -1,0 +1,33 @@
+sequenceDiagram
+    actor V as 访问者
+    participant UI as 对话界面
+    participant S as 前端会话状态
+    participant API as 后端API边界
+    participant D as 导师详情界面
+    V->>UI: 输入科研兴趣并发送
+    UI->>S: send(message)
+    S-->>UI: 显示提问与等待反馈
+    S->>API: POST /api/chat（首次无session_id）
+    API-->>S: reply、references、session_id
+    S-->>UI: 更新回答与出处
+    V->>UI: 输入补充条件并追问
+    UI->>S: send(followUp)
+    S->>API: POST /api/chat（携带session_id）
+    alt 存在相关知识
+        API-->>S: reply、references、session_id
+        S-->>UI: 显示追问结果与出处
+    else 无相关知识
+        API-->>S: no_relevant_info=true、references=[]
+        S-->>UI: 显示“知识库中暂无相关信息”，不展示出处卡片
+    end
+    Note over V,D: 以下详情跳转发生在存在出处时
+    V->>UI: 点击出处卡片
+    UI->>D: 路由跳转 /mentors/{mentor_id}
+    D->>API: GET /api/mentors/{id}
+    alt 条目公开且存在
+        API-->>D: 导师客观信息
+        D-->>V: 展示详情及来源链接
+    else 不存在或未公开
+        API-->>D: 404
+        D-->>V: 展示统一不可见提示
+    end
