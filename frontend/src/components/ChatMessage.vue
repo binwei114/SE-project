@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { ChatReference } from '../api/chat'
 import { assistantProfile, currentUser } from '../data/profile'
+import { renderMarkdown } from '../utils/markdown'
 
 const props = defineProps<{
   role: 'user' | 'assistant'
@@ -16,6 +18,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   retry: []
 }>()
+
+const renderedAnswer = computed(() => props.role === 'assistant' ? renderMarkdown(props.content) : '')
 
 const portrait =
   props.role === 'user'
@@ -65,6 +69,12 @@ const portraitAlt =
             aria-hidden="true"
           ></span>
         </p>
+
+        <div
+          v-else-if="content && role === 'assistant'"
+          class="markdown-body"
+          v-html="renderedAnswer"
+        ></div>
 
         <p
           v-else-if="content"
@@ -172,6 +182,7 @@ const portraitAlt =
 }
 
 .bubble {
+  min-width: 0;
   padding: 10px 12px;
 }
 
@@ -196,6 +207,78 @@ const portraitAlt =
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+.markdown-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
+.markdown-body :deep(> :first-child) { margin-top: 0; }
+.markdown-body :deep(> :last-child) { margin-bottom: 0; }
+.markdown-body :deep(p),
+.markdown-body :deep(ul),
+.markdown-body :deep(ol),
+.markdown-body :deep(blockquote),
+.markdown-body :deep(.markdown-scroll) { margin: 0.75em 0; }
+.markdown-body :deep(h1),
+.markdown-body :deep(h2) { font-size: 18px; }
+.markdown-body :deep(h3),
+.markdown-body :deep(h4),
+.markdown-body :deep(h5),
+.markdown-body :deep(h6) { font-size: 16px; }
+.markdown-body :deep(:is(h1, h2, h3, h4, h5, h6)) {
+  margin: 1em 0 0.5em;
+  line-height: 1.4;
+}
+.markdown-body :deep(ul),
+.markdown-body :deep(ol) { padding-left: 1.6em; }
+.markdown-body :deep(li + li) { margin-top: 0.25em; }
+.markdown-body :deep(blockquote) {
+  padding-left: 12px;
+  border-left: 3px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+.markdown-body :deep(blockquote > :first-child) { margin-top: 0; }
+.markdown-body :deep(blockquote > :last-child) { margin-bottom: 0; }
+.markdown-body :deep(a) { text-decoration: underline; text-underline-offset: 3px; }
+.markdown-body :deep(code) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9em;
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--color-background-blue);
+}
+.markdown-body :deep(.markdown-scroll) {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-text-secondary) var(--color-background);
+}
+.markdown-body :deep(.markdown-scroll:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.markdown-body :deep(pre) { margin: 0; padding: 12px; background: var(--color-background); }
+.markdown-body :deep(pre code) {
+  display: block;
+  min-width: max-content;
+  padding: 0;
+  background: transparent;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.markdown-body :deep(table) { width: 100%; border-collapse: collapse; }
+.markdown-body :deep(th),
+.markdown-body :deep(td) {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+.markdown-body :deep(th) { background: var(--color-background); text-align: left; }
+.markdown-body :deep(hr) { border: 0; border-top: 1px solid var(--color-border); margin: 1em 0; }
 
 .notice {
   color: #8a5a16;
