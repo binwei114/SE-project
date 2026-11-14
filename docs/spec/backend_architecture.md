@@ -188,3 +188,67 @@ FastAPI 进程
 | `python -m app.db.seed` | 导入 13 位虚构导师（幂等） |
 
 复跑证据：`docs/process/phase2/evidence/database/`；复跑步骤：`docs/process/phase2/2026-11-01-p2-02-db-acceptance.md`；方法与查询写法：`docs/spec/db_usage.md`。
+
+## 8. 认证模块（2026-11-14 追加，P3-B1）
+
+> 契约权威来源：`docs/spec/phase3/auth_contract.md`；交付与回退说明：`docs/spec/phase3/backend_auth_b1.md`。本节记录实现落位，**不改动 §1–§7 的结论**。
+
+### 8.1 模块落位
+
+```text
+app/
+├── routers/auth.py          # 四个认证接口 + SMTP 客户端 + 限流 + 清理 + B2 身份入口
+├── core/config.py           # AUTH_*/SMTP_* 配置（附录 A.1.1 默认值）
+├── core/errors.py           # ApiError（429/503 需携带 data.retry_after_seconds）
+├── db/models.py             # users / auth_sessions / auth_email_codes /
+│                            # auth_email_states / auth_rate_counters；sessions.user_id
+└── db/maintenance.py        # 维护周期内追加认证数据清理（prune_auth_records）
+migrations/versions/20261114_0002_auth.py
+```
+
+为控制文件数量，认证相关实现集中在一个路由模块内：接口、SMTP 发送、限流与验证码事务、身份解析、清理函数与配置就绪检查都在 `app/routers/auth.py`。
+
+### 8.2 数据模型
+
+| 表 | 作用 | 关键约束 |
+|---|---|---|
+| `users` | 登录用户，邮箱为唯一身份键 | `email` 唯一 + `CHECK email = lower(btrim(email))` |
+| `auth_sessions` | 登录记录（只存 SHA-256 摘要） | `token_hash` 唯一；`expires_at`/`user_id` 索引；`revoked_at` 支持服务端撤销 |
+| `auth_email_codes` | 验证码（只存 HMAC-SHA256 摘要） | `status ∈ {sending, active, consumed, invalidated, failed}`；`failed_attempts >= 0` |
+| `auth_email_states` | 同邮箱发送/消费的串行协调点 | `email` 主键；`latest_code_id` 指向最新码（`ON DELETE SET NULL`） |
+| `auth_rate_counters` | 固定整点小时窗口计数 | 复合主键 `(scope, subject_key, window_start)`；`scope ∈ {email_send, ip_send}` |
+| `sessions.user_id` | AI 对话归属 | 可空（历史匿名对话保持 NULL，不可认领）；`ON DELETE RESTRICT` |
+
+### 8.3 事务边界
+
+- 身份读取（`/me`、业务鉴权）用**独立短会话/短事务**，不把 ORM 对象或未结束事务交给业务仓储；业务仍走 `get_db_session()`，`MentorRepository.list()/detail()` 的 `REPEATABLE READ` 不受影响；
+- 发送受理（计数 + 旧码作废 + 新码登记）在一个短事务内提交，SMTP 在事务之外执行，随后条件激活同一枚 `sending` 码；
+- 登录把“消费验证码 + 建号/取号 + 撤销本浏览器旧凭证 + 签发新登录记录”合并为一次成功事务；验证码错误分支先提交错误次数再返回 400；
+- 退出撤销有明确提交点，失败返回 503 不假称成功。
+
+### 8.4 并发、限流与幂等
+
+- 加锁顺序固定：`IP 小时计数行 → 邮箱协调行 → 邮箱小时计数行 → 最新验证码行`（登录只锁后两者），并发同码至多成功一次；等待锁期间跨越小时边界时按新华窗重取计数（最多 3 次）；
+- 计数与锁全部在 PostgreSQL（重启不丢、多进程共享），不复用 `app/dependencies.py` 的进程内频控；
+- 来源 IP 直接取连接对端，**部署需 `uvicorn --no-proxy-headers`**，不信任客户端自报转发头；
+- 登出幂等：无 Cookie、凭证无效/过期/已撤销一律 200 并清 Cookie；只有数据库不可用才 503。
+
+### 8.5 B2 复用入口
+
+```python
+from app.routers.auth import (
+    Identity,            # 不可变身份值：user_id / email / display_name / expires_at
+    require_identity,    # 受保护接口依赖：无有效登录 → 401
+    optional_identity,   # 公开接口依赖：游客为 None
+    actor_key,           # 内部操作者标识 "user:<UUID>"（写 created_by / reviewer）
+)
+```
+
+`resolve_identity(request)` 保留原始三态（无/无效 → `None`；配置或数据库故障 → 503），供需要区分“游客”和“无法确认身份”的场景使用。
+
+### 8.6 清理与配置就绪
+
+- 清理接入既有维护周期（`start_cleanup_task`，任务创建后立即执行一次）：过期 `sending` → `failed`；验证码/登录记录过期 24 小时后删除（先清 `latest_code_id` 引用）；计数窗口结束后 1 小时以上删除；邮箱协调行 24 小时无受理且无可用码删除；不删除用户；
+- 启动时 `log_auth_readiness()` 只记录不含秘密的配置问题，并按能力关闭（SMTP / 验证码 key / 限流 key / 来源白名单 / 管理员凭证）；
+- 手工清理：`python -m app.db.maintenance`。
+

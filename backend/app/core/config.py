@@ -78,6 +78,35 @@ class Settings:
     DB_POOL_RECYCLE_SECONDS: int = int(get_env("DB_POOL_RECYCLE_SECONDS", "1800"))
     DB_CONNECT_TIMEOUT_SECONDS: float = float(get_env("DB_CONNECT_TIMEOUT_SECONDS", "10"))
 
+    # 认证与登录（P3-B1；契约见 docs/spec/phase3/auth_contract.md 附录 A.1.1）
+    # 默认值即契约默认值；阈值不得为 0/负数/空值来关闭认证保护。
+    AUTH_SESSION_TTL_SECONDS: int = int(get_env("AUTH_SESSION_TTL_SECONDS", "86400"))
+    AUTH_CODE_TTL_SECONDS: int = int(get_env("AUTH_CODE_TTL_SECONDS", "300"))
+    AUTH_CODE_MAX_FAILURES: int = int(get_env("AUTH_CODE_MAX_FAILURES", "5"))
+    AUTH_CODE_RESEND_SECONDS: int = int(get_env("AUTH_CODE_RESEND_SECONDS", "60"))
+    AUTH_CODE_EMAIL_PER_HOUR: int = int(get_env("AUTH_CODE_EMAIL_PER_HOUR", "5"))
+    AUTH_CODE_IP_PER_HOUR: int = int(get_env("AUTH_CODE_IP_PER_HOUR", "100"))
+    AUTH_COOKIE_NAME: str = get_env("AUTH_COOKIE_NAME", "pku_auth")
+    # 本地/SSH 隧道环境 false；公开 HTTPS 环境必须 true（契约 U08/A.2.2）
+    AUTH_COOKIE_SECURE: bool = get_bool_env("AUTH_COOKIE_SECURE", False)
+    # 逗号分隔的完整 scheme://host:port 白名单；缺失/非法时关闭认证能力（503）
+    AUTH_ALLOWED_ORIGINS: str = get_env("AUTH_ALLOWED_ORIGINS", "")
+    # 两枚独立的 ≥32 字节随机秘密，只放环境变量，重启保持稳定（契约 A.4.1）
+    AUTH_CODE_HMAC_KEY: str = get_env("AUTH_CODE_HMAC_KEY", "")
+    AUTH_RATE_HMAC_KEY: str = get_env("AUTH_RATE_HMAC_KEY", "")
+    AUTH_PRUNE_INTERVAL_SECONDS: int = int(get_env("AUTH_PRUNE_INTERVAL_SECONDS", "3600"))
+    # 运行环境必须为 smtp；console 仅限隔离开发环境（契约 A.3.4）
+    AUTH_MAIL_MODE: str = get_env("AUTH_MAIL_MODE", "smtp")
+    SMTP_HOST: str = get_env("SMTP_HOST", "")
+    SMTP_PORT: int = int(get_env("SMTP_PORT", "587"))
+    SMTP_USERNAME: str = get_env("SMTP_USERNAME", "")
+    SMTP_PASSWORD: str = get_env("SMTP_PASSWORD", "")
+    SMTP_FROM_ADDRESS: str = get_env("SMTP_FROM_ADDRESS", "")
+    SMTP_FROM_NAME: str = get_env("SMTP_FROM_NAME", "本科生科研规划平台")
+    # 显式 starttls / ssl；不回退明文连接
+    SMTP_SECURITY: str = get_env("SMTP_SECURITY", "")
+    SMTP_TOTAL_TIMEOUT_SECONDS: float = float(get_env("SMTP_TOTAL_TIMEOUT_SECONDS", "10"))
+
     # 会话（sessions.expires_at = now() + SESSION_TTL_DAYS）
     SESSION_TTL_DAYS: int = int(get_env("SESSION_TTL_DAYS", "7"))
     # 过期会话清理周期（秒）；<=0 时不启动后台清理（启动时仍会清理一次）
