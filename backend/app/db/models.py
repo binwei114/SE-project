@@ -1,7 +1,10 @@
-"""ORM 模型：mentors / review_records / mentor_embeddings / sessions / messages。
+"""ORM 模型：mentors / review_records / mentor_embeddings / sessions / messages，
+以及第三阶段的认证表 users / auth_sessions / auth_email_codes /
+auth_email_states / auth_rate_counters（权威定义见
+`docs/spec/phase3/auth_contract.md` 附录 A.4）。
 
-与 `docs/spec/phase2/database_schema.md`（v1.0）一一对应；字段、约束、索引的
-权威来源是该文档，本文件只是它的 Python 表述。表结构说明见 `docs/spec/ORM.md`。
+业务表与 `docs/spec/phase2/database_schema.md`（v1.0）一一对应；字段、约束、
+索引的权威来源是该文档，本文件只是它的 Python 表述。表结构说明见 `docs/spec/ORM.md`。
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Text,
     func,
     text,
@@ -33,6 +37,11 @@ MENTOR_STATUSES = ("pending", "approved", "rejected", "withdrawn")
 EMBEDDING_STATUSES = ("not_applicable", "pending", "ready", "failed")
 REVIEW_DECISIONS = ("submit", "approve", "reject", "withdraw", "restore")
 MESSAGE_ROLES = ("user", "assistant")
+# 验证码状态：sending 不可登录；active 才可校验（契约 A.3.1）
+AUTH_CODE_STATUSES = ("sending", "active", "consumed", "invalidated", "failed")
+AUTH_CODE_PURPOSE = "login"
+# 限流计数口径（契约 A.4.1）
+AUTH_RATE_SCOPES = ("email_send", "ip_send")
 
 
 def _in_clause(column: str, values: tuple[str, ...]) -> str:
@@ -168,6 +177,10 @@ class ChatSession(Base):
     session_id: Mapped[UUID] = mapped_column(
         PgUUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()
     )
+    # 归属用户：历史匿名对话为 NULL，且不可被认领（契约 A.4.2）
+    user_id: Mapped[Optional[UUID]] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -180,7 +193,10 @@ class ChatSession(Base):
         back_populates="session", cascade="all, delete-orphan", order_by="Message.id"
     )
 
-    __table_args__ = (Index("idx_sessions_expires", "expires_at"),)
+    __table_args__ = (
+        Index("idx_sessions_expires", "expires_at"),
+        Index("idx_sessions_user", "user_id"),
+    )
 
 
 class Message(Base):
@@ -211,14 +227,147 @@ class Message(Base):
     )
 
 
+class User(Base):
+    """平台用户：以规范化北大邮箱为唯一身份键，首次登录自动创建。
+
+    不保存任何校园账号、密码或管理员角色（契约 U01/U14/A.4.1）。
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[UUID] = mapped_column(
+        PgUUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()
+    )
+    email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    email_verified_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        # 只允许存规范化值（去空白 + 小写），避免大小写不同建出两个账号
+        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        CheckConstraint("btrim(display_name) <> ''", name="display_name_not_blank"),
+    )
+
+
+class AuthSession(Base):
+    """登录记录：只存凭证摘要，支持固定到期与服务端撤销（契约 U02–U05/A.2.1）。"""
+
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[UUID] = mapped_column(
+        PgUUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        Index("idx_auth_sessions_expires", "expires_at"),
+        Index("idx_auth_sessions_user", "user_id"),
+    )
+
+
+class AuthEmailCode(Base):
+    """邮箱验证码：只存 HMAC 摘要，一次性消费（契约 A.3.1/A.4.1）。"""
+
+    __tablename__ = "auth_email_codes"
+
+    id: Mapped[UUID] = mapped_column(PgUUID(as_uuid=True), primary_key=True)
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+    code_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    purpose: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'login'")
+    )
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'sending'"))
+    failed_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    send_deadline_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(_in_clause("status", AUTH_CODE_STATUSES), name="status_allowed"),
+        CheckConstraint("failed_attempts >= 0", name="failed_attempts_non_negative"),
+        Index("idx_auth_email_codes_email_created", "email", "created_at"),
+        Index("idx_auth_email_codes_expires", "expires_at"),
+        Index("idx_auth_email_codes_status_deadline", "status", "send_deadline_at"),
+    )
+
+
+class AuthEmailState(Base):
+    """同邮箱发送/消费的串行协调点（契约 A.3.2）。"""
+
+    __tablename__ = "auth_email_states"
+
+    email: Mapped[str] = mapped_column(Text, primary_key=True)
+    last_accepted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    latest_code_id: Mapped[Optional[UUID]] = mapped_column(
+        PgUUID(as_uuid=True),
+        ForeignKey("auth_email_codes.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    __table_args__ = (Index("idx_auth_email_states_accepted", "last_accepted_at"),)
+
+
+class AuthRateCounter(Base):
+    """固定整点小时窗口的发送计数（契约 A.3.3/A.4.1）。"""
+
+    __tablename__ = "auth_rate_counters"
+
+    scope: Mapped[str] = mapped_column(Text, primary_key=True)
+    subject_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), primary_key=True
+    )
+    count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+
+    __table_args__ = (
+        CheckConstraint(_in_clause("scope", AUTH_RATE_SCOPES), name="scope_allowed"),
+        CheckConstraint("count >= 0", name="count_non_negative"),
+        Index("idx_auth_rate_counters_window", "window_start"),
+    )
+
+
 __all__ = [
     "MENTOR_STATUSES",
     "EMBEDDING_STATUSES",
     "REVIEW_DECISIONS",
     "MESSAGE_ROLES",
+    "AUTH_CODE_STATUSES",
+    "AUTH_CODE_PURPOSE",
+    "AUTH_RATE_SCOPES",
     "Mentor",
     "ReviewRecord",
     "MentorEmbedding",
     "ChatSession",
     "Message",
+    "User",
+    "AuthSession",
+    "AuthEmailCode",
+    "AuthEmailState",
+    "AuthRateCounter",
 ]

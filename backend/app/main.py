@@ -15,6 +15,8 @@ from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.db.maintenance import cleanup_expired_sessions, start_cleanup_task
 from app.routers import health_router, ops_router, mentors_router, chat_router
+from app.routers.auth import log_auth_readiness
+from app.routers.auth import router as auth_router
 from app.routers.review import router as review_router
 
 logger = logging.getLogger(__name__)
@@ -22,12 +24,17 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """启动时清理一次过期会话，之后按配置周期清理。"""
+    """启动时清理一次过期会话，之后按配置周期清理（含认证数据）。"""
+    # 契约 §3.6/A.3.4：启动时检查配置，只记录不含秘密的错误并标识能力是否就绪
+    log_auth_readiness(logger)
+
     try:
         await asyncio.wait_for(cleanup_expired_sessions(), timeout=5)
     except asyncio.TimeoutError:
         logger.warning("session cleanup on startup timed out")
 
+    # 认证数据（过期验证码/登录记录/计数窗口、遗留 sending 置 failed）由启动维护任务
+    # 创建后立即执行一次；此处不再额外开数据库会话，保证纯静态/探活用例不建连接池。
     cleanup_task = start_cleanup_task()
     try:
         yield
@@ -61,6 +68,7 @@ def create_app() -> FastAPI:
     app.include_router(mentors_router)
     app.include_router(chat_router)
     app.include_router(review_router)
+    app.include_router(auth_router)
 
     # 部署整合（P2-12）：设置 FRONTEND_DIST_DIR 指向前端 npm run build 产物后，
     # 页面与 /api 同源由本进程一并伺服；未设置（本地开发/纯 API）时保持原行为。

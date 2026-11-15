@@ -470,9 +470,85 @@ withdrawn → pending
 { "code": 429, "message": "请求过于频繁，请稍后再试", "data": {} }
 ```
 
-## 4. 用户与认证
+## 4. 用户与认证（F5）
 
-【本期不实现】注册/登录/登出、校园账号登录（F5）均留到迭代三；本期所有公开接口无鉴权。审核接口的 `X-Admin-Token` 只是演示用配置开关，不是用户体系。
+> 契约权威来源：`docs/spec/phase3/auth_contract.md`（T1 定稿）。本节只列前后端联调必需的接口形状、错误码与 Cookie 约定；字段级规则、事务、限流与清理细节以该契约附录 A 为准。
+>
+> 实现状态（2026-11-14，P3-B1）：四个认证接口已落地（`backend/app/routers/auth.py`，迁移 `20261114_0002`），身份入口 `require_identity` / `optional_identity` / `actor_key` 已交付 B2。**业务接口**的“必须登录”与归属/权限校验由 P3-B2 接线，接线完成前 `POST /api/chat`、`POST /api/mentors`、`/api/review/**` 的鉴权行为保持第 0–2 节现行约定。
+
+登录方式：北大邮箱验证码（仅 `@stu.pku.edu.cn`、`@pku.edu.cn`）；首次登录自动创建普通账号，已有邮箱复用账号；登录态为 HttpOnly Cookie `pku_auth`（`Path=/api`、`SameSite=Lax`、不设置 `Domain`），服务端保存登录记录并支持撤销；有效期自签发起固定 24 小时，不续期。
+
+| 方法 | 路径 | 描述 | 权限 |
+|---|---|---|---|
+| POST | `/api/auth/email-code` | 发送登录验证码，返回再次发送前的最短等待秒数 | 公开，须来源校验 |
+| POST | `/api/auth/login` | 校验验证码并登录（首次自动建号），通过 `Set-Cookie` 签发凭证 | 公开，须来源校验 |
+| POST | `/api/auth/logout` | 服务端撤销当前登录态并清除 Cookie（幂等） | 须来源校验 |
+| GET | `/api/auth/me` | 返回当前登录用户与到期时间，不续期、不重发 Cookie | 需有效 Cookie |
+
+### 4.1 请求与响应形状
+
+`POST /api/auth/email-code`：
+
+```json
+{ "email": "example1234@stu.pku.edu.cn" }
+```
+
+成功（HTTP 200；`retry_after_seconds` 为实际剩余等待秒数，不硬编码 60/300）：
+
+```json
+{ "code": 0, "message": "ok", "data": { "retry_after_seconds": 57 } }
+```
+
+`POST /api/auth/login`：
+
+```json
+{ "email": "example1234@stu.pku.edu.cn", "code": "012345" }
+```
+
+成功（HTTP 200；凭证只在 `Set-Cookie` 中，正文不含 token，也不返回 `role` / `is_new_user`）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "user": {
+      "id": "00000000-0000-4000-8000-000000001234",
+      "email": "example1234@stu.pku.edu.cn",
+      "display_name": "北大用户1234"
+    },
+    "expires_at": "2026-11-15T04:00:00Z"
+  }
+}
+```
+
+`GET /api/auth/me` 返回与登录成功相同的 `data`；`POST /api/auth/logout` 成功返回 `{"code": 0, "message": "ok", "data": {}}` 并清除 Cookie，无 Cookie 或凭证已失效同样返回 200。
+
+- 时间字段为带 `Z` 的 ISO 8601 UTC 字符串，前端按 Asia/Shanghai 展示；
+- 认证响应与携带本人身份的响应均带 `Cache-Control: no-store`；
+- 失败响应 `data` 为空，**例外**：429 必须返回 `data.retry_after_seconds`（且 `Retry-After` 响应头与正文一致）；已受理且等待时间可确定的 SMTP 503 也返回该字段；
+- 等待秒数为后端计算的非负整数、向上取整；多项限制同时触发时取最长者。
+
+### 4.2 认证错误码
+
+| 场景 | HTTP / code | message |
+|---|---|---|
+| 邮箱格式/域名不合法 | 400 | 请输入有效的北大邮箱 |
+| 验证码字符串不为 6 位 ASCII 数字 | 400 | 验证码须为6位数字 |
+| 码错误、过期、已消费、已作废或次数耗尽 | 400 | 验证码错误或已失效 |
+| Cookie 缺失、损坏、过期、撤销或无对应有效用户 | 401 | 登录已失效，请重新登录 |
+| `Origin` 缺失、`null`、非法或不在白名单 | 403 | 请求来源不受信任 |
+| 发送验证码限流（60 秒冷却 / 邮箱 5 次每小时 / IP 100 次每小时） | 429 | 请求过于频繁，请稍后重试 |
+| SMTP 明确失败或整体期限超时 | 503 | 验证码发送失败，请稍后重试 |
+| 数据库等必要服务不可用、配置缺失 | 503 | 服务暂时不可用，请稍后重试 |
+| 缺字段、类型错误、多余字段 | 422 | 中文参数校验原因 |
+
+### 4.3 来源校验、Cookie 与配置就绪
+
+- 所有 POST（含认证、AI、提交、审核）执行严格 `Origin` 白名单校验：来源须与配置中某个完整 `scheme://host:port` 完全相等，缺失/`null`/不匹配返回 403；
+- Cookie 属性：`HttpOnly`、`SameSite=Lax`、`Path=/api`、不设置 `Domain`、`Max-Age=86400`；本地/SSH 隧道模式 `Secure=false`，公开 HTTPS 必须 `true`；清除时使用相同 name/path 并设 `Max-Age=0`；
+- 配置缺失时按能力关闭：SMTP 缺失 → 发送 503（正式受理前拒绝，不扣额度、不作废旧码）；验证码或限流 HMAC key 缺失 → 发送/验证码登录 503；`AUTH_ALLOWED_ORIGINS` 或 Cookie 配置缺失 → 认证与受保护接口 503；`ADMIN_TOKEN` 缺失 → 审核关闭（由 B2 接线后返回 503）；公开导师浏览照常可用；
+- 前端 `fetch` 使用 `credentials: 'same-origin'`；凭证不进入响应正文、`localStorage`、URL 或日志。
 
 ## 5. 收藏与对比（F6）
 
