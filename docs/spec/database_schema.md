@@ -1,9 +1,9 @@
 # 第二阶段数据库设计（PostgreSQL 16 + pgvector）
 
-> 版本：v1.0（2026-10-30，第二阶段执行基线；2026-10-29 组内确认 vector(1024) 与 OpenAI 兼容 embedding）
-> 依据：`docs/spec/api.md` v1.2、`docs/process/phase2/2026-10-30-decisions.md`。
-> 定位：本文件是 OOD“数据管理”部分的施工图；表结构、约束、索引与关键事务以本文件为准。概念模型见 `docs/spec/phase2/整体模块与数据关系模型.md`。
-> 范围：`mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages`。收藏/对比（F6）留迭代二，不在本版。
+> 版本：v1.1（2026-11-16：路径自 `docs/spec/phase2/` 上移至 `docs/spec/`（当前阶段活跃规范），并追加 §7 第三阶段认证表；v1.0 为 2026-10-30 第二阶段执行基线，其冻结的 §1–§6 内容逐字未动）
+> 依据（v1.0 基线）：`docs/spec/api.md` v1.2、`docs/process/phase2/2026-10-30-decisions.md`；（v1.1 追加）：`docs/spec/phase3/auth_contract.md` 附录 A.4、迁移 `backend/migrations/versions/20261114_0002_auth.py`、迁移/解冻记录 `docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`。
+> 定位：本文件是 OOD“数据管理”部分的施工图；表结构、约束、索引与关键事务以本文件为准。概念模型见 `docs/spec/整体模块与数据关系模型.md`。
+> 范围：§1–§6 为 `mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages`（收藏/对比（F6）留迭代二）；§7 追加 `users`、`auth_sessions`、`auth_email_codes`、`auth_email_states`、`auth_rate_counters` 与 `sessions.user_id`。
 
 > 建表入口：以 Alembic 迁移（`backend/migrations/`）为唯一入口；`backend/sql/001_phase2.sql` 仅为对照文本，不保证与迁移同步，禁止用于实际建库。
 
@@ -268,3 +268,78 @@ DELETE FROM sessions WHERE expires_at < now();  -- messages 级联删除
 | `GET /api/review/{id}` | `mentors` + `review_records` |
 | approve/reject/withdraw/restore | `mentors.status` + `review_records` + `mentor_embeddings` |
 | `POST /api/chat` | `sessions` / `messages` + `mentor_embeddings` 检索 |
+
+## 7. 第三阶段认证表（2026-11-16 追加，v1.1）
+
+> 权威契约：`docs/spec/phase3/auth_contract.md` 附录 A.4；实现：`backend/migrations/versions/20261114_0002_auth.py`。
+> 本节为追加章节，不影响 §1–§6 的冻结内容；认证相关表结构、约束、索引与事务以契约附录 A 为准。
+
+### 7.1 新增表
+
+```sql
+CREATE TABLE users (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email             TEXT NOT NULL UNIQUE CHECK (email = lower(btrim(email))),
+    display_name      TEXT NOT NULL CHECK (btrim(display_name) <> ''),
+    email_verified_at TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE auth_email_codes (
+    id               UUID PRIMARY KEY,
+    email            TEXT NOT NULL,
+    code_hash        TEXT NOT NULL,
+    purpose          TEXT NOT NULL DEFAULT 'login',
+    status           TEXT NOT NULL DEFAULT 'sending'
+                     CHECK (status IN ('sending','active','consumed','invalidated','failed')),
+    failed_attempts  INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at       TIMESTAMPTZ NOT NULL,
+    send_deadline_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX idx_auth_email_codes_email_created   ON auth_email_codes (email, created_at);
+CREATE INDEX idx_auth_email_codes_expires         ON auth_email_codes (expires_at);
+CREATE INDEX idx_auth_email_codes_status_deadline ON auth_email_codes (status, send_deadline_at);
+
+CREATE TABLE auth_email_states (
+    email            TEXT PRIMARY KEY,
+    last_accepted_at TIMESTAMPTZ,
+    latest_code_id   UUID REFERENCES auth_email_codes(id) ON DELETE SET NULL
+);
+CREATE INDEX idx_auth_email_states_accepted ON auth_email_states (last_accepted_at);
+
+CREATE TABLE auth_sessions (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ
+);
+CREATE INDEX idx_auth_sessions_expires ON auth_sessions (expires_at);
+CREATE INDEX idx_auth_sessions_user    ON auth_sessions (user_id);
+
+CREATE TABLE auth_rate_counters (
+    scope        TEXT NOT NULL CHECK (scope IN ('email_send','ip_send')),
+    subject_key  TEXT NOT NULL,
+    window_start TIMESTAMPTZ NOT NULL,
+    count        INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
+    PRIMARY KEY (scope, subject_key, window_start)
+);
+CREATE INDEX idx_auth_rate_counters_window ON auth_rate_counters (window_start);
+```
+
+### 7.2 业务归属变更
+
+- `sessions` 增加可空列 `user_id UUID REFERENCES users(id) ON DELETE RESTRICT` 与索引 `idx_sessions_user`；历史匿名对话保持 `NULL` 且不可认领，新登录对话写当前用户（由 B2 接线写入）。
+- `mentors.created_by` 与 `review_records.reviewer` 沿用 TEXT 不变；新记录统一写内部标识 `user:<UUID>`，旧 `anonymous` / `seed` 原样保留（写入责任 B2）。
+
+### 7.3 迁移与回退
+
+- 迁移链：`20261101_0001 → 20261114_0002`（只增表与可空列，不删除任何既有数据）。
+- 回退：`alembic downgrade 20261101_0001` 删除认证五表与 `sessions.user_id`；回退后旧版应用失去强制认证，公开写入不得因此启用。详见 `docs/spec/phase3/backend_auth_b1.md` §3.2。
+
+### 7.4 清理与事务
+
+- 清理规则（24 小时宽限、计数窗口 +2 小时、过期 `sending` 置 `failed`、`latest_code_id` 置空顺序）见契约附录 A.4.5；验证码消费、建号/取号、签发登录记录为同一事务，发送受理的固定锁序见契约附录 A.3.2 与 A.4.4。
