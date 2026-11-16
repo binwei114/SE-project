@@ -48,7 +48,7 @@ backend/
 
 ## 数据库模块（`app/db`）简介
 
-- 职责：用 SQLAlchemy 2.0 + asyncpg 访问 PostgreSQL 16 + pgvector，落地 `mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages` 五张表（DDL 来源 `docs/spec/phase2/database_schema.md`）；
+- 职责：用 SQLAlchemy 2.0 + asyncpg 访问 PostgreSQL 16 + pgvector，落地 `mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages` 五张表（DDL 来源 `docs/spec/database_schema.md`；第三阶段认证五表见该文件 §7）；
 - **只有一个连接入口**：其他模块一律从 `app/db/session.py` 取会话，不得自行 `create_engine`；
 - 表结构/约束/索引/事务约定见 `docs/spec/ORM.md`；**方法与用法见 `docs/spec/db_usage.md`**；架构位置见 `docs/spec/backend_architecture.md` §7；
 - 数据层**已接入路由**：`routers/` 默认走数据库（`USE_SEED_DATA=false`）；显式设 `USE_SEED_DATA=true` 时，浏览接口回退内存示例数据（仅无库演示）。

@@ -585,8 +585,8 @@ withdrawn → pending
 
 ## 附录 A. 数据层实现对照（非 HTTP 契约，2026-11-01 追加）
 
-> 本附录由 P2-02 数据库模块交付时追加，**不属于上述冻结范围，不改变第 0–3 节的契约内容**，因此本文版本号仍为 v1.2；如需纳入契约，另行评审升版。
-> 表结构与约束以 `docs/spec/phase2/database_schema.md` v1.0 为准，ORM 细节见 `docs/spec/ORM.md`，实现位置见 `backend/app/db/`。
+> 本附录由 P2-02 数据库模块交付时追加，**不属于上述冻结范围，不改变第 0–3 节的契约内容**（追加时版本号为 v1.2；v1.3 升版仅同步本行路径引用，附录内容未变）。
+> 表结构与约束以 `docs/spec/database_schema.md` v1.1 为准（§1–§6 为 v1.0 冻结基线），ORM 细节见 `docs/spec/ORM.md`，实现位置见 `backend/app/db/`。
 
 ### A.1 接口 → 表/操作
 

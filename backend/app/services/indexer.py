@@ -1,6 +1,6 @@
 """approve 时的向量索引构建、撤销与修复（RAG 计划步骤 1 的服务入口）。
 
-事务口径（对齐 `docs/spec/phase2/database_schema.md` §4.2 / §4.4）：
+事务口径（对齐 `docs/spec/database_schema.md` §4.2 / §4.4）：
 
 - 审核事务（后端②，P2-03）负责把 `status` 改为 `approved`、`embedding_status='pending'`；
 - **事务外**调用 `build_for_mentor()` 生成向量：成功 `ready`，失败 `failed`

@@ -1,11 +1,11 @@
 """init: mentors / review_records / mentor_embeddings / sessions / messages
 
-依据 `docs/spec/phase2/database_schema.md` v1.0 的 DDL 落地：
+依据 `docs/spec/database_schema.md` v1.0（现 v1.1，§1–§6 未动）的 DDL 落地：
 表、CHECK 约束、GIN/HNSW 索引、updated_at 触发器一次建好。
 
 注意：向量维度在这里写死 `vector(1024)`（迁移必须可重放，不随环境变量变化）。
 如后续更换 embedding provider 维度，需新增一条迁移改写该列，并同步
-`docs/spec/phase2/database_schema.md` 与 `EMBEDDING_DIM`。
+`docs/spec/database_schema.md` 与 `EMBEDDING_DIM`。
 
 Revision ID: 20261101_0001
 Revises:

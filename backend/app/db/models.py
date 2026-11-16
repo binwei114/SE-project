@@ -3,7 +3,7 @@
 auth_email_states / auth_rate_counters（权威定义见
 `docs/spec/phase3/auth_contract.md` 附录 A.4）。
 
-业务表与 `docs/spec/phase2/database_schema.md`（v1.0）一一对应；字段、约束、
+业务表与 `docs/spec/database_schema.md`（v1.1，§1–§6 为 v1.0 基线）一一对应；字段、约束、
 索引的权威来源是该文档，本文件只是它的 Python 表述。表结构说明见 `docs/spec/ORM.md`。
 """
 
