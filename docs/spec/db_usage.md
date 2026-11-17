@@ -2,7 +2,7 @@
 
 > 版本：v1.0（2026-11-01，P2-02 交付文档）
 > 定位：**怎么用**当前数据层的方法——连接与事务、健康检查、ORM 模型、业务查询写法、向量存取、embedding、CLI。
-> 权威来源：表结构/约束/索引/事务以 `docs/spec/phase2/database_schema.md`（v1.0 冻结）为准；ORM 映射细节见 `docs/spec/ORM.md`；接口契约见 `docs/spec/api.md`（v1.2 冻结，数据层对照见其附录 A）。
+> 权威来源：表结构/约束/索引/事务以 `docs/spec/database_schema.md`（v1.1；§1–§6 为 v1.0 冻结基线，§7 为 2026-11-16 追加的认证表）为准；ORM 映射细节见 `docs/spec/ORM.md`；接口契约见 `docs/spec/api.md`（v1.3，数据层对照见其附录 A）。
 > 适用范围：`backend/app/db/**`、`backend/app/services/embedding.py`、`backend/app/data/vector_store.py`、`backend/migrations/**`。
 
 ## 0. 现状：已实现 vs 未实现（先看这一节）

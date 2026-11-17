@@ -1,7 +1,7 @@
 # ORM 模型说明（SQLAlchemy 2.0）
 
 > 版本：v1.0（2026-11-01，P2-02 数据库模块交付文档）
-> 权威来源：表结构、约束、索引与关键事务以 `docs/spec/phase2/database_schema.md`（v1.0 冻结）为准；本文件只说明**这些 DDL 如何落到 ORM 层**，两者冲突以 `database_schema.md` 为准并提 Issue 修正。
+> 权威来源：表结构、约束、索引与关键事务以 `docs/spec/database_schema.md`（v1.1；§1–§6 为 v1.0 冻结基线，§7 为 2026-11-16 追加的认证表）为准；本文件只说明**这些 DDL 如何落到 ORM 层**，两者冲突以 `database_schema.md` 为准并提 Issue 修正。
 > 配套文档：**方法调用与查询写法见 `docs/spec/db_usage.md`**。
 > 代码位置：`backend/app/db/models.py`（模型）、`backend/app/db/base.py`（声明基类）、`backend/app/db/session.py`（连接与会话）、`backend/migrations/`（Alembic 迁移）。
 
@@ -118,7 +118,7 @@ select(Mentor.id, distance, Mentor).join(MentorEmbedding, ...).where(Mentor.stat
 
 ## 9. 变更注意事项
 
-1. 改表结构：先改 `docs/spec/phase2/database_schema.md`（升版本）→ 改 `models.py` → 新增迁移，不要只改 ORM；
+1. 改表结构：先改 `docs/spec/database_schema.md`（升版本）→ 改 `models.py` → 新增迁移，不要只改 ORM；
 2. `alembic.ini` 必须保持纯 ASCII（alembic 用系统 locale 读该文件，GBK 下中文注释会崩）；
 3. 新增状态值须同时改常量、迁移里的 CHECK、`docs/spec/api.md` 的状态机说明；
 4. `updated_at` 只由数据库触发器维护，ORM 不设 `onupdate`，避免双写与时钟不一致。

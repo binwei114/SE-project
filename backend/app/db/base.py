@@ -9,7 +9,7 @@ from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
 # 统一约束命名，保证 Alembic 迁移可重复、可回滚。
-# 表内约束/索引如需与 docs/spec/phase2/database_schema.md 保持同名，请显式命名。
+# 表内约束/索引如需与 docs/spec/database_schema.md 保持同名，请显式命名。
 NAMING_CONVENTION = {
     "ix": "ix_%(table_name)s_%(column_0_N_name)s",
     "uq": "uq_%(table_name)s_%(column_0_N_name)s",

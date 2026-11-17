@@ -259,7 +259,7 @@ Cookie 或来源校验配置缺失时，认证与受保护接口统一返回 503
 | `docs/spec/api.md` §0–§4 | 公开 AI/提交、匿名身份、审核开关、失败 data 为空 | 四个认证接口、Cookie/Origin、权限、内部操作者、400/401/403/410/429/503、等待秒数 |
 | `docs/spec/backend_architecture.md` | 无认证模块和账号模型 | 认证服务与依赖、表与事务、SMTP、清理、双凭证审核、限流 |
 | `docs/spec/frontend_architecture.md` | 无 `/login`、示例账号、无 auth | 登录页、统一 auth、路由门禁、错误协调、状态清理、同源调用 |
-| `docs/spec/phase2/database_schema.md`、`docs/spec/ORM.md` | 原业务表，无用户归属和认证表 | 新增用户归属与认证表；现有业务表与数据保留 |
+| `docs/spec/database_schema.md`（2026-11-16 前为 `docs/spec/phase2/database_schema.md`）、`docs/spec/ORM.md` | 原业务表，无用户归属和认证表 | 新增用户归属与认证表；现有业务表与数据保留 |
 | `backend/app/db/models.py`、迁移目录 | 无用户/认证表，业务身份为字符串 | 用户、认证表、业务身份字段及迁移 |
 | `backend/app/routers/auth.py` | 不存在 | 发送、登录、退出、`/me`、Cookie、身份依赖、SMTP、限流 |
 | `backend/app/core/errors.py`、`backend/app/main.py` | 失败 data 为空、CORS 通配 | 错误数据扩展、来源校验、认证配置检查 |
