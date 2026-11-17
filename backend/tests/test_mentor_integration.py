@@ -1,7 +1,23 @@
-"""Behavioral tests against the shared real PostgreSQL database and public HTTP APIs."""
+"""Behavioral tests against the shared real PostgreSQL database and public HTTP APIs.
+
+P3-B2：提交与审核需要登录；提交者与审核者使用不同账号（本人限制不拦截他人操作）。
+"""
 from uuid import uuid4
+
 import pytest
+
 from app.services.embedding import reset_embedding_provider
+from conftest import (
+    ADMIN_TOKEN_TEST,
+    ADMIN_HEADERS,
+    ORIGIN_HEADERS,
+    auth_env,
+    login_user,
+    logout_user,
+)
+
+pytestmark = pytest.mark.usefixtures("db_ready")
+
 
 @pytest.fixture(autouse=True)
 def isolate_embedding():
@@ -9,24 +25,38 @@ def isolate_embedding():
     yield
     reset_embedding_provider()
 
-from app.core.config import settings
+
+from app.core.config import settings  # noqa: E402
 
 
-def test_submitted_mentor_is_pending_and_retrievable_for_review(client, monkeypatch):
+def login_submitter(client):
+    login_user(client, f"i-sub-{uuid4().hex[:10]}@stu.pku.edu.cn")
+
+
+def login_admin(client, monkeypatch):
+    monkeypatch.setattr(settings, 'ADMIN_TOKEN', ADMIN_TOKEN_TEST)
+    login_user(client, f"i-admin-{uuid4().hex[:10]}@stu.pku.edu.cn")
+
+
+def test_submitted_mentor_is_pending_and_retrievable_for_review(client, auth_env, monkeypatch):
     monkeypatch.setattr(settings, 'USE_SEED_DATA', False)
     name = f'虚构联调导师-{uuid4().hex[:8]}'
+    login_submitter(client)
     response = client.post('/api/mentors', json={
         'name': name, 'title': '教授', 'college': '信息科学技术学院',
         'research_directions': ['人工智能'], 'source_url': 'https://example.com/source',
-    })
+    }, headers=ORIGIN_HEADERS)
     assert response.status_code == 201, response.text
     item_id = response.json()['data']['id']
     assert client.get(f'/api/mentors/{item_id}').status_code == 404
-    detail = client.get(f'/api/review/{item_id}').json()['data']
+    logout_user(client)
+    login_admin(client, monkeypatch)
+    detail = client.get(f'/api/review/{item_id}', headers=ADMIN_HEADERS).json()['data']
     assert detail['item']['name'] == name
     assert detail['item']['status'] == 'pending'
     assert [r['decision'] for r in detail['review_records']] == ['submit']
-    client.post(f'/api/review/{item_id}/reject', json={'reason': '联调测试结束'})
+    client.post(f'/api/review/{item_id}/reject', json={'reason': '联调测试结束'}, headers=ADMIN_HEADERS)
+
 
 def test_mentor_api_honors_the_shared_database_dependency(client, monkeypatch):
     from fastapi import HTTPException
@@ -43,34 +73,44 @@ def test_mentor_api_honors_the_shared_database_dependency(client, monkeypatch):
     finally:
         client.app.dependency_overrides.pop(get_db_session, None)
 
-def test_published_mentor_is_visible_and_withdrawn_mentor_is_hidden(client, monkeypatch):
+
+def test_published_mentor_is_visible_and_withdrawn_mentor_is_hidden(client, auth_env, monkeypatch):
     monkeypatch.setattr(settings, 'USE_SEED_DATA', False)
-    response = client.post('/api/mentors', json={'name': f'虚构公开导师-{uuid4().hex[:8]}', 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能'], 'tags': ['公共层联调']})
+    monkeypatch.setattr(settings, 'EMBEDDING_PROVIDER', 'mock')  # 本机无真实 embedding，用 mock 保证 ready
+    login_submitter(client)
+    response = client.post('/api/mentors', json={'name': f'虚构公开导师-{uuid4().hex[:8]}', 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能'], 'tags': ['公共层联调']}, headers=ORIGIN_HEADERS)
     item_id = response.json()['data']['id']
-    approved = client.post(f'/api/review/{item_id}/approve')
+    logout_user(client)
+    login_admin(client, monkeypatch)
+    approved = client.post(f'/api/review/{item_id}/approve', headers=ADMIN_HEADERS)
     assert approved.status_code == 200, approved.text
     assert approved.json()['data']['embedding_status'] == 'ready'
     assert client.get(f'/api/mentors/{item_id}').json()['data']['id'] == item_id
     listed = client.get('/api/mentors', params=[('research_direction', '人工智能'), ('research_direction', '不存在'), ('tag', '公共层联调')]).json()['data']
     assert item_id in [m['id'] for m in listed['items']]
-    before = client.get(f'/api/review/{item_id}').json()['data']['review_records']
-    assert client.post(f'/api/review/{item_id}/approve').status_code == 200
-    assert client.get(f'/api/review/{item_id}').json()['data']['review_records'] == before
-    assert client.post(f'/api/review/{item_id}/withdraw', json={'reason': '测试下架'}).status_code == 200
+    before = client.get(f'/api/review/{item_id}', headers=ADMIN_HEADERS).json()['data']['review_records']
+    assert client.post(f'/api/review/{item_id}/approve', headers=ADMIN_HEADERS).status_code == 200
+    assert client.get(f'/api/review/{item_id}', headers=ADMIN_HEADERS).json()['data']['review_records'] == before
+    assert client.post(f'/api/review/{item_id}/withdraw', json={'reason': '测试下架'}, headers=ADMIN_HEADERS).status_code == 200
     assert client.get(f'/api/mentors/{item_id}').status_code == 404
-    assert client.post(f'/api/review/{item_id}/restore').json()['data']['status'] == 'pending'
+    assert client.post(f'/api/review/{item_id}/restore', headers=ADMIN_HEADERS).json()['data']['status'] == 'pending'
     assert client.get(f'/api/mentors/{item_id}').status_code == 404
-    client.post(f'/api/review/{item_id}/reject', json={'reason': '测试结束'})
+    client.post(f'/api/review/{item_id}/reject', json={'reason': '测试结束'}, headers=ADMIN_HEADERS)
 
-def test_embedding_unavailable_does_not_undo_publication(client, monkeypatch):
+
+def test_embedding_unavailable_does_not_undo_publication(client, auth_env, monkeypatch):
     monkeypatch.setattr(settings, 'USE_SEED_DATA', False)
     monkeypatch.setattr(settings, 'EMBEDDING_PROVIDER', 'none')
-    item_id = client.post('/api/mentors', json={'name': '虚构索引降级导师', 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能']}).json()['data']['id']
-    response = client.post(f'/api/review/{item_id}/approve')
+    login_submitter(client)
+    item_id = client.post('/api/mentors', json={'name': '虚构索引降级导师', 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能']}, headers=ORIGIN_HEADERS).json()['data']['id']
+    logout_user(client)
+    login_admin(client, monkeypatch)
+    response = client.post(f'/api/review/{item_id}/approve', headers=ADMIN_HEADERS)
     assert response.status_code == 200
     assert response.json()['data']['embedding_status'] == 'failed'
     assert client.get(f'/api/mentors/{item_id}').status_code == 200
-    client.post(f'/api/review/{item_id}/withdraw', json={'reason': '测试结束'})
+    client.post(f'/api/review/{item_id}/withdraw', json={'reason': '测试结束'}, headers=ADMIN_HEADERS)
+
 
 @pytest.fixture
 def delayed_embedding(monkeypatch, client):
@@ -117,30 +157,34 @@ def delayed_embedding(monkeypatch, client):
 
 
 @pytest.mark.parametrize('republish', [False, True])
-def test_late_embedding_cannot_overwrite_withdrawal_or_a_new_publication(client, monkeypatch, delayed_embedding, republish):
+def test_late_embedding_cannot_overwrite_withdrawal_or_a_new_publication(client, auth_env, monkeypatch, delayed_embedding, republish):
     from concurrent.futures import ThreadPoolExecutor
     monkeypatch.setattr(settings, 'USE_SEED_DATA', False)
-    item_id = client.post('/api/mentors', json={'name': '虚构并发索引导师', 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能']}).json()['data']['id']
+    login_submitter(client)
+    item_id = client.post('/api/mentors', json={'name': '虚构并发索引导师', 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能']}, headers=ORIGIN_HEADERS).json()['data']['id']
+    logout_user(client)
+    login_admin(client, monkeypatch)
     with ThreadPoolExecutor() as executor:
-        approval = executor.submit(client.post, f'/api/review/{item_id}/approve')
+        approval = executor.submit(client.post, f'/api/review/{item_id}/approve', headers=ADMIN_HEADERS)
         try:
             assert delayed_embedding.started.wait(3)
-            assert client.post(f'/api/review/{item_id}/withdraw', json={'reason': '生成期间下架'}).status_code == 200
+            assert client.post(f'/api/review/{item_id}/withdraw', json={'reason': '生成期间下架'}, headers=ADMIN_HEADERS).status_code == 200
             if republish:
-                assert client.post(f'/api/review/{item_id}/restore').status_code == 200
-                assert client.post(f'/api/review/{item_id}/approve').json()['data']['embedding_status'] == 'ready'
-            before = client.get(f'/api/review/{item_id}').json()['data']['item']
+                assert client.post(f'/api/review/{item_id}/restore', headers=ADMIN_HEADERS).status_code == 200
+                assert client.post(f'/api/review/{item_id}/approve', headers=ADMIN_HEADERS).json()['data']['embedding_status'] == 'ready'
+            before = client.get(f'/api/review/{item_id}', headers=ADMIN_HEADERS).json()['data']['item']
         finally:
             delayed_embedding.release.set()
         assert approval.result().status_code == 200
-    after = client.get(f'/api/review/{item_id}').json()['data']['item']
+    after = client.get(f'/api/review/{item_id}', headers=ADMIN_HEADERS).json()['data']['item']
     assert after['status'] == ('approved' if republish else 'withdrawn')
     assert after['embedding_status'] == ('ready' if republish else 'not_applicable')
     assert after['updated_at'] == before['updated_at']
     if republish:
-        client.post(f'/api/review/{item_id}/withdraw', json={'reason': '测试结束'})
+        client.post(f'/api/review/{item_id}/withdraw', json={'reason': '测试结束'}, headers=ADMIN_HEADERS)
 
-def test_chat_drops_a_reference_withdrawn_while_the_reply_is_generating(client, monkeypatch, db_ops):
+
+def test_chat_drops_a_reference_withdrawn_while_the_reply_is_generating(client, auth_env, monkeypatch, db_ops):
     import json
     from concurrent.futures import ThreadPoolExecutor
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -149,8 +193,11 @@ def test_chat_drops_a_reference_withdrawn_while_the_reply_is_generating(client, 
     monkeypatch.setattr(settings, 'USE_SEED_DATA', False)
     monkeypatch.setattr(settings, 'EMBEDDING_PROVIDER', 'none')
     name = f'虚构引用竞态-{uuid4().hex[:8]}'
-    item_id = client.post('/api/mentors', json={'name': name, 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能']}).json()['data']['id']
-    assert client.post(f'/api/review/{item_id}/approve').status_code == 200
+    login_submitter(client)
+    item_id = client.post('/api/mentors', json={'name': name, 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能']}, headers=ORIGIN_HEADERS).json()['data']['id']
+    logout_user(client)
+    login_admin(client, monkeypatch)
+    assert client.post(f'/api/review/{item_id}/approve', headers=ADMIN_HEADERS).status_code == 200
     started, release = Event(), Event()
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -176,10 +223,10 @@ def test_chat_drops_a_reference_withdrawn_while_the_reply_is_generating(client, 
     monkeypatch.setattr(settings, 'LLM_MODEL', 'test-model')
     try:
         with ThreadPoolExecutor() as executor:
-            result = executor.submit(client.post, '/api/chat', json={'message': name})
+            result = executor.submit(client.post, '/api/chat', json={'message': name}, headers=ORIGIN_HEADERS)
             try:
                 assert started.wait(3)
-                assert client.post(f'/api/review/{item_id}/withdraw', json={'reason': '回答生成期间下架'}).status_code == 200
+                assert client.post(f'/api/review/{item_id}/withdraw', json={'reason': '回答生成期间下架'}, headers=ADMIN_HEADERS).status_code == 200
             finally:
                 release.set()
             response = result.result()
@@ -196,7 +243,8 @@ def test_chat_drops_a_reference_withdrawn_while_the_reply_is_generating(client, 
         server.server_close()
         thread.join()
 
-def test_failed_audit_does_not_leave_a_partially_submitted_mentor(client, monkeypatch):
+
+def test_failed_audit_does_not_leave_a_partially_submitted_mentor(client, auth_env, monkeypatch):
     from sqlalchemy import text
     from app.db.session import session_scope
     monkeypatch.setattr(settings, 'USE_SEED_DATA', False)
@@ -212,18 +260,25 @@ def test_failed_audit_does_not_leave_a_partially_submitted_mentor(client, monkey
             await session.execute(text(f'DROP FUNCTION IF EXISTS issue30_audit_{token}()'))
     client.portal.call(install_failure)
     try:
-        response = client.post('/api/mentors', json={'name': name, 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能']})
+        login_submitter(client)
+        response = client.post('/api/mentors', json={'name': name, 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能']}, headers=ORIGIN_HEADERS)
         assert response.status_code == 503
-        pending = client.get('/api/review/pending?page_size=100').json()['data']['items']
+        logout_user(client)
+        login_admin(client, monkeypatch)
+        pending = client.get('/api/review/pending?page_size=100', headers=ADMIN_HEADERS).json()['data']['items']
         assert all(item['name'] != name for item in pending)
     finally:
         client.portal.call(remove_failure)
 
-def test_public_optional_urls_match_the_frontend_contract(client, monkeypatch):
+
+def test_public_optional_urls_match_the_frontend_contract(client, auth_env, monkeypatch):
     monkeypatch.setattr(settings, 'USE_SEED_DATA', False)
     college = f'测试学院-{uuid4().hex[:8]}'
-    item_id = client.post('/api/mentors', json={'name': '虚构字段契约导师', 'title': '教授', 'college': college, 'research_directions': ['人工智能']}).json()['data']['id']
-    client.post(f'/api/review/{item_id}/approve')
+    login_submitter(client)
+    item_id = client.post('/api/mentors', json={'name': '虚构字段契约导师', 'title': '教授', 'college': college, 'research_directions': ['人工智能']}, headers=ORIGIN_HEADERS).json()['data']['id']
+    logout_user(client)
+    login_admin(client, monkeypatch)
+    client.post(f'/api/review/{item_id}/approve', headers=ADMIN_HEADERS)
     try:
         detail = client.get(f'/api/mentors/{item_id}').json()['data']
         assert detail['homepage_url'] == ''
@@ -231,4 +286,4 @@ def test_public_optional_urls_match_the_frontend_contract(client, monkeypatch):
         listed = client.get('/api/mentors', params={'college': college}).json()['data']['items'][0]
         assert listed['homepage_url'] == '' and 'source_url' not in listed
     finally:
-        client.post(f'/api/review/{item_id}/withdraw', json={'reason': '契约测试结束'})
+        client.post(f'/api/review/{item_id}/withdraw', json={'reason': '契约测试结束'}, headers=ADMIN_HEADERS)

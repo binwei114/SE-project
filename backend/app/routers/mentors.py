@@ -3,8 +3,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.core.errors import ok
 from app.core.config import settings
 from app.data.mentor_repository import get_repository
+from app.dependencies import require_trusted_origin
 from app.models.submission import Submission
 from app.core.submission_limit import submission_limit
+from app.routers.auth import Identity, actor_key, require_identity
 
 router = APIRouter(prefix='/api/mentors', tags=['mentors'])
 
@@ -48,8 +50,21 @@ async def get_mentor(mentor_id: int, repo=Depends(get_repository)):
     return ok(public(await repo.get(mentor_id, public=True)))
 
 
-@router.post('', status_code=201, dependencies=[Depends(submission_limit)])
-async def submit(payload: Submission, repo=Depends(get_repository)):
+@router.post(
+    '',
+    status_code=201,
+    dependencies=[
+        Depends(require_identity),        # 未登录 401（优先于频控/来源）
+        Depends(require_trusted_origin),  # POST 来源校验 403（契约 A.2.3）
+        Depends(submission_limit),        # 频控 429
+    ],
+)
+async def submit(
+    payload: Submission,
+    repo=Depends(get_repository),
+    identity: Identity = Depends(require_identity),
+):
+    """提交新条目：提交者取服务端身份（`user:<UUID>`），客户端自报身份无效。"""
     if settings.USE_SEED_DATA:
         raise HTTPException(503, '提交需要数据库模式，请设置 USE_SEED_DATA=false')
-    return ok(await repo.submit(payload.checked()))
+    return ok(await repo.submit(payload.checked(), submitter=actor_key(identity)))

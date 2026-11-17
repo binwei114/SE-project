@@ -1,10 +1,13 @@
 """会话与消息服务：`sessions` / `messages` 的**唯一**读写入口。
 
-约定（见 `docs/spec/phase2/conversation_and_chat_backend_1.md` §3/§5）：
+约定（见 `docs/spec/phase2/conversation_and_chat_backend_1.md` §3/§5，
+以及 `docs/spec/phase3/auth_contract.md` §4.2/A.4.2）：
 
 - 所有方法接收调用方传入的 `AsyncSession`，**不自行开事务、不 commit**——提交点由路由控制；
 - 其他模块（含 RAG 各服务）不得直接建/改会话，持久化职责集中在这里；
-- 会话不存在、已过期或 `session_id` 非法 → 统一抛 `SessionExpired`，由路由映射为 410。
+- 会话不存在、已过期或 `session_id` 非法 → 统一抛 `SessionExpired`，由路由映射为 410；
+- 归属校验失败（他人或历史匿名会话）→ 抛 `SessionForbidden`，由路由映射为 403；
+  归属检查先于续期、上下文读取与消息追加；被拒绝的请求不产生任何写入。
 """
 
 from __future__ import annotations
@@ -40,17 +43,25 @@ class SessionExpired(Exception):
         super().__init__(f"session_id={session_id} 不存在或已过期")
 
 
+class SessionForbidden(Exception):
+    """会话归属校验失败（他人或历史匿名会话）→ 路由映射为 403。"""
+
+    def __init__(self, session_id: Any) -> None:
+        self.session_id = session_id
+        super().__init__(f"session_id={session_id} 不属于当前用户")
+
+
 def _ttl_interval() -> Any:
     """`now() + interval 'N days'`（N 取配置整数，不拼接外部输入）。"""
     days = int(settings.SESSION_TTL_DAYS)
     return text(f"now() + interval '{days} days'")
 
 
-async def create_session(session: AsyncSession) -> UUID:
-    """新建会话并返回 `session_id`（未提交；调用方负责 commit）。"""
+async def create_session(session: AsyncSession, user_id: Any) -> UUID:
+    """为当前用户新建会话并返回 `session_id`（未提交；调用方负责 commit）。"""
     stmt = (
         ChatSession.__table__.insert()
-        .values(expires_at=_ttl_interval())
+        .values(user_id=UUID(str(user_id)), expires_at=_ttl_interval())
         .returning(ChatSession.__table__.c.session_id)
     )
     session_id = (await session.execute(stmt)).scalar_one()
@@ -58,16 +69,48 @@ async def create_session(session: AsyncSession) -> UUID:
     return session_id
 
 
-async def touch_session(session: AsyncSession, session_id: Any) -> UUID:
-    """校验有效期并续期；不存在/过期/非法 id → `SessionExpired`。"""
+async def _require_owner(
+    session: AsyncSession, session_id: Any, user_id: Any
+) -> UUID:
+    """只读归属校验（契约 §4.2/A.4.2）：先归属、再有效期，不续期不写入。
+
+    - id 非法或会话不存在 → `SessionExpired`（410）；
+    - 归属为他人或 NULL（历史匿名会话，不可认领）→ `SessionForbidden`（403）。
+    """
     try:
         sid = UUID(str(session_id))
+        uid = UUID(str(user_id))
     except (ValueError, AttributeError, TypeError):
         raise SessionExpired(session_id) from None
 
+    row = (
+        await session.execute(
+            select(ChatSession.user_id).where(ChatSession.session_id == sid)
+        )
+    ).first()
+    if row is None:
+        logger.info("conversation.session_not_found session_id=%s", sid)
+        raise SessionExpired(session_id)
+    owner = row[0]
+    if owner is None or owner != uid:
+        logger.info("conversation.session_forbidden session_id=%s", sid)
+        raise SessionForbidden(session_id)
+    return sid
+
+
+async def touch_session(
+    session: AsyncSession, session_id: Any, user_id: Any
+) -> UUID:
+    """校验归属与有效期并续期；不存在/过期/非法 id → `SessionExpired`；他人 → `SessionForbidden`。"""
+    sid = await _require_owner(session, session_id, user_id)
+
     stmt = (
         update(ChatSession)
-        .where(ChatSession.session_id == sid, ChatSession.expires_at > func.now())
+        .where(
+            ChatSession.session_id == sid,
+            ChatSession.user_id == UUID(str(user_id)),
+            ChatSession.expires_at > func.now(),
+        )
         .values(last_active_at=func.now(), expires_at=_ttl_interval())
         .returning(ChatSession.session_id)
     )
@@ -83,13 +126,15 @@ async def append_message(
     session_id: Any,
     role: str,
     content: str,
+    user_id: Any,
     citations: Optional[Sequence[dict]] = None,
 ) -> int:
-    """追加一条消息，返回自增 id（未提交）。"""
+    """校验归属后追加一条消息，返回自增 id（未提交）。"""
+    sid = await _require_owner(session, session_id, user_id)
     if role not in MESSAGE_ROLES:
         raise ValueError(f"role 只能是 {MESSAGE_ROLES}，收到 {role!r}")
     message = Message(
-        session_id=UUID(str(session_id)),
+        session_id=sid,
         role=role,
         content=content,
         citations=list(citations) if citations else [],
@@ -100,13 +145,16 @@ async def append_message(
 
 
 async def load_context(
-    session: AsyncSession, session_id: Any, limit: Optional[int] = None
+    session: AsyncSession,
+    session_id: Any,
+    user_id: Any,
+    limit: Optional[int] = None,
 ) -> List[ContextMessage]:
-    """读取会话历史（`id` 升序，最多 `limit` 条最新消息）；**不续期、不截断**。
+    """校验归属后读取会话历史（`id` 升序，最多 `limit` 条最新消息）；**不续期、不截断**。
 
     返回完整历史；截断由 `truncate_context()` 负责，二者职责分离。
     """
-    sid = UUID(str(session_id))
+    sid = await _require_owner(session, session_id, user_id)
     stmt = (
         select(Message)
         .where(Message.session_id == sid)
@@ -189,6 +237,7 @@ def describe(messages: Sequence[ContextMessage]) -> str:
 __all__ = [
     "ContextMessage",
     "SessionExpired",
+    "SessionForbidden",
     "create_session",
     "touch_session",
     "append_message",

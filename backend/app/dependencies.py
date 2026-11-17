@@ -17,6 +17,26 @@ from app.data.seed_data import SEED_MENTORS
 
 logger = logging.getLogger(__name__)
 
+
+def require_trusted_origin(request: Request) -> None:
+    """业务 POST 来源校验（契约 A.2.3/§3.6）：Origin 须完整命中白名单。
+
+    - 白名单缺失/非法 → 503（受保护能力关闭，不降级为公开写入）；
+    - Origin 缺失、`null` 或不在白名单 → 403。
+
+    B1 身份入口在调用时延迟导入：`app/routers/__init__.py` 会预先导入全部路由，
+    顶层导入会与本模块（被路由导入）形成循环。
+    """
+    from app.core.errors import ApiError
+    from app.routers.auth import MSG_ORIGIN_UNTRUSTED, MSG_UNAVAILABLE, allowed_origins
+
+    origins = allowed_origins()
+    if origins is None:
+        raise ApiError(503, MSG_UNAVAILABLE)
+    origin = request.headers.get("origin")
+    if not origin or origin == "null" or origin not in origins:
+        raise ApiError(403, MSG_ORIGIN_UNTRUSTED)
+
 # 按客户端标识的滑动窗口计数：{key: deque[单调递增时间戳]}（仅进程内，单实例有效）
 _RATE_BUCKETS: Dict[str, Deque[float]] = defaultdict(deque)
 _WINDOW_SECONDS = 60.0
