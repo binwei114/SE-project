@@ -53,3 +53,41 @@ export async function loginWithCode(email: string, code: string, signal?: AbortS
   if (!isIdentity(data)) throw new ApiError(0, '服务返回格式不符合接口约定', 'protocol')
   return data
 }
+
+/**
+ * 初始化或重新确认当前登录身份。
+ * 浏览器通过 HttpOnly Cookie 携带凭证。
+ */
+export async function getCurrentIdentity(
+  signal?: AbortSignal,
+): Promise<AuthIdentity> {
+  const data = await request<AuthIdentity>('/api/auth/me', {
+    method: 'GET',
+    credentials: 'same-origin',
+    signal,
+  })
+
+  if (!isIdentity(data)) {
+    throw new ApiError(
+      0,
+      '身份接口返回格式不符合约定',
+      'protocol',
+    )
+  }
+
+  return data
+}
+
+/**
+ * 请求后端撤销当前浏览器的登录凭证。
+ * 只有请求成功才代表服务端已确认退出。
+ */
+export async function logoutCurrentSession(
+  signal?: AbortSignal,
+): Promise<void> {
+  await request<unknown>('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'same-origin',
+    signal,
+  })
+}
