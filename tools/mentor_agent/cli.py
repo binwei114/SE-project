@@ -102,6 +102,8 @@ def main(argv=None, *, sender=None) -> int:
     run.add_argument('--no-openalex', action='store_true')
     run.add_argument('--no-resume', action='store_true')
     run.add_argument('--retry-failed', action='store_true', help='只重跑 manual/empty 的人')
+    run.add_argument('--retry-network', action='store_true',
+                     help='只重跑有网络/访问类失败的人（换网络后使用）')
     run.add_argument('--browser', action='store_true')
 
     build = commands.add_parser('sample', help='从目录快照生成样本清单')
@@ -175,7 +177,8 @@ def main(argv=None, *, sender=None) -> int:
                       fetcher=fetcher, make_gateway=gateway_factory, make_searcher=searcher_factory,
                       openalex=not args.no_openalex, resume=not args.no_resume,
                       limit=args.limit, retry_failed=args.retry_failed,
-                      max_candidates=args.max_candidates)
+                      max_candidates=args.max_candidates,
+                      retry_network=args.retry_network)
     print('完成 %d 条：%s' % (index['sample_count'], index['status_counts']))
     print('报告：%s/report.md' % args.output)
     return 0

@@ -212,7 +212,7 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
               fetcher=None, make_gateway=None, openalex: bool = True, resume: bool = True,
               limit: Optional[int] = None, opener=None, now: Optional[str] = None,
               retry_failed: bool = False, make_searcher=None,
-              max_candidates: int = 4) -> Dict[str, Any]:
+              max_candidates: int = 4, retry_network: bool = False) -> Dict[str, Any]:
     output_path = Path(output)
     people_dir = output_path / 'people'
     people_dir.mkdir(parents=True, exist_ok=True)
@@ -257,9 +257,15 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
                 stale_override = (override_path.exists()
                                   and override_path.stat().st_mtime > path.stat().st_mtime)
                 status = previous.get('status')
-                if retry_failed and status not in ('manual', 'empty'):
-                    return previous
-                if status in ('done', 'manual', 'skipped', 'empty') and not stale_override:
+                finished = status in ('done', 'manual', 'skipped', 'empty') and not stale_override
+                if retry_network:
+                    # 只重跑有网络类失败的记录；其余保持原样
+                    if finished and not _network_failed(previous):
+                        return previous
+                elif retry_failed:
+                    if status not in ('manual', 'empty'):
+                        return previous
+                elif finished:
                     return previous
             except Exception:
                 pass
@@ -289,6 +295,17 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
     report.write(people, output_path, index)
     acceptance.evaluate(people, output_path, index, demo_before=demo_before, previous=previous)
     return index
+
+
+NETWORK_ERRORS = frozenset((
+    'robots_unavailable', 'network_error', 'http_412', 'http_429', 'http_410',
+    'access_denied', 'agent_TimeoutError', 'agent_Timeout', 'http_503', 'http_502',
+))
+
+
+def _network_failed(person: Dict[str, Any]) -> bool:
+    """只有"网络/访问被拦"这类失败值得在网络环境变化后重试。"""
+    return any(item.get('error_type') in NETWORK_ERRORS for item in person.get('failures') or [])
 
 
 def _counts(people: Sequence[Dict[str, Any]]) -> Dict[str, int]:

@@ -95,3 +95,31 @@ python -m tools.mentor_agent run --samples tools/mentor_agent/samples.all.json \
 
 python -m tools.mentor_agent preview --batch collection_output/enrichment-all
 ```
+
+## 关闭代理后的重试（2026-11-19 00:00）
+
+用户关闭 Clash 后重试了 440 条带网络类失败的记录，结论：**几乎没有收益**。
+
+| 项 | 重试前 | 重试后 |
+| --- | ---: | ---: |
+| 带网络类失败的记录 | 440 | 434 |
+| 个人主页 | 567 | 567 |
+| 邮箱 | 596 | 596 |
+
+关闭代理确实让部分主机的 `robots.txt` 变为可读（`shi.buaa.edu.cn`、`ic.pku.edu.cn`、
+`teacher.bupt.edu.cn` 现在返回 404，按规范等于允许抓取），但整体覆盖没有变化，说明代理
+不是主要瓶颈。逐条排查后有三个真实原因：
+
+1. **证书链不完整**：`ir.pku.edu.cn` 只发叶子证书（`*.lib.pku.edu.cn`，TrustAsia 签发）
+   不发中间证书。浏览器会走 AIA 自动补链，Python 的严格校验不会，于是报
+   `CERTIFICATE_VERIFY_FAILED`。项目规范不允许关闭 TLS 校验，只能留给人工。
+2. **搜索结果里的垃圾主机**：`shi.buaa.edu.cn`（209 次）、`teacher.cucdc.com`（72 次）、
+   `teacher.bupt.edu.cn`（42 次）都是他校教师平台，被"姓名 + 北京大学 + 个人主页"这类
+   宽查询带进来，与本人无关。
+3. **robots 不可得的站点**：按规范一律不抓，属于设计内行为。
+
+顺带修了一个真 bug：`--retry-network` 的选择逻辑原先会落进"已完成就跳过"的分支，
+第一次重试实际上一条都没重跑。现在按失败类型精确筛选，并有回归测试覆盖。
+
+**要提高覆盖率，方向不是换网络，而是减少垃圾候选**：查询里加上学校/学院限定、
+在结果层拦截他校教师平台域名，以及从学院自己的列表页补软微的入口。

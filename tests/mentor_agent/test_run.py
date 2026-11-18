@@ -132,3 +132,37 @@ class MergeTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RetrySelectionTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.output = os.path.join(self.tmp.name, 'batch')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _run(self, **kwargs):
+        fetcher = FakeFetcher({'https://cs.pku.edu.cn/a.htm': '<html><body><h1>曹东刚</h1>'
+                                                             '<title>曹东刚</title></body></html>'})
+        batch = manifest(person('computer/曹东刚', '曹东刚', 'https://cs.pku.edu.cn/a.htm'))
+        run_batch(batch, self.output, fetcher=fetcher, make_gateway=None, openalex=False,
+                  workers=1, **kwargs)
+        return len(fetcher.calls)
+
+    def test_retry_network_reprocesses_only_network_failures(self):
+        self._run()
+        stored_path = os.path.join(self.output, 'people', 'computer__曹东刚.json')
+        stored = result_mod.load(stored_path)
+        stored['failures'] = [{'url': None, 'error_type': 'robots_unavailable',
+                               'action': 'manual_review'}]
+        stored['status'] = 'done'
+        result_mod.save(stored, stored_path)
+        self._run(retry_network=True)
+        after = result_mod.load(stored_path)
+        self.assertNotIn('robots_unavailable', [f['error_type'] for f in after['failures']])
+
+    def test_retry_network_skips_clean_records(self):
+        self._run()
+        calls = self._run(retry_network=True)
+        self.assertEqual(calls, 0)
