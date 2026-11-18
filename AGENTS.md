@@ -54,6 +54,20 @@ SE-project/
 - 第一阶段验收标准：`docs/phase1_acceptance.md`
 - 功能文档：`docs/feature_chat_mvp.md`（AI 对话窗口框架版）
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as local markdown under `.scratch/<feature-slug>/`; promote them to GitHub Issues when a feature is done. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical triage roles using the default label strings, recorded as a `Status:` line in each local issue file. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` (currently `CONTEXT.md`) and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
 ## Git 规范
 
 - 分支：`master` 保持可部署；开发主分支 `dev`；每个功能开 `feature/*` 分支，经 Pull Request 合并（用 merge，不用 rebase，便于助教查看历史）。
