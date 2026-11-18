@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, reactive, ref } from 'vue'
+import { nextTick, onUnmounted, reactive, ref } from 'vue'
 import { submitMentor, type MentorPaper, type MentorSubmission, type SubmissionResult } from '../api/mentors'
 import { lines, researchDirections, validateSubmission } from '../data/mentorSubmission'
 import '../../mentors/style.css'
@@ -17,6 +17,15 @@ const serverError = ref('')
 const success = ref<SubmissionResult | null>(null)
 const formElement = ref<HTMLFormElement>()
 const resultElement = ref<HTMLElement>()
+
+let submitController: AbortController | null = null
+
+// 页面卸载时取消当前账号尚未完成的请求
+onUnmounted(() => {
+  submitController?.abort()
+  submitController = null
+})
+
 const optionalFields = [
   { key: 'topics', label: '课题内容', hint: '选填，每行一项，每项最多 200 字', multiline: true },
   { key: 'description', label: '导师 / 课题组简介', hint: '选填，最多 2000 字。仅填写客观、可核实信息，不填写主观评价。', multiline: true },
@@ -24,32 +33,88 @@ const optionalFields = [
   { key: 'tags', label: '标签', hint: '选填，自由输入，每行一项，每项最多 50 字', multiline: true },
   { key: 'source_url', label: '来源链接', hint: '选填，粘贴来源链接后仍需人工整理资料；系统只保存链接，不抓取网页。', multiline: false },
 ] as const
+
 async function submit() {
   if (submitting.value || success.value) return
+
   serverError.value = ''
+
   const input: MentorSubmission = {
-    name: form.name.trim(), title: form.title.trim(), college: form.college.trim(), major: form.major.trim(),
-    research_directions: [...form.research_directions], topics: lines(form.topics), description: form.description.trim(),
-    tags: lines(form.tags), papers: form.papers.map(p => ({ title: p.title.trim(), url: p.url.trim() })),
-    ...(form.homepage_url.trim() ? { homepage_url: form.homepage_url.trim() } : {}),
-    ...(form.source_url.trim() ? { source_url: form.source_url.trim() } : {}),
+    name: form.name.trim(),
+    title: form.title.trim(),
+    college: form.college.trim(),
+    major: form.major.trim(),
+    research_directions: [...form.research_directions],
+    topics: lines(form.topics),
+    description: form.description.trim(),
+    tags: lines(form.tags),
+    papers: form.papers.map((paper) => ({
+      title: paper.title.trim(),
+      url: paper.url.trim(),
+    })),
+    ...(form.homepage_url.trim()
+      ? { homepage_url: form.homepage_url.trim() }
+      : {}),
+    ...(form.source_url.trim()
+      ? { source_url: form.source_url.trim() }
+      : {}),
   }
+
   errors.value = validateSubmission(input)
+
   if (Object.keys(errors.value).length) {
     await nextTick()
-    formElement.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+
+    formElement.value
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus()
+
     return
   }
+
+  // 为本次提交建立独立的取消控制器
+  const controller = new AbortController()
+  submitController = controller
   submitting.value = true
   try {
-    const result = await submitMentor(input)
-    if (!Number.isSafeInteger(result?.id) || result.id < 1 || result.status !== 'pending') throw new Error('提交响应不符合约定，请联系维护人员确认结果，避免重复提交')
+    const result = await submitMentor(
+      input,
+      controller.signal,
+    )
+
+    // 账号切换或页面销毁后，不再处理旧响应
+    if (controller.signal.aborted) return
+
+    if (
+      !Number.isSafeInteger(result?.id) ||
+      result.id < 1 ||
+      result.status !== 'pending'
+    ) {
+      throw new Error(
+        '提交响应不符合约定，请联系维护人员确认结果，避免重复提交',
+      )
+    }
+
     success.value = result
     await nextTick()
-    resultElement.value?.focus()
+
+    if (!controller.signal.aborted) {
+      resultElement.value?.focus()
+    }
   } catch (error) {
-    serverError.value = error instanceof Error ? error.message : '提交失败，请稍后再试'
-  } finally { submitting.value = false }
+    // 主动取消不是提交失败，不显示旧账号的错误信息
+    if (controller.signal.aborted) return
+
+    serverError.value =
+      error instanceof Error
+        ? error.message
+        : '提交失败，请稍后再试'
+  } finally {
+    if (submitController === controller) {
+      submitController = null
+      submitting.value = false
+    }
+  }
 }
 function startAnother() {
   Object.assign(form, { name: '', title: '', college: '', major: '', research_directions: [], topics: '', description: '', homepage_url: '', tags: '', source_url: '', papers: [] })

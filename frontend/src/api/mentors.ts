@@ -73,6 +73,7 @@ export function fetchMentor(
 // 受保护接口：只有已确认登录的用户才能提交资料
 export function submitMentor(
   input: MentorSubmission,
+  signal?: AbortSignal,
 ): Promise<SubmissionResult> {
   return protectedRequest<SubmissionResult>(
     '/api/mentors',
@@ -82,6 +83,7 @@ export function submitMentor(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(input),
+      signal,
     },
   )
 }
