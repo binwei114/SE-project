@@ -124,8 +124,8 @@ backend/
 
 ## 6. 与前端/契约的对应
 
-- 接口契约：`docs/spec/api.md` v1.2；
-- 数据表：`docs/spec/phase2/database_schema.md`；
+- 接口契约：`docs/spec/api.md` v1.3；
+- 数据表：`docs/spec/database_schema.md`；
 - 模型与顺序：`docs/spec/phase2/analysis_models.md`；
 - 页面/状态：`docs/spec/frontend_architecture.md` v0.4。
 
