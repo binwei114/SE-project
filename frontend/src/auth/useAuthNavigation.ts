@@ -21,31 +21,68 @@ type AuthNavigationRoute = Pick<
 interface AuthNavigationState {
   status: Readonly<Ref<AuthStatus>>
   authRound: Readonly<Ref<number>>
+
+  // 原有测试可省略；正式 App 会传入 useAuth().user
+  user?: Readonly<Ref<{ id: string } | null>>
 }
 
 /**
  * 协调当前页面与登录状态。
  *
- * 进入页面前的检查仍由 authGuard.ts 负责。
- * 这里处理用户已经停留在页面期间的身份变化。
+ * 首次进入页面的权限检查由 authGuard.ts 负责。
+ * 本模块处理用户停留在页面期间的身份变化。
  */
 export function useAuthNavigation(
   route: AuthNavigationRoute,
   router: Pick<Router, 'replace'>,
   auth: AuthNavigationState,
 ) {
-  // 未确认身份时，不允许显示受保护页面
-  const canRenderRoute = computed(() =>
-    !route.meta.requiresAuth ||
-    auth.status.value === 'authenticated',
+  /**
+   * 是否保留了此前经服务器确认的用户身份。
+   *
+   * 仅表示本地保留了旧身份，
+   * 不表示当前 Cookie 仍然有效。
+   */
+  const hasRetainedIdentity = computed(
+    () => auth.user?.value != null,
   )
 
-  // 身份轮次变化时重新创建受保护页面组件。
-  // 防止 A 账号的表单草稿或回执被 B 账号继承。
-  const routeViewKey = computed(() =>
-    route.meta.requiresAuth
-      ? `private:${route.fullPath}:${auth.authRound.value}`
-      : `public:${route.fullPath}`,
+  /**
+   * 已登录用户重新验证时遭遇临时服务故障。
+   *
+   * 这种情况不立即销毁原页面组件，
+   * 但 App.vue 必须隐藏并禁止交互。
+   */
+  const temporarilyUnavailable = computed(
+    () =>
+      auth.status.value === 'unavailable' &&
+      hasRetainedIdentity.value,
+  )
+
+  /**
+   * 是否允许保留当前路由组件。
+   *
+   * 注意：此处 true 不一定意味着可以交互。
+   * 503 时只是保留组件实例，实际交互由 App 阻断。
+   */
+  const canRenderRoute = computed(
+    () =>
+      !route.meta.requiresAuth ||
+      auth.status.value === 'authenticated' ||
+      temporarilyUnavailable.value,
+  )
+
+  /**
+   * 身份轮次变化时重建受保护页面。
+   *
+   * 同账号重新验证不会改变 authRound，
+   * 因而可以保留聊天与未提交的草稿。
+   */
+  const routeViewKey = computed(
+    () =>
+      route.meta.requiresAuth
+        ? `private:${route.fullPath}:${auth.authRound.value}`
+        : `public:${route.fullPath}`,
   )
 
   watch(
@@ -58,19 +95,17 @@ export function useAuthNavigation(
       const recoveryPage =
         route.name === 'auth-unavailable'
 
-      // 只有受保护页面和身份恢复页面
-      // 需要处理这些身份状态变化。
       if (!protectedPage && !recoveryPage) {
         return
       }
 
-      // 从恢复页面跳转时使用原来的安全回跳地址。
       const returnTo = resolveReturnTo(
         recoveryPage
           ? route.query.returnTo
           : route.fullPath,
       )
 
+      // 服务器明确确认登录失效
       if (nextStatus === 'guest') {
         void router.replace({
           name: 'login',
@@ -79,11 +114,22 @@ export function useAuthNavigation(
         return
       }
 
-      // 身份恢复页面本身不需要再次跳转到自己
       if (!protectedPage) {
         return
       }
 
+      // 已登录用户重新验证遇到 503：
+      // 留在当前路由，保留原组件。
+      // App.vue 将隐藏内容并禁止交互。
+      if (
+        nextStatus === 'unavailable' &&
+        hasRetainedIdentity.value
+      ) {
+        return
+      }
+
+      // 首次认证失败，或者退出仍未确认，
+      // 继续使用原来的身份恢复页面。
       if (
         nextStatus === 'unavailable' ||
         nextStatus === 'logout_pending'
