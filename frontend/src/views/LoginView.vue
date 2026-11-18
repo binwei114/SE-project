@@ -8,7 +8,7 @@ import {
   acceptVerifiedLogin,
   useAuth,
 } from '../auth/useAuth'
-
+import { withAuthMutationLock } from '../auth/authMutationLock'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuth()
@@ -111,58 +111,127 @@ async function sendCode() {
   }
 }
 
+
 async function login() {
   if (busy.value) return
+
+  // 退出尚未确认时禁止开始新的登录
   if (auth.status.value === 'logout_pending') {
     error.value =
       '上一次退出登录尚未得到服务器确认，请先重试退出'
     return
   }
+
   const normalized = normalizeCampusEmail(email.value)
   const entered = code.value.trim()
+
   if (!normalized) {
     error.value = '请输入有效的北大邮箱'
     return
   }
+
   if (!/^[0-9]{6}$/.test(entered)) {
     error.value = '验证码须为6位数字'
     return
   }
+
   const snapshot = generation
   const controller = new AbortController()
+
   loginController = controller
   verifying.value = true
   error.value = ''
+
   try {
-    const identity = await loginWithCode(normalized, entered, controller.signal)
-    if (snapshot !== generation) return
-    if (identity.user.email !== normalized) {
-      error.value = '本次登录未完成，请先退出当前账号后再试'
+    // 锁同时覆盖请求、身份核对和本地身份接管
+    await withAuthMutationLock(
+      async () => {
+        // 排队等待锁时，用户可能已经修改邮箱
+        if (
+          snapshot !== generation ||
+          controller.signal.aborted
+        ) {
+          throw new DOMException(
+            '登录操作已取消',
+            'AbortError',
+          )
+        }
+
+        // 获得锁后再次检查退出状态
+        if (auth.status.value === 'logout_pending') {
+          throw new ApiError(
+            0,
+            '退出登录尚未得到服务器确认，请先重试退出',
+            'business',
+          )
+        }
+
+        // 真正发送登录请求
+        const identity = await loginWithCode(
+          normalized,
+          entered,
+          controller.signal,
+        )
+
+        // 请求返回后再次检查是否已经取消
+        if (
+          snapshot !== generation ||
+          controller.signal.aborted
+        ) {
+          throw new DOMException(
+            '登录操作已取消',
+            'AbortError',
+          )
+        }
+
+        // 核对后端确认的邮箱
+        if (identity.user.email !== normalized) {
+          throw new ApiError(
+            0,
+            '本次登录未完成，请先退出当前账号后再试',
+            'business',
+          )
+        }
+
+        // 在释放锁之前接管全局身份
+        const accepted = acceptVerifiedLogin(identity)
+
+        if (!accepted) {
+          throw new ApiError(
+            0,
+            '退出登录尚未完成，请先重试退出',
+            'business',
+          )
+        }
+      },
+      controller.signal,
+    )
+
+    if (
+      snapshot !== generation ||
+      controller.signal.aborted
+    ) {
       return
     }
 
-    // 后端已确认登录，但仍需确认当前没有退出操作
-    const accepted = acceptVerifiedLogin(identity)
-
-    if (!accepted) {
-      error.value =
-        '退出登录尚未完成，不能接管新账号。请先重试退出。'
-      return
-    }
-
-    // 确认接管成功后，才清除验证码并回跳
+    // 成功登录后清除验证码，安全回跳
     code.value = ''
 
     await router.replace(
       resolveReturnTo(route.query.returnTo),
     )
-
   } catch (reason) {
     if (snapshot !== generation) return
+
     const message = describe(reason)
-    if (message) error.value = message
+
+    if (message) {
+      error.value = message
+    }
   } finally {
-    if (snapshot === generation) verifying.value = false
+    if (snapshot === generation) {
+      verifying.value = false
+    }
   }
 }
 

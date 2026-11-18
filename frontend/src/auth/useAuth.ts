@@ -1,4 +1,4 @@
-
+import { withAuthMutationLock } from './authMutationLock'
 import { computed, readonly, ref } from 'vue'
 import { useChatSession } from '../composables/useChatSession'
 import { ApiError } from '../api/request'
@@ -109,7 +109,9 @@ export function logoutAuth(): Promise<void> {
   const task = (async () => {
     try {
       // 真正的凭证撤销由服务器完成
-      await logoutCurrentSession()
+      await withAuthMutationLock(
+        () => logoutCurrentSession(),
+    )
 
       if (round !== authRound.value) return
 
