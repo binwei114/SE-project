@@ -148,6 +148,42 @@ export function logoutAuth(): Promise<void> {
 }
 
 /**
+ * 受保护业务接口返回 401 时调用。
+ *
+ * expectedRound 是请求发出时的身份轮次。
+ * 只有请求仍属于当前已登录账号，才能使身份失效。
+ *
+ * 返回 true：本次确实清除了当前身份。
+ * 返回 false：属于旧账号或身份已变化，不应处理。
+ */
+export function invalidateAuthFromProtected401(
+  expectedRound: number,
+): boolean {
+  // 迟到的旧账号请求，不允许影响新账号
+  if (expectedRound !== authRound.value) {
+    return false
+  }
+
+  // 只有当前仍处于已登录状态时才进行失效处理
+  if (status.value !== 'authenticated') {
+    return false
+  }
+
+  // 让此前发出的旧请求全部失效
+  authRound.value += 1
+
+  // 清空当前身份
+  identity.value = null
+  status.value = 'guest'
+  errorMessage.value = ''
+
+  // 清理聊天记录、会话 ID，并取消未完成的聊天请求
+  useChatSession().startNew()
+
+  return true
+}
+
+/**
  * 供页面和路由守卫使用的共享状态入口。
  */
 export function useAuth() {
