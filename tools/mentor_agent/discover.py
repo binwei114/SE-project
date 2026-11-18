@@ -11,7 +11,7 @@ from urllib.parse import urljoin, urlsplit
 
 from tools.mentor_collector.fetch import FetchError
 
-from . import deep, pages, search, verify
+from . import deep, pages, search, search_providers, verify
 
 GENERIC_ANCHORS = {
     '北京大学', '北大', '学校主页', '返回首页', '首页', 'English', 'English Version',
@@ -60,8 +60,8 @@ def homepage_links(entry_page: Dict[str, Any], entry_url: str) -> List[Dict[str,
 
 
 def discover(person: Dict[str, Any], entry_page: Optional[Dict[str, Any]], *, fetcher,
-             gateway=None, known_emails: Sequence[str] = (), entry_url: Optional[str] = None,
-             max_candidates: int = 3) -> Dict[str, Any]:
+             searcher=None, gateway=None, known_emails: Sequence[str] = (),
+             entry_url: Optional[str] = None, max_candidates: int = 4) -> Dict[str, Any]:
     """返回 {'homepage': {...}|None, 'candidates': [...], 'failures': [...]}。"""
     candidates: List[Dict[str, Any]] = []
     failures: List[Dict[str, Any]] = []
@@ -111,30 +111,28 @@ def discover(person: Dict[str, Any], entry_page: Optional[Dict[str, Any]], *, fe
                 'page': page,
             }, 'candidates': candidates, 'failures': failures}
 
-    if gateway is None:
+    if searcher is None:
         return {'homepage': None, 'candidates': candidates, 'failures': failures}
 
-    try:
-        text = gateway.search(search.homepage_query(person['name'], person['unit']))
-    except ValueError:
-        return {'homepage': None, 'candidates': candidates, 'failures': failures}
-    for url in search.extract_urls(text, limit=max_candidates):
+    urls: List[str] = []
+    for query in search_providers.queries_for(person['name'], person['unit']):
+        try:
+            results = searcher.search(query, limit=max_candidates)
+        except search_providers.SearchError as error:
+            failures.append({'url': None, 'error_type': 'search_' + error.status,
+                             'action': 'manual_review'})
+            continue
+        for item in results:
+            if item['url'] not in urls:
+                urls.append(item['url'])
+        if len(urls) >= max_candidates * 2:
+            break
+
+    for url in urls[:max_candidates * 2]:
         if search.is_scholar(url):
             candidates.append({'url': url, 'reason': 'scholar_profile', 'basis': 'scholar_fallback'})
             continue
         found = try_url(url, basis='search_verified', tier='T3', official=False)
-        if found:
-            return {'homepage': found, 'candidates': candidates, 'failures': failures}
-
-    # 兜底：学术档案。反爬失败时只留候选，不写入 homepage 字段。
-    try:
-        text = gateway.search(search.profile_query(person['name'], person['unit'], '（找不到个人主页时）'))
-    except ValueError:
-        return {'homepage': None, 'candidates': candidates, 'failures': failures}
-    for url in search.extract_urls(text, limit=max_candidates):
-        if not search.is_scholar(url):
-            continue
-        found = try_url(url, basis='scholar_fallback', tier='T3', official=False)
         if found:
             return {'homepage': found, 'candidates': candidates, 'failures': failures}
     return {'homepage': None, 'candidates': candidates, 'failures': failures}

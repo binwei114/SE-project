@@ -39,11 +39,16 @@ class ExhaustedGateway:
         self.budget.used = 1
         self.usage = []
 
-    def search(self, query, max_tokens=512):
-        self.budget.charge('search')
-
     def recognize(self, *args, **kwargs):
         raise BudgetExhausted('image_ocr')
+
+
+def exhausted_searcher(gateway):
+    class Searcher:
+        def search(self, query, limit=10):
+            gateway.budget.charge('search')
+            return []
+    return Searcher()
 
 
 def manifest(*people):
@@ -89,7 +94,7 @@ class BatchTest(unittest.TestCase):
         fetcher = FakeFetcher({'https://cs.pku.edu.cn/a.htm': ENTRY})
         index = run_batch(manifest(person('computer/曹东刚', '曹东刚', 'https://cs.pku.edu.cn/a.htm')),
                           self.output, fetcher=fetcher, make_gateway=ExhaustedGateway,
-                          openalex=False, workers=1)
+                          make_searcher=exhausted_searcher, openalex=False, workers=1)
         stored = result_mod.load(os.path.join(self.output, 'people', 'computer__曹东刚.json'))
         types = [item['error_type'] for item in stored['failures']]
         self.assertIn('budget_exhausted', types)

@@ -1,4 +1,4 @@
-"""命令行入口：批次补全、样本生成为两个独立子命令。"""
+"""命令行入口：批次补全、样本生成、搜索探测三个子命令。"""
 
 from __future__ import annotations
 
@@ -12,24 +12,52 @@ from dotenv import dotenv_values
 from tools.mentor_collector.fetch import Fetcher, render_browser
 
 from . import sample as sample_module
+from . import search_providers
 from .gateway import Budget, Gateway
 from .run import run_batch
 
 
-def _gateway_factory(args, sender=None):
+def _config(args):
     local = dotenv_values(args.env_file)
-    key = os.environ.get('API_KEY') or local.get('API_KEY')
-    url = os.environ.get('QWEN_URL') or local.get('QWEN_URL')
-    model = args.model or os.environ.get('QWEN_MODEL') or local.get('QWEN_MODEL') or 'qwen3.5-flash'
-    if not key or not url:
+    return {
+        'key': os.environ.get('API_KEY') or local.get('API_KEY'),
+        'url': os.environ.get('QWEN_URL') or local.get('QWEN_URL'),
+        'model': (getattr(args, 'model', None) or os.environ.get('QWEN_MODEL')
+                  or local.get('QWEN_MODEL') or 'qwen3.5-flash'),
+        'provider': (getattr(args, 'search', None) or os.environ.get('SEARCH_PROVIDER')
+                     or local.get('SEARCH_PROVIDER') or 'qwen'),
+        'search_url': (getattr(args, 'search_url', None) or os.environ.get('SEARCH_URL')
+                       or local.get('SEARCH_URL')),
+        'search_language': (os.environ.get('SEARCH_LANGUAGE') or local.get('SEARCH_LANGUAGE')
+                            or 'zh-CN'),
+    }
+
+
+def _gateway_factory(args, sender=None):
+    config = _config(args)
+    if not config['key'] or not config['url']:
         raise ValueError('模型配置缺失：请配置 API_KEY 和 QWEN_URL，或使用 --no-model')
-    parts = urlsplit(url)
+    parts = urlsplit(config['url'])
     if parts.scheme != 'https' or not parts.hostname or parts.username or parts.password:
         raise ValueError('QWEN_URL 应为不含凭据的 HTTPS 接口地址')
 
     def factory():
-        return Gateway(api_key=key, base_url=url, model=model,
+        return Gateway(api_key=config['key'], base_url=config['url'], model=config['model'],
                        budget=Budget(args.budget), sender=sender)
+    return factory
+
+
+def _searcher_factory(args, sender=None):
+    config = _config(args)
+    provider = config['provider']
+    if provider == 'searxng' and not config['search_url']:
+        raise ValueError('SEARCH_PROVIDER=searxng 时必须配置 SEARCH_URL 或传 --search-url')
+    if provider == 'qwen' and args.no_model:
+        return None
+
+    def factory(gateway):
+        return search_providers.build(provider, searxng_url=config['search_url'],
+                                      gateway=gateway, language=config['search_language'])
     return factory
 
 
@@ -46,6 +74,8 @@ def main(argv=None, *, sender=None) -> int:
     run.add_argument('--budget', type=int, default=10, help='单人模型调用上限')
     run.add_argument('--model')
     run.add_argument('--delay', type=float, default=1.0)
+    run.add_argument('--search', choices=['searxng', 'qwen', 'none'], help='搜索供应商，默认读 SEARCH_PROVIDER')
+    run.add_argument('--search-url', help='SearXNG 地址，例如 http://127.0.0.1:8080')
     run.add_argument('--no-model', action='store_true')
     run.add_argument('--no-openalex', action='store_true')
     run.add_argument('--no-resume', action='store_true')
@@ -56,7 +86,15 @@ def main(argv=None, *, sender=None) -> int:
     build.add_argument('--entrances', required=True)
     build.add_argument('--output', required=True)
 
+    probe = commands.add_parser('search', help='探测搜索供应商是否可用')
+    probe.add_argument('--query', required=True)
+    probe.add_argument('--limit', type=int, default=8)
+    probe.add_argument('--env-file', default='.env')
+    probe.add_argument('--search', choices=['searxng', 'qwen', 'none'])
+    probe.add_argument('--search-url', '--search_url', dest='search_url')
+
     args = parser.parse_args(argv)
+
     if args.command == 'sample':
         with open(args.entrances, encoding='utf-8') as handle:
             sample = sample_module.build(json.load(handle))
@@ -64,12 +102,39 @@ def main(argv=None, *, sender=None) -> int:
         print('样本 %d 条 → %s' % (len(sample['people']), args.output))
         return 0
 
+    if args.command == 'search':
+        config = _config(args)
+        gateway = None
+        if config['provider'] == 'qwen':
+            if not config['key'] or not config['url']:
+                raise SystemExit('qwen 搜索需要 API_KEY 与 QWEN_URL')
+            gateway = Gateway(api_key=config['key'], base_url=config['url'],
+                              model=config['model'], budget=Budget(1), sender=sender)
+        provider = search_providers.build(config['provider'], searxng_url=config['search_url'],
+                                          gateway=gateway, language=config['search_language'])
+        if provider is None:
+            print('未配置搜索供应商')
+            return 2
+        try:
+            results = provider.search(args.query, limit=args.limit)
+        except search_providers.SearchError as error:
+            hint = ''
+            if error.status == 'json_format_disabled':
+                hint = '（SearXNG 需在 settings.yml 的 search.formats 中加入 json）'
+            print('搜索失败：%s%s' % (error.status, hint))
+            return 1
+        print('provider=%s 命中 %d 条' % (provider.name, len(results)))
+        for item in results:
+            print('- %s  %s' % (item['url'], item['title'][:60]))
+        return 0
+
     with open(args.samples, encoding='utf-8') as handle:
         manifest = json.load(handle)
-    factory = None if args.no_model else _gateway_factory(args, sender)
+    gateway_factory = None if args.no_model else _gateway_factory(args, sender)
+    searcher_factory = _searcher_factory(args, sender)
     fetcher = Fetcher(delay=args.delay, browser=render_browser if args.browser else None)
     index = run_batch(manifest, args.output, budget=args.budget, workers=args.workers,
-                      fetcher=fetcher, make_gateway=factory,
+                      fetcher=fetcher, make_gateway=gateway_factory, make_searcher=searcher_factory,
                       openalex=not args.no_openalex, resume=not args.no_resume,
                       limit=args.limit, retry_failed=args.retry_failed)
     print('完成 %d 条：%s' % (index['sample_count'], index['status_counts']))

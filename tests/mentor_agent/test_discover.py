@@ -25,9 +25,11 @@ class FakeGateway:
         self.usage = []
         self.budget = Budget(10)
 
-    def search(self, query, max_tokens=512):
+    def search(self, query, limit=10):
         self.budget.charge('search')
-        return self.replies.pop(0) if self.replies else 'NONE'
+        text = self.replies.pop(0) if self.replies else 'NONE'
+        return [{'url': url, 'title': '', 'snippet': ''}
+                for url in ([] if text == 'NONE' else [text])]
 
 
 ENTRY = ('<html><body><p>姓名：边凯归</p><p>研究方向：无线网络</p>'
@@ -73,7 +75,7 @@ class DiscoverTest(unittest.TestCase):
                                'https://net.pku.edu.cn/~bkg/': HOME})
         entry_page = pages.read(fetcher, 'https://cs.pku.edu.cn/p.htm')
         gateway = FakeGateway(['https://should-not-be-used.org'])
-        found = discover.discover(PERSON, entry_page, fetcher=fetcher, gateway=gateway,
+        found = discover.discover(PERSON, entry_page, fetcher=fetcher, searcher=gateway,
                                   entry_url='https://cs.pku.edu.cn/p.htm')
         self.assertEqual(found['homepage']['basis'], 'official_linked')
         self.assertEqual(found['homepage']['tier'], 'T2')
@@ -84,7 +86,7 @@ class DiscoverTest(unittest.TestCase):
                                'https://evil.org/x': '<html><body>无关页面</body></html>'})
         entry_page = pages.read(fetcher, 'https://cs.pku.edu.cn/p.htm')
         gateway = FakeGateway(['https://evil.org/x'])
-        found = discover.discover(PERSON, entry_page, fetcher=fetcher, gateway=gateway,
+        found = discover.discover(PERSON, entry_page, fetcher=fetcher, searcher=gateway,
                                   entry_url='https://cs.pku.edu.cn/p.htm')
         self.assertIsNone(found['homepage'])
         self.assertEqual(found['candidates'][0]['reason'], 'name_absent')
@@ -94,7 +96,7 @@ class DiscoverTest(unittest.TestCase):
                                'https://net.pku.edu.cn/~bkg/': HOME})
         entry_page = pages.read(fetcher, 'https://cs.pku.edu.cn/p.htm')
         gateway = FakeGateway(['https://net.pku.edu.cn/~bkg/'])
-        found = discover.discover(PERSON, entry_page, fetcher=fetcher, gateway=gateway,
+        found = discover.discover(PERSON, entry_page, fetcher=fetcher, searcher=gateway,
                                   entry_url='https://cs.pku.edu.cn/p.htm')
         self.assertEqual(found['homepage']['basis'], 'search_verified')
         self.assertEqual(found['homepage']['tier'], 'T3')
@@ -106,7 +108,7 @@ class DiscoverTest(unittest.TestCase):
         fetcher.pages.pop('https://net.pku.edu.cn/~bkg/')
         entry_page = pages.read(fetcher, 'https://cs.pku.edu.cn/p.htm')
         gateway = FakeGateway(['https://other.org/bkg'])
-        found = discover.discover(PERSON, entry_page, fetcher=fetcher, gateway=gateway,
+        found = discover.discover(PERSON, entry_page, fetcher=fetcher, searcher=gateway,
                                   entry_url='https://cs.pku.edu.cn/p.htm')
         self.assertIsNone(found['homepage'])
         self.assertIn('http_404', [item['error_type'] for item in found['failures']])
@@ -116,7 +118,7 @@ class DiscoverTest(unittest.TestCase):
         fetcher = FakeFetcher({'https://cs.pku.edu.cn/p.htm': '<html><body><h1>边凯归</h1></body></html>'})
         entry_page = pages.read(fetcher, 'https://cs.pku.edu.cn/p.htm')
         gateway = FakeGateway(['https://scholar.google.com/citations?user=x', 'NONE'])
-        found = discover.discover(PERSON, entry_page, fetcher=fetcher, gateway=gateway,
+        found = discover.discover(PERSON, entry_page, fetcher=fetcher, searcher=gateway,
                                   entry_url='https://cs.pku.edu.cn/p.htm')
         self.assertIsNone(found['homepage'])
         self.assertEqual(found['candidates'][0]['basis'], 'scholar_fallback')

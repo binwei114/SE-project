@@ -21,7 +21,14 @@
 ```
 
 真实配置从根目录 `.env` 的 `API_KEY`、`QWEN_URL` 读取；可选 `QWEN_MODEL`，默认
-`qwen3.5-flash`。`--no-model` 只做规则抽取，无法识别的图片保留并标待核实。
+`qwen3.5-flash`。搜索供应商由 `SEARCH_PROVIDER` / `SEARCH_URL` 配置，接口与 SearXNG
+部署方式见 [`docs/mentor_search_provider.md`](../../docs/mentor_search_provider.md)：
+
+```sh
+python -m tools.mentor_agent search --query "黄雨 北京大学" --search searxng \
+  --search-url http://127.0.0.1:8080
+```
+`--no-model` 只做规则抽取，无法识别的图片保留并标待核实。
 `--budget` 是**单人**模型调用上限（默认 10），超限的人标记 `budget_exhausted` 进人工清单。
 
 浏览器回退需要 Playwright 与 Chromium，且要用装了它的解释器运行：

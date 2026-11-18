@@ -21,7 +21,7 @@ from tools.mentor_collector.extract import profile_fields
 from tools.mentor_collector.fetch import FetchError, Fetcher
 from tools.mentor_collector.images import restore_images
 
-from . import acceptance, deep, discover, fields, gate, merge, overrides, papers, report
+from . import acceptance, deep, discover, fields, gate, merge, overrides, papers, report, search_providers
 from . import result as result_mod
 from .gateway import Budget, BudgetExhausted, Gateway
 
@@ -92,6 +92,7 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
     person = result_mod.new_person(sample)
     person['status'] = 'running'
     gateway = ctx.make_gateway() if ctx.make_gateway else None
+    searcher = ctx.make_searcher(gateway) if ctx.make_searcher else None
     entry_page = None
     exhausted = False
 
@@ -113,7 +114,7 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
             _extract(person, entry_page, ctx, gateway)
 
         found = discover.discover(
-            person, entry_page, fetcher=ctx.fetcher, gateway=gateway,
+            person, entry_page, fetcher=ctx.fetcher, searcher=searcher, gateway=gateway,
             known_emails=_emails(person), entry_url=person['entry_url'])
         if found['homepage']:
             home = found['homepage']
@@ -199,7 +200,7 @@ def _has_content(person: Dict[str, Any]) -> bool:
 def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, workers: int = 4,
               fetcher=None, make_gateway=None, openalex: bool = True, resume: bool = True,
               limit: Optional[int] = None, opener=None, now: Optional[str] = None,
-              retry_failed: bool = False) -> Dict[str, Any]:
+              retry_failed: bool = False, make_searcher=None) -> Dict[str, Any]:
     output_path = Path(output)
     people_dir = output_path / 'people'
     people_dir.mkdir(parents=True, exist_ok=True)
@@ -208,6 +209,7 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
     ctx.fetcher = SharedFetcher(fetcher or Fetcher(delay=1.0))
     ctx.output = output_path
     ctx.make_gateway = make_gateway
+    ctx.make_searcher = make_searcher
     ctx.openalex = openalex
     ctx.opener = opener
     ctx.now = now or _now()
