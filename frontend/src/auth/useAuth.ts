@@ -1,8 +1,9 @@
 
 import { computed, readonly, ref } from 'vue'
+import { useChatSession } from '../composables/useChatSession'
 import { ApiError } from '../api/request'
 import type { AuthIdentity } from '../api/types'
-import { getCurrentIdentity } from './index'
+import { getCurrentIdentity, logoutCurrentSession } from './index'
 
 export type AuthStatus =
   | 'initializing'
@@ -21,6 +22,7 @@ const authRound = ref(0)
 
 // 同时发起的初始化合并为一个请求
 let pendingInitialization: Promise<void> | null = null
+let pendingLogout: Promise<void> | null = null
 
 /**
  * 初始化登录状态。
@@ -29,6 +31,10 @@ let pendingInitialization: Promise<void> | null = null
  * 网络或服务故障：unavailable
  */
 export function initializeAuth(): Promise<void> {
+  if (status.value === 'logout_pending') {
+    return Promise.resolve()
+  }
+
   if (pendingInitialization) {
     return pendingInitialization
   }
@@ -76,6 +82,72 @@ export function initializeAuth(): Promise<void> {
 }
 
 /**
+ * 请求退出当前账号。
+ *
+ * 成功：guest
+ * 网络或服务失败：logout_pending，允许重试
+ *
+ * 退出期间先隐藏账号信息，并取消旧聊天请求。
+ */
+export function logoutAuth(): Promise<void> {
+  // 多次点击退出时复用同一个请求
+  if (pendingLogout) {
+    return pendingLogout
+  }
+
+  // 使旧身份查询的结果失效
+  const round = ++authRound.value
+
+  // 立即隐藏旧账号资料
+  identity.value = null
+  status.value = 'logout_pending'
+  errorMessage.value = ''
+
+  // 清除旧账号聊天记录、session_id 和未完成请求
+  useChatSession().startNew()
+
+  const task = (async () => {
+    try {
+      // 真正的凭证撤销由服务器完成
+      await logoutCurrentSession()
+
+      if (round !== authRound.value) return
+
+      status.value = 'guest'
+      errorMessage.value = ''
+    } catch (error) {
+      if (round === authRound.value) {
+        status.value = 'logout_pending'
+        errorMessage.value =
+          '退出尚未得到服务器确认，请检查网络后重试退出'
+      }
+
+      // 将错误交给调用它的页面处理
+      throw error
+    }
+  })()
+
+  pendingLogout = task
+
+  // 成功或失败后允许后续操作。
+  // 失败时状态仍为 logout_pending，可重新调用本函数。
+  void task.then(
+    () => {
+      if (pendingLogout === task) {
+        pendingLogout = null
+      }
+    },
+    () => {
+      if (pendingLogout === task) {
+        pendingLogout = null
+      }
+    },
+  )
+
+  return task
+}
+
+/**
  * 供页面和路由守卫使用的共享状态入口。
  */
 export function useAuth() {
@@ -97,5 +169,27 @@ export function useAuth() {
     errorMessage: readonly(errorMessage),
     authRound: readonly(authRound),
     initializeAuth,
+    logoutAuth,
   }
+}
+
+/**
+ * 仅在登录接口返回可信身份且页面完成目标邮箱核对后调用。
+ *
+ * 接管新身份之前，先让旧身份轮次失效，
+ * 并清除之前账号的对话 ID、消息与未完成请求。
+ */
+export function acceptVerifiedLogin(
+  nextIdentity: AuthIdentity,
+): void {
+  // 使此前发出的 /me 响应失去更新当前身份的资格
+  authRound.value += 1
+
+  // 清理旧账号的聊天数据，并取消正在进行的聊天请求
+  useChatSession().startNew()
+
+  // 更新全局身份状态
+  identity.value = nextIdentity
+  status.value = 'authenticated'
+  errorMessage.value = ''
 }

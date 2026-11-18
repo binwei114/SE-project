@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api/request'
 import { isSampleMode } from '../api/mode'
 import { loginWithCode, maskCampusEmail, normalizeCampusEmail, resolveReturnTo, retryAfterSeconds, sendEmailCode } from '../auth'
+import { acceptVerifiedLogin } from '../auth/useAuth'
 
 const route = useRoute()
 const router = useRouter()
@@ -130,6 +131,10 @@ async function login() {
       error.value = '本次登录未完成，请先退出当前账号后再试'
       return
     }
+
+    // 后端已确认登录成功，交由 P3-F2 更新统一身份状态
+    acceptVerifiedLogin(identity)
+
     code.value = ''
     await router.replace(resolveReturnTo(route.query.returnTo))
   } catch (reason) {

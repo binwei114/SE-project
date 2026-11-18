@@ -5,13 +5,24 @@ import type { AuthIdentity } from '../../src/api/types'
 
 vi.mock('../../src/auth/index', () => ({
   getCurrentIdentity: vi.fn(),
+  logoutCurrentSession: vi.fn(),
 }))
 
-import { getCurrentIdentity } from '../../src/auth/index'
-import { initializeAuth, useAuth } from '../../src/auth/useAuth'
+import {
+  getCurrentIdentity,
+  logoutCurrentSession,
+} from '../../src/auth/index'
+
+import {
+  acceptVerifiedLogin,
+  initializeAuth,
+  logoutAuth,
+  useAuth,
+} from '../../src/auth/useAuth'
+
 
 const mockGetIdentity = vi.mocked(getCurrentIdentity)
-
+const mockLogout = vi.mocked(logoutCurrentSession)
 const identity: AuthIdentity = {
   user: {
     id: 'user-1',
@@ -92,4 +103,133 @@ test('并发初始化：多个调用只发送一次请求', async () => {
   await Promise.all([first, second])
 
   expect(useAuth().status.value).toBe('authenticated')
+})
+
+test('登录成功后更新全局身份', () => {
+  acceptVerifiedLogin(identity)
+
+  const auth = useAuth()
+
+  expect(auth.status.value).toBe('authenticated')
+  expect(auth.isAuthenticated.value).toBe(true)
+  expect(auth.user.value?.id).toBe('user-1')
+})
+
+test('迟到的旧 /me 不能覆盖新登录账号', async () => {
+  let finishOldRequest!: (value: AuthIdentity) => void
+
+  mockGetIdentity.mockImplementationOnce(
+    () => new Promise<AuthIdentity>((resolve) => {
+      finishOldRequest = resolve
+    }),
+  )
+
+  // 模拟旧身份查询还没有返回
+  const oldRequest = initializeAuth()
+
+  // 此时用户已经登录了另一个账号
+  const newIdentity: AuthIdentity = {
+    user: {
+      id: 'user-2',
+      email: 'another@pku.edu.cn',
+      display_name: '北大用户ther',
+    },
+    expires_at: '2026-11-19T18:00:00Z',
+  }
+
+  acceptVerifiedLogin(newIdentity)
+
+  // 旧请求现在才完成
+  finishOldRequest(identity)
+  await oldRequest
+
+  // 最终身份必须仍然属于新账号
+  expect(useAuth().user.value?.id).toBe('user-2')
+  expect(useAuth().status.value).toBe('authenticated')
+})
+
+test('退出成功后进入游客状态', async () => {
+  acceptVerifiedLogin(identity)
+  mockLogout.mockResolvedValue(undefined)
+
+  await logoutAuth()
+
+  expect(useAuth().status.value).toBe('guest')
+  expect(useAuth().user.value).toBeNull()
+  expect(useAuth().isAuthenticated.value).toBe(false)
+  expect(mockLogout).toHaveBeenCalledTimes(1)
+})
+
+test('退出失败不能伪装成退出成功', async () => {
+  acceptVerifiedLogin(identity)
+
+  mockLogout.mockRejectedValueOnce(
+    new ApiError(503, '服务器暂时不可用'),
+  )
+
+  await expect(logoutAuth()).rejects.toMatchObject({
+    status: 503,
+  })
+
+  expect(useAuth().status.value).toBe('logout_pending')
+  expect(useAuth().user.value).toBeNull()
+  expect(useAuth().errorMessage.value).toContain(
+    '退出尚未得到服务器确认',
+  )
+
+  // 失败后用户可以主动重试
+  mockLogout.mockResolvedValueOnce(undefined)
+
+  await logoutAuth()
+
+  expect(useAuth().status.value).toBe('guest')
+  expect(mockLogout).toHaveBeenCalledTimes(2)
+})
+
+test('连续退出只发送一次请求', async () => {
+  acceptVerifiedLogin(identity)
+
+  let finish!: () => void
+
+  mockLogout.mockImplementation(
+    () => new Promise<void>((resolve) => {
+      finish = resolve
+    }),
+  )
+
+  const first = logoutAuth()
+  const second = logoutAuth()
+
+  expect(first).toBe(second)
+  expect(mockLogout).toHaveBeenCalledTimes(1)
+  expect(useAuth().status.value).toBe('logout_pending')
+
+  finish()
+  await Promise.all([first, second])
+
+  expect(useAuth().status.value).toBe('guest')
+})
+
+test('退出后迟到的旧身份查询不能恢复旧账号', async () => {
+  acceptVerifiedLogin(identity)
+
+  let finishOldRequest!: (value: AuthIdentity) => void
+
+  mockGetIdentity.mockImplementationOnce(
+    () => new Promise<AuthIdentity>((resolve) => {
+      finishOldRequest = resolve
+    }),
+  )
+
+  const oldRequest = initializeAuth()
+
+  mockLogout.mockResolvedValue(undefined)
+  await logoutAuth()
+
+  // 模拟退出后，原来的 /me 才返回
+  finishOldRequest(identity)
+  await oldRequest
+
+  expect(useAuth().status.value).toBe('guest')
+  expect(useAuth().user.value).toBeNull()
 })
