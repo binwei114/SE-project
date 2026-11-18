@@ -79,3 +79,148 @@ B2 业务接线（对话归属、提交身份、审核双凭证与本人限制�
 A2 真实邮件留证依赖目标环境，未作为本 PR 合并门槛。
 
 ---
+
+## §2 PR #91 B2 业务鉴权接入（feature/P3-B2 → main）
+
+> 本节内容出自 Q1 工作区草稿 `docs/tmp/phase3/branch-merge-record-additions-draft.md`（2026-11-18 入库），
+> 按合并时间序补录（#91 先于 #90 合并）。
+
+### 2.1 基本信息
+
+- 范围：15 文件、+968/−182（含 Q1 代拟升版提交）——`dependencies.require_trusted_origin`
+  （业务 POST 来源校验，白名单缺失 503 不降级）、`chat.py`/`mentors.py`/`review.py` 鉴权接线
+  （401→403→429 顺序）、`conversation.py` 归属校验（新增 `SessionForbidden`，先归属再 TTL）、
+  `mentor_repository.py` 提交者与本人限制（先于幂等返回）、`.env.example` 注释、
+  `tests/test_authz_business.py`（14 用例）+ `test_chat_api`/`test_mentors`/`test_mentor_integration`
+  登录基座改造、`docs/spec/api.md` §0–§4 更新并升 **v1.4**、新增升版记录
+  `2026-11-18-api-md-v1.4-b2-wiring.md`、`docs/README.md` 状态列同步。
+- 被审版本：`52a59c3`（Q1 代拟 api.md v1.4 升版提交随 PR 合入；此前 head `9d5ceb6`）。
+- 合并提交：`e394584`（2026-11-18，merge commit）。
+- 审查方式：以 `docs/spec/phase3/auth_contract.md` 为权威契约逐条对齐（R1–R12）+ api.md 一致性
+  （D1–D4）+ 文档对应性（E1–E4）+ 安全红线 + 合并门槛（G1–G4）+ 合并后 main 冒烟（S1–S2）；
+  GitHub 留痕：review approve（APPROVE_WITH_COMMENTS）+ 审查评论。
+- 关联：issue #80 保持 OPEN（合并≠验收）；升版记录见 §2.2 D2。
+
+### 2.2 审查结论（APPROVE_WITH_COMMENTS，Q1）
+
+- 代码 × 契约（R1–R12）全 PASS：对话先认证（依赖序 401→403→429，缺配置 503 优先于 401）、
+  归属先于 TTL（他人/历史匿名 403 即使过期也先 403；不存在/非法 ID 410；`touch_session`
+  UPDATE 双重条件）、拒绝无副作用（`get_db_session` 异常 rollback，G3 落库核对）、
+  审核执行顺序（Cookie 401 → POST 来源 403 → `ADMIN_TOKEN` 缺失 503 → 凭证常量时间比较 403；
+  GET 免检来源；操作者恒取 Cookie 用户）、本人限制在 404 之后、幂等返回之前且只比较
+  `user:<UUID>` 规范化标识、提交者与提交审计均为服务端身份（客户端伪造 `created_by`/`role`/
+  `status` 无效）、业务 POST 来源校验白名单缺失 503 不降级公开写入、`REVIEW_AUTH_ENABLED`
+  代码中不再读取（匿名旁路彻底消除）、身份查询走 B1 独立短事务（V22 前置）、错误文案与契约
+  错误表逐字一致、既有 P2 行为回归无弱化、V14–V18/V22 覆盖映射成立。
+- api.md 一致性（D1–D4）全 PASS：**D2 冻结流程阻塞项经 Q1 代拟提交 `52a59c3` 关闭**——api.md 升
+  v1.4（版本头/冻结范围/变更依据/§7 冻结记录），「审核鉴权（v1.4 起）」「本人限制（v1.4 起）」
+  版本归属修正，升版记录只增不改，README 状态列同步；D1 变更内容与代码实际行为逐项一致。
+- 文档对应性（E1–E4）：`.env.example` 仅占位值无密钥；B1 交付说明 §9.1 交接清单严格落地；
+  PR 描述未含 pytest 计数，以审查评论补记；合并记录本节为合并后追加（草稿随本轮入库）。
+- 安全红线 PASS：无密钥/Token 入库（`.env.example` 逐行核对）；console 邮件模式仅测试夹具与
+  隔离冒烟脚本；凭证/验证码原值不落日志（B1 脱敏邮箱日志）；客户端自报身份字段无效。
+- 非阻塞意见（COMMENTS，gh review 留痕）：① `mentors.py` 中 `require_identity` 同时声明于路由
+  `dependencies` 与函数参数（依赖缓存保证一致，无行为影响，可后续清理）；② TEST-GAP：业务
+  接口在来源白名单配置缺失时的 503 无专项用例（B1 已覆盖认证接口侧），入验收期/backlog；③
+  测试基座确定性本地值（如 `local-test-token`）仅测试代码、非真实凭证，可接受。
+
+### 2.3 合并门槛测试证据（Q1 本机复跑，2026-11-18）
+
+| 项 | 结果 |
+|---|---|
+| G1 全量 pytest | **152 passed, 0 failed, 0 skipped**，两次复跑一致（干净库 `mentor_db_b2_g1_20261118`，Docker pgvector/pgvector:pg16 0.0.0.0:55433，trust） |
+| G2 配置就绪自检 | 本机 `.env` 未配认证项 → 5 项预期提示（来源白名单 / HMAC×2 / 邮件 / `ADMIN_TOKEN` 各按能力 503），措辞与契约 §3.6 一致 |
+| G3 独立业务闭环冒烟 | **7 组全过**：游客 chat/submit 401；登录 + 新会话绑定 `user_id`；他人 403 无副作用·历史匿名 403·本人过期 410；伪造 Origin 403；提交者与审计为 `user:<UUID>` 且伪造字段无效；审核双凭证矩阵 + 本人限制先于幂等 + 操作者审计；公开输出无邮箱泄露 |
+| G4 mergeable | MERGEABLE / CLEAN（升版提交推送后复核） |
+
+环境：backend venv；G3 为不依赖 pytest 夹具的独立脚本（console 模式 + 确定性密钥 + 显式来源白名单，
+与 conftest 基座密钥不同源）；留证脱敏。
+
+### 2.4 合并后 main 冒烟（S1–S2，2026-11-18，合并后 1 小时内）
+
+- S1：干净库 `mentor_db_smoke_b2_20261118` 上 main（`e394584`）迁移 `20261101_0001 → 20261114_0002`
+  成功；库内 11 表（业务 5 + 认证 5 + `alembic_version`）。
+- S2：G3 七组闭环在 main 上重跑全过（`G3_SMOKE_OK 7 groups`），结果与分支一致。
+
+### 2.5 遗留事项（记录在此，后续跟踪）
+
+| # | 事项 | 后续方向 |
+|---|---|---|
+| L1 | C2：业务接口来源白名单配置缺失 503 无专项用例（V18 B2 侧 TEST-GAP） | 验收期补用例，Q1 复验 |
+| L2 | B1 既有 10 项 TEST-GAP、3 条 WARNING | 沿用 §1 L1/L4，归验收/fix 批次 |
+| L3 | 缺 `@pku.edu.cn` 测试邮箱 | A2 前置（沿用 §1 L2），11/17 验收期解决 |
+| L4 | C1：`mentors.py` `require_identity` 冗余声明 | 后续清理，不阻塞 |
+| L5 | issue #80 维持 OPEN | 合并≠验收；A4/A5/A6 复验排入验收执行期（Q1） |
+
+### 2.6 未覆盖声明
+
+F1/F2 前端（#81/#82）、真实 LLM/向量链路、目标机实机证据不在本 PR 范围，由对应任务负责。
+**合并 ≠ 验收**：正式判定以 `docs/process/phase3/acceptance.md` 的执行记录为准。
+
+---
+
+## §3 PR #90 F1 前端登录页（feature/p3-f1-login → main）
+
+### 3.1 基本信息
+
+- 范围：12 文件、+552/−4，纯前端——`/login` 登录页（`LoginView.vue`）、认证调用入口
+  `src/auth/`（`email.ts` 邮箱规范化/掩码、`index.ts` 发送与登录、`returnTo.ts` 统一回跳解析器）、
+  `request.ts`（`ApiError` 增可选 `data` 携带 `retry_after_seconds`）、样例模式补认证接口、
+  顶栏"登录"入口、路由注册、`tests/unit/auth.spec.ts`（14 用例）、`tests/login.spec.ts`（3 用例）。
+- 被审版本：`754c99f`（作者提交）+ Q1 补登 `d45f13a`（frontend_architecture.md 升 v0.5 +
+  升版记录 + README 状态列同步，冻结件升版流程）。
+- 合并提交：`419b226`（2026-11-18，merge commit）；合并基点：main `e394584` × 分支 `d45f13a`，
+  gh 复核 MERGEABLE/CLEAN。
+- 审查方式：以 `auth_contract.md` §5.1–5.3 为权威逐条对齐（code-review 五车道；
+  审查画像 `REVIEW.md` FOUND_AND_USED）+ 合并门槛测试（G1–G4）+ 合并后冒烟（S1–S2）。
+- 决策记录（2026-11-18，温昊麟确认四项）：commit `Co-authored-by: Cursor` 尾注接受不处理不注明；
+  frontend_architecture.md 由 Q1 起草补登；G3 真实联调为合并门槛；issue #81 归属（汪奕成=Jimmy Wang）无需修改。
+
+### 3.2 审查结论（APPROVE_WITH_COMMENTS，Q1）
+
+- R1–R12 全部 PASS：邮箱规范化（前端严于后端、服务端权威）、调用签名（同源 credentials、
+  响应形状二次校验）、改邮箱清理/迟到响应取消（generation + AbortController，全 src 零存储写入）、
+  发送成功文案逐字一致/失败不误报、回跳白名单矩阵（`//evil`、`/%2F%2F`、`/login` 循环等 12 例）、
+  样例模式互斥不自动降级、身份确认后才导航（换号提示先退出）、无半成品接口外泄、
+  错误文案与后端 `MSG_*` 逐字一致、防重复互斥、既有用例零回归、V 编号覆盖（F2 缺口单列）。
+- 2 条 WARNING（不阻塞）：PR body 测试计数缺失（已以 PR 评论补记）；frontend_architecture.md
+  未随动（已随合并闭环）。
+- 红线全 PASS：无密钥入库；凭据不落库/日志/URL/存储（rg 0 命中 + 测试断言）；
+  样例模式明示且仅离线；无身份自报。
+
+### 3.3 合并门槛测试证据（Q1 复跑，2026-11-18）
+
+| 项 | 结果 |
+|---|---|
+| G1 前端全量 | type-check 0 错误；vitest **5 文件 41 用例全过**；playwright e2e **24/24**（新增 login 3 用例 + 既有 21 零回归）；`npm run build` 通过 |
+| G2 样例模式冒烟 | 12/12（文案逐字、脱敏、冷却禁用、改邮箱清理、回跳、URL 不含码） |
+| G3 真实后端联调（本地 console 邮件） | 17/17 断言：发送 200/429（`retry_after_seconds=60`）/错码 400 文案逐字一致、登录回跳 `/mentors`、`/me` 本人；Set-Cookie 以 curl 独立旁证（`HttpOnly; Max-Age=86400; Path=/api; SameSite=lax`）；游客 `/me` 401 文案一致 |
+| G4 基点差 | MERGEABLE / CLEAN（docs 提交推送后重查） |
+
+环境：Win11 / Node 22 / Edge headless（`PW_CHANNEL=msedge`）；Docker pg16+pgvector（55433）
+干净库 `mentor_db_f1_g3_20261118`，迁移至 head；测试邮箱均为脱敏别名，console outbox 取码。
+
+### 3.4 合并后 main 冒烟（S1–S2，2026-11-18，合并后 1 小时内）
+
+- git 直连间歇不通，无法 `git pull`；以本地 `--no-commit` 试合并构造与 GitHub 合并提交
+  同树工作区（main `e394584` × `d45f13a`，自动合并无冲突），冒烟后已 abort，未产生本地提交。
+- S1：集成树 `npm run build` 通过（type-check + vite build）。
+- S2：G2 样例冒烟 12/12 通过；G3 真实联调服务端序列重跑一致
+  （email-code 200→429→login 400→login 200→mentors 200→/me 200）。
+- 本地 main 落后 origin/main（`419b226`），待网络恢复后 `git pull --ff-only` 同步。
+
+### 3.5 遗留事项（记录在此，后续跟踪）
+
+| # | 事项 | 后续方向 |
+|---|---|---|
+| L1 | A7/V12/V13/V19/V23 大部分判据缺口 | 待 P3-F2（issue #82，登录态/守卫/401/退出/多标签）交付后按 acceptance.md 验收；F2 复用 `src/auth` 与 `returnTo.ts` |
+| L2 | 11/19 演示口径：登录回跳后暂无"已登录"状态展示 | 彩排话术与 R1 对齐；不临时加功能 |
+| L3 | ~~PR #91（B2）合并记录条目未追加~~ | 已于 2026-11-18 补录为 §2（本记录按合并时间序重排：#88 → #91 → #90） |
+| L4 | 缺 `@pku.edu.cn` 后缀测试邮箱 | 沿用 #88 轮遗留，A2 前解决 |
+
+### 3.6 未覆盖声明
+
+F2 前端登录态与协调、B1/B2 后端行为本身的验收、真实环境（阿里云）回归，
+均不在本 PR 范围。**合并 ≠ 验收**：正式判定以 `docs/process/phase3/acceptance.md` 为准。
+
+---
