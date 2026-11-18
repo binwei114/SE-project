@@ -166,3 +166,15 @@ class RetrySelectionTest(unittest.TestCase):
         self._run()
         calls = self._run(retry_network=True)
         self.assertEqual(calls, 0)
+
+
+class EmailPickingTest(unittest.TestCase):
+    def test_generic_footer_mailbox_is_skipped(self):
+        from tools.mentor_agent import fields
+        text = '黄雨 研究员 电子邮箱：hy@pku.edu.cn 版权所有 webmaster@pku.edu.cn'
+        value, _ = fields.find_email(text)
+        self.assertEqual(value, 'hy@pku.edu.cn')
+
+    def test_only_generic_mailbox_yields_nothing(self):
+        from tools.mentor_agent import fields
+        self.assertEqual(fields.find_email('请联系 webmaster@pku.edu.cn')[0], None)

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import urlsplit
 
-from tools.mentor_collector.extract import profile_fields
+from tools.mentor_collector.extract import page_text, profile_fields
 from tools.mentor_collector.fetch import FetchError, Fetcher
 from tools.mentor_collector.images import restore_images
 
@@ -82,7 +82,11 @@ def _extract(person: Dict[str, Any], page: Dict[str, Any], ctx, gateway, fill_on
         base = restore_images(page['soup'], base, fetcher=ctx.fetcher, output=ctx.output,
                               model=gateway, failures=person['failures'])
         fields_map, proofs = profile_fields(page['soup'], base)
-        fields.apply(person, fields_map, proofs, fill_only=fill_only)
+        # 图片里的邮箱是在 restore_images 里被替换成文字的，必须重新取文本，
+        # 否则用的还是替换前的 page['text']，图片邮箱会整个丢掉。
+        refreshed = page_text(page['soup'])
+        fields.apply(person, fields_map, proofs, fill_only=fill_only,
+                     text=refreshed, url=page['url'], collected_at=ctx.now)
     fields.contacts(person, page['text'], page['url'], ctx.now)
     if page.get('basis') and page['basis'] != 'static':
         result_mod.trace(person, 'access_ladder', page['basis'])
@@ -116,7 +120,7 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
         found = discover.discover(
             person, entry_page, fetcher=ctx.fetcher, searcher=searcher, gateway=gateway,
             known_emails=_emails(person), entry_url=person['entry_url'],
-            max_candidates=ctx.max_candidates)
+            max_candidates=ctx.max_candidates, english=ctx.english)
         if found['homepage']:
             home = found['homepage']
             person['homepage'] = {'url': home['url'], 'basis': home['basis'],
@@ -212,7 +216,8 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
               fetcher=None, make_gateway=None, openalex: bool = True, resume: bool = True,
               limit: Optional[int] = None, opener=None, now: Optional[str] = None,
               retry_failed: bool = False, make_searcher=None,
-              max_candidates: int = 4, retry_network: bool = False) -> Dict[str, Any]:
+              max_candidates: int = 4, retry_network: bool = False,
+              english: bool = True) -> Dict[str, Any]:
     output_path = Path(output)
     people_dir = output_path / 'people'
     people_dir.mkdir(parents=True, exist_ok=True)
@@ -223,6 +228,7 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
     ctx.make_gateway = make_gateway
     ctx.make_searcher = make_searcher
     ctx.max_candidates = max_candidates
+    ctx.english = english
     ctx.openalex = openalex
     ctx.opener = opener
     ctx.now = now or _now()

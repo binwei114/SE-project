@@ -172,6 +172,25 @@ class QwenProviderTest(unittest.TestCase):
         self.assertEqual(provider.search('q'), [])
 
 
+class EnglishNameTest(unittest.TestCase):
+    def test_two_orders_for_single_surname(self):
+        names = search_providers.english_names('王腾蛟')
+        self.assertEqual(names, ['Tengjiao Wang', 'Wang Tengjiao'])
+
+    def test_compound_surname(self):
+        self.assertEqual(search_providers.english_names('欧阳锋'),
+                         ['Feng Ouyang', 'Ouyang Feng'])
+
+    def test_english_query_has_no_quotes(self):
+        query = search_providers.english_queries('曹东刚')[0]
+        self.assertNotIn('"', query)
+        self.assertIn('Donggang Cao', query)
+        self.assertIn('Peking University', query)
+
+    def test_empty_name_yields_no_query(self):
+        self.assertEqual(search_providers.english_queries(''), [])
+
+
 class QueryPlanTest(unittest.TestCase):
     def test_plan_has_generic_and_site_query(self):
         queries = search_providers.queries_for('黄雨', '软件与微电子学院')

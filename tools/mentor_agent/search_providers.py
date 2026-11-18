@@ -296,6 +296,46 @@ class QwenProvider(SearchProvider):
         return normalize_results([{'url': url} for url in extract_urls(text, limit=limit)], limit)
 
 
+COMPOUND_SURNAMES = (
+    '欧阳', '司马', '上官', '诸葛', '东方', '皇甫', '尉迟', '公孙', '慕容', '长孙',
+    '宇文', '司徒', '司空', '夏侯', '令狐', '端木', '独孤', '南宫', '西门', '百里',
+    '呼延', '闻人', '澹台', '公冶', '宗政', '濮阳', '淳于', '单于', '太叔', '申屠',
+)
+
+
+def english_names(name: str) -> List[str]:
+    """把中文名转成两种英文写法：`Given Surname` 与 `Surname Given`。
+
+    英文主页和论文署名两种顺序都有（`Donggang Cao` vs `Wang Tengjiao`），都值得试。
+    pypinyin 缺失时返回空列表，英文回退优雅关闭。
+    """
+    try:
+        from pypinyin import lazy_pinyin
+    except ImportError:
+        return []
+    if not name or len(name) < 2:
+        return []
+    surname = name[:2] if name[:2] in COMPOUND_SURNAMES else name[:1]
+    given = name[len(surname):]
+    syllables = lazy_pinyin(name)
+    if not syllables:
+        return []
+    surname_pinyin = syllables[:len(surname)]
+    given_pinyin = syllables[len(surname):] or surname_pinyin
+    given_text = ''.join(given_pinyin).capitalize()
+    surname_text = ''.join(surname_pinyin).capitalize()
+    forms = ['%s %s' % (given_text, surname_text), '%s %s' % (surname_text, given_text)]
+    return [form for form in dict.fromkeys(forms) if form.strip()]
+
+
+def english_queries(name: str) -> List[str]:
+    """英文回退查询。实测博查对引号很敏感，带引号会返回 0 条，所以不加引号。"""
+    forms = english_names(name)
+    if not forms:
+        return []
+    return ['%s Peking University' % forms[0]]
+
+
 def queries_for(name: str, unit: str) -> List[str]:
     """查询计划固定两条，兼顾召回与引擎配额。
 

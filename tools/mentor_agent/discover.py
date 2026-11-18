@@ -68,7 +68,8 @@ def _homepage_rank(url: str, item: Dict[str, Any]):
 
 def discover(person: Dict[str, Any], entry_page: Optional[Dict[str, Any]], *, fetcher,
              searcher=None, gateway=None, known_emails: Sequence[str] = (),
-             entry_url: Optional[str] = None, max_candidates: int = 4) -> Dict[str, Any]:
+             entry_url: Optional[str] = None, max_candidates: int = 4,
+             english: bool = True) -> Dict[str, Any]:
     """返回 {'homepage': {...}|None, 'candidates': [...], 'failures': [...]}。"""
     candidates: List[Dict[str, Any]] = []
     failures: List[Dict[str, Any]] = []
@@ -121,28 +122,41 @@ def discover(person: Dict[str, Any], entry_page: Optional[Dict[str, Any]], *, fe
     if searcher is None:
         return {'homepage': None, 'candidates': candidates, 'failures': failures}
 
-    urls: List[str] = []
-    for query in search_providers.queries_for(person['name'], person['unit']):
-        try:
-            results = searcher.search(query, limit=max_candidates)
-        except search_providers.SearchError as error:
-            failures.append({'url': None, 'error_type': 'search_' + error.status,
-                             'action': 'manual_review'})
-            continue
-        for item in results:
-            if item['url'] not in urls:
-                urls.append(item['url'])
-        if len(urls) >= max_candidates * 2:
-            break
+    def collect(queries: List[str]) -> List[str]:
+        urls: List[str] = []
+        for query in queries:
+            try:
+                results = searcher.search(query, limit=max_candidates)
+            except search_providers.SearchError as error:
+                failures.append({'url': None, 'error_type': 'search_' + error.status,
+                                 'action': 'manual_review'})
+                continue
+            for item in results:
+                if item['url'] not in urls:
+                    urls.append(item['url'])
+            if len(urls) >= max_candidates * 2:
+                break
+        return urls
 
-    verified: List[Dict[str, Any]] = []
-    for url in urls[:max_candidates * 2]:
-        if search.is_scholar(url):
-            candidates.append({'url': url, 'reason': 'scholar_profile', 'basis': 'scholar_fallback'})
-            continue
-        found = try_url(url, basis='search_verified', tier='T3', official=False)
-        if found:
-            verified.append(found)
+    def verify_all(urls: List[str]) -> List[Dict[str, Any]]:
+        verified: List[Dict[str, Any]] = []
+        for url in urls[:max_candidates * 2]:
+            if search.is_scholar(url):
+                candidates.append({'url': url, 'reason': 'scholar_profile',
+                                   'basis': 'scholar_fallback'})
+                continue
+            found = try_url(url, basis='search_verified', tier='T3', official=False)
+            if found:
+                verified.append(found)
+        return verified
+
+    verified = verify_all(collect(search_providers.queries_for(person['name'], person['unit'])))
+
+    # 中文搜不到时换英文名再试一次：不少教师的英文主页排在中文查询结果之外。
+    if not verified and english:
+        english_queries = search_providers.english_queries(person['name'])
+        if english_queries:
+            verified = verify_all(collect(english_queries))
 
     if verified:
         # 同一个人的多个页面里，"最像主页"的那个通常是路径最浅、姓名在标题里的那个：

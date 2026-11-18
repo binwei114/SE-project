@@ -94,6 +94,7 @@ def main(argv=None, *, sender=None) -> int:
     run.add_argument('--fetch-timeout', type=float, default=25.0, help='单次请求超时（秒）')
     run.add_argument('--fetch-retries', type=int, default=1, help='失败重试次数')
     run.add_argument('--max-candidates', type=int, default=4, help='每人最多验证的主页候选数')
+    run.add_argument('--no-english', action='store_true', help='中文搜不到时不尝试英文名')
     run.add_argument('--search', choices=['bocha', 'searxng', 'qwen', 'none'],
                      help='搜索供应商，默认读 SEARCH_PROVIDER')
     run.add_argument('--search-key', help='博查等需要密钥的搜索服务')
@@ -178,7 +179,7 @@ def main(argv=None, *, sender=None) -> int:
                       openalex=not args.no_openalex, resume=not args.no_resume,
                       limit=args.limit, retry_failed=args.retry_failed,
                       max_candidates=args.max_candidates,
-                      retry_network=args.retry_network)
+                      retry_network=args.retry_network, english=not args.no_english)
     print('完成 %d 条：%s' % (index['sample_count'], index['status_counts']))
     print('报告：%s/report.md' % args.output)
     return 0
