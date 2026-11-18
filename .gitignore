@@ -1,1 +1,10 @@
 /.sandbox-tmp
+.DS_Store
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+/collection_output/
+/frontend/public/pilot/
