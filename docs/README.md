@@ -76,7 +76,15 @@
 | 路径 | 内容 |
 |---|---|
 | `docs/deliverables/phase1/assets/课堂报告PPT.pptx` | 第一阶段课堂报告课件 |
-| `docs/deliverables/phase2/` | 第二阶段课堂报告 PPT（待产出） |
+| `docs/deliverables/phase2/第二阶段课堂汇报-20261112.pdf` | 第二阶段课堂报告（24 页，提交版；同目录 HTML 为源） |
+| `docs/deliverables/phase2/第二阶段课堂汇报-20261112.html` | 第二阶段课堂报告离线源（单文件，截图内嵌） |
+| `docs/deliverables/phase2/第二阶段课堂汇报-补充清单与讲稿.md` | 逐页讲稿、证据索引与实机演示提纲 |
+| `docs/deliverables/phase2/面向对象分析设计文档最终版.docx` | 课程提交件《面向对象分析设计文档》（2026-11-15） |
+| `docs/deliverables/phase2/ooa-ood/design-figures/` | 设计图源：设计类图、会话与提交点、RAG 六步、设计包图 |
+| `docs/deliverables/phase2/ooa-ood/html-figures/` | 从 11/12 汇报 HTML 抽取的 14 张图源 |
+| `docs/deliverables/phase2/ppt-assets/甘特图.png` | 阶段二执行甘特图 |
+| `docs/deliverables/phase2/ppt-assets/项目Backlog.png` | 产品 Backlog |
+| `docs/deliverables/phase2/ppt-assets/项目Kanban.png` | 任务看板快照（2026-11-11） |
 
 ## 7. `docs/process/` 过程记录
 
@@ -100,6 +108,8 @@
 | `docs/process/phase2/2026-11-09-p2-12-server-usage.md` | 服务器使用手册（登录/访问/.env 详解/服务管理/前后端更新流程/重灌/失败恢复） | v1.0（2026-11-09，只增不改） |
 | `docs/process/phase2/acceptance_record.md` | 第二阶段验收索引与总判定（按轮次指向各日期记录） | 随轮次追加；第一轮 2026-11-10 |
 | `docs/process/phase2/2026-11-10-acceptance-record.md` | 第一轮初步验收：A1–A10 判定、复跑明细、缺陷与未关闭项 | v1.0（2026-11-10，只增不改） |
+| `docs/process/phase2/ai报告.md` | AI 使用报告（分析设计阶段）：工具与方式、评审机制、两个修正案例 | 2026-11-15 |
+| `docs/process/phase2/ai报告.pdf` | 同上，PDF 版 | 2026-11-15 |
 | `docs/process/phase2/evidence/acceptance/2026-11-10/` | 第一轮验收原始输出（pytest、F1/F4 脚本、契约样本、A6、429/503、前端四套、Kanban 快照与页面截图） | 2026-11-10，只增不改 |
 | `docs/process/phase3/acceptance.md` | 第三阶段验收标准（A1–A10） | **v0.4 草案**（2026-11-15，Q1 维护；待评审，未冻结未执行） |
 | `docs/process/phase3/branch-merge-record.md` | 第三阶段分支合并记录（§1 = PR #88 B1 后端认证） | 只增不改；2026-11-15 #88 合并建立 |
@@ -124,7 +134,7 @@
 4. **部署**：A6 环境已确认（PAI-DSW x86_64 无 Docker）；`scripts/bootstrap_pg.sh` 已提供，实机编译/启动证据待补。
 5. **测试**：无 CI；`backend/tests/` 已落地 pytest（chat 会话/错误码/频控，2026-11-02；RAG 服务单元测试，2026-11-03），其余接口随接线补；数据层另有 `python -m app.db.preflight` 与 `python -m app.db.selfcheck` 两个 CLI 冒烟入口（见 `backend/README.md`）。
 6. **数据层接线**：`backend/app/db`（ORM/迁移/种子/预检）已落地并通过本地复跑；chat 路由已接数据库并接入 RAG 管线（2026-11-03，向量检索走 `PgVectorStore`），`mentors` 路由仍用内存示例数据；接口级证据（`api.md` 附录 A）待补。
-7. **第二阶段材料仍缺**：课堂报告 PPT、AI 使用报告、甘特图阶段二更新、两个核心功能的演示证据（F1 完整 + F4 API 闭环；清单见 `项目开发指南.md` 第 5 节）。
+7. **第二阶段材料**：课堂报告 PDF/HTML、AI 使用报告、阶段二甘特图、Backlog/Kanban、OOAD 文档均已入库；演示证据见 A8 验收记录；OOAD 的设计顺序图、状态图、包图按组内口径不做。
 8. **审核页**：本期不做 `/admin/review`；审核用 API 脚本/curl 演示，`frontend_architecture.md` 已移除该页。
 
 ## 2026-11-04 新增交付索引
