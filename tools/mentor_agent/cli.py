@@ -105,6 +105,10 @@ def main(argv=None, *, sender=None) -> int:
     build.add_argument('--entrances', required=True)
     build.add_argument('--output', required=True)
 
+    preview = commands.add_parser('preview', help='把批次结果渲染成 HTML 预览')
+    preview.add_argument('--batch', required=True)
+    preview.add_argument('--output')
+
     probe = commands.add_parser('search', help='探测搜索供应商是否可用')
     probe.add_argument('--query', required=True)
     probe.add_argument('--limit', type=int, default=8)
@@ -120,6 +124,12 @@ def main(argv=None, *, sender=None) -> int:
             sample = sample_module.build(json.load(handle))
         sample_module.write(sample, args.output)
         print('样本 %d 条 → %s' % (len(sample['people']), args.output))
+        return 0
+
+    if args.command == 'preview':
+        from . import preview as preview_module
+        target = preview_module.render(args.batch, args.output)
+        print('已生成 %s' % target)
         return 0
 
     if args.command == 'search':
