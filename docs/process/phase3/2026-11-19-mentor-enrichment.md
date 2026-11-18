@@ -117,31 +117,74 @@ SearXNG、模型内置搜索三种适配器。换搜索不影响抓取与证据�
   候选几乎都是他校同名者。语言不是杠杆，候选质量才是。
 - **独立人工复核未做**：913 人的字段与来源需要组员逐条核对，机器结果不能充当复核人。
 
-## 7. 怎么跑
+## 7. 依赖的 API 平台（都可替换）
+
+工具本身不绑定任何一家服务，只有两个外部依赖，都通过 `.env` 配置：
+
+| 用途 | 当前使用 | 环境变量 | 能不能换 |
+| --- | --- | --- | --- |
+| 模型（图片邮箱识别、截图 OCR） | 千问兼容接口，`qwen3.5-flash` | `API_KEY`、`QWEN_URL`、`QWEN_MODEL` | 任何 OpenAI 兼容服务，改三行配置即可 |
+| 搜索（发现个人主页） | 博查 Web Search API | `BOCHA_KEY` | 自建 SearXNG、模型内置搜索，或自己写适配器 |
+
+**模型只做一件重活**：识别邮箱里被换成图片的 `@`、以及渲染后仍读不出的正文截图。
+字段抽取全部是正则与 CSS 选择器，不烧模型。975 条全量只用了 182 次模型调用。
+
+**搜索是可插拔的**。`tools/mentor_agent/search_providers.py` 里只约定
+`search(query, limit) -> [{url, title, snippet}]`，已实现三种：
+
+| 供应商 | 配置 | 特点 |
+| --- | --- | --- |
+| 博查 | `SEARCH_PROVIDER=bocha` + `BOCHA_KEY` | 返回结构化 URL，最稳；¥0.036/次，新用户 1000 次免费 |
+| SearXNG | `SEARCH_PROVIDER=searxng` + `SEARCH_URL` | 自建免费，但免费引擎容易被限流，需要自己开 JSON 输出 |
+| 模型内置 | `SEARCH_PROVIDER=qwen` | 只给网页文本不给 URL，覆盖差，仅作保底 |
+
+接入新的搜索服务只要继承 `SearchProvider` 实现 `search()`，在 `build()` 里注册，
+再在 CLI 的 `--search` 选项加上名字；抓取、验证、证据规则完全不用动。
+
+## 8. 部署与运行
+
+推荐 Python 3.11（3.8 也能跑基础功能，但 Playwright 与 PyMuPDF 的可选依赖装不上）。
 
 ```sh
-# 依赖
+# 1. 依赖
+python3.11 -m venv .venv
 .venv/bin/python -m pip install -r tools/mentor_collector/requirements.txt
-python3.11 -m pip install pypinyin                      # 英文名回退（可选）
-python3.11 -m playwright install chromium               # 渲染回退（可选）
+.venv/bin/python -m pip install pypinyin                      # 英文名回退（可选）
+.venv/bin/python -m pip install -r tools/mentor_collector/requirements-optional.txt
+.venv/bin/python -m playwright install chromium               # 渲染回退（可选）
 
-# 全量目录 → 样本清单
+# 2. 配置：复制示例后填入自己的 key，.env 已被忽略，不会入库
+cp .env.example .env
+
+# 3. 全量批次
 python -m tools.mentor_agent.sample \
   --entrances collection_output/entrances-complete/entrances.json \
   --output tools/mentor_agent/samples.all.json --all
 
-# 补全
-python -m tools.mentor_agent run --samples tools/mentor_agent/samples.all.json \
-  --output collection_output/enrichment-all --workers 16 --max-candidates 2 \
-  --search bocha --no-openalex
+python -m tools.mentor_agent run \
+  --samples tools/mentor_agent/samples.all.json \
+  --output collection_output/enrichment-all \
+  --workers 16 --max-candidates 2 --search bocha --no-openalex
 
-# 结果渲染成可复核的 HTML
+# 4. 结果渲染成可复核的 HTML（自包含，双击即开）
 python -m tools.mentor_agent preview --batch collection_output/enrichment-all
+
+# 5. 测试
+python -m unittest discover -s tests -t .
 ```
 
-配置写在 `.env`（不提交）：`API_KEY` / `QWEN_URL`（模型，用于图片识别）、
-`BOCHA_KEY`（搜索）。示例见 `.env.example`。测试：
+产出结构：
 
-```sh
-python -m unittest discover -s tests -t .   # 111 项
 ```
+<批次>/
+├── people/<学院>__<姓名>.json   # 每人一个原子结果，可单独复核、可断点续跑
+├── evidence/                    # 图片等原始材料
+├── search_cache.json            # 查询缓存，重跑不重复计费
+├── index.json                   # 批次索引与归并结果
+├── report.md                    # 复核报告：人物表、待人工、未采信候选
+├── acceptance.json              # 6 条硬门槛 + 软指标
+└── preview.html                 # 可视化复核页
+```
+
+975 条在 16 并发下约 70 分钟跑完；中断后重跑会自动跳过已完成的人，
+`--retry-failed` 只重跑失败或空白的人，`--retry-network` 只重跑网络类失败的人。
