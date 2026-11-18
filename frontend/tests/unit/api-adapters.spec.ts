@@ -56,6 +56,7 @@ test('submission and chat use their respective timeout budgets without automatic
     init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
   }))
   vi.stubGlobal('fetch', fetch)
+  await loginTestUser()
   const submit = expect(submitMentor({ name: '虚构导师', title: '教授', college: '测试学院', research_directions: ['人工智能'] })).rejects.toMatchObject({ kind: 'timeout' })
   await vi.advanceTimersByTimeAsync(30_000)
   await submit

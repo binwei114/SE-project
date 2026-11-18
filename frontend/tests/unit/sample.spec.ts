@@ -40,6 +40,7 @@ test('sample list and detail share stable numeric mentor IDs', async () => {
 test('sample submission is explicitly not stored or published', async () => {
   vi.stubEnv('MODE', 'sample')
   const before = await fetchMentors()
+  await loginTestUser()
   const submitted = await submitMentor({ name: '虚构样例提交', title: '教授', college: '测试学院', research_directions: ['人工智能'] })
   expect(submitted.status).toBe('pending')
   expect(submitted.message).toContain('不入库')
