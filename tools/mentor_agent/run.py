@@ -21,7 +21,7 @@ from tools.mentor_collector.extract import profile_fields
 from tools.mentor_collector.fetch import FetchError, Fetcher
 from tools.mentor_collector.images import restore_images
 
-from . import acceptance, discover, fields, gate, merge, overrides, pages, papers, report
+from . import acceptance, deep, discover, fields, gate, merge, overrides, papers, report
 from . import result as result_mod
 from .gateway import Budget, BudgetExhausted, Gateway
 
@@ -76,27 +76,29 @@ def _dedupe(items: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-def _extract(person: Dict[str, Any], page: Dict[str, Any], ctx) -> None:
-    base = {'url': page['url'], 'collected_at': ctx.now}
-    base = restore_images(page['soup'], base, fetcher=ctx.fetcher, output=ctx.output,
-                          model=ctx.gateway, failures=person['failures'])
-    fields_map, proofs = profile_fields(page['soup'], base)
-    fields.apply(person, fields_map, proofs)
+def _extract(person: Dict[str, Any], page: Dict[str, Any], ctx, gateway) -> None:
+    if page.get('soup') is not None:
+        base = {'url': page['url'], 'collected_at': ctx.now}
+        base = restore_images(page['soup'], base, fetcher=ctx.fetcher, output=ctx.output,
+                              model=gateway, failures=person['failures'])
+        fields_map, proofs = profile_fields(page['soup'], base)
+        fields.apply(person, fields_map, proofs)
     fields.contacts(person, page['text'], page['url'], ctx.now)
+    if page.get('basis') and page['basis'] != 'static':
+        result_mod.trace(person, 'access_ladder', page['basis'])
 
 
 def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
     person = result_mod.new_person(sample)
     person['status'] = 'running'
     gateway = ctx.make_gateway() if ctx.make_gateway else None
-    ctx.gateway = gateway
     entry_page = None
     exhausted = False
 
     try:
         if person['entry_url']:
             try:
-                entry_page = pages.read(ctx.fetcher, person['entry_url'])
+                entry_page = deep.deep_read(person['entry_url'], fetcher=ctx.fetcher, gateway=gateway)
                 result_mod.trace(person, 'entry_page', entry_page['url'])
             except FetchError as error:
                 result_mod.failure(person, person['entry_url'], error.status)
@@ -108,7 +110,7 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
             return person
 
         if entry_page:
-            _extract(person, entry_page, ctx)
+            _extract(person, entry_page, ctx, gateway)
 
         found = discover.discover(
             person, entry_page, fetcher=ctx.fetcher, gateway=gateway,
@@ -150,7 +152,7 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
         result_mod.trace(person, 'budget_exhausted')
     except Exception as error:  # 单人异常不拖垮整批
         result_mod.failure(person, None, 'agent_' + type(error).__name__)
-        result_mod.trace(person, 'exception', type(error).__name__)
+        result_mod.trace(person, 'exception', '%s: %s' % (type(error).__name__, error))
 
     if gateway is not None:
         person['model_calls'] = gateway.budget.used
@@ -163,7 +165,8 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
     overrides.attach(person, ctx.overrides_dir, ctx.override_state)
 
     if person['status'] == 'running':
-        if exhausted or (person['failures'] and not _has_content(person)):
+        blocking = [f for f in person['failures'] if not str(f.get('error_type', '')).startswith('openalex_')]
+        if exhausted or (blocking and not _has_content(person)):
             person['status'] = 'manual'
         elif not _has_content(person):
             person['status'] = 'empty'
@@ -204,7 +207,6 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
     ctx.fetcher = SharedFetcher(fetcher or Fetcher(delay=1.0))
     ctx.output = output_path
     ctx.make_gateway = make_gateway
-    ctx.gateway = None
     ctx.openalex = openalex
     ctx.opener = opener
     ctx.now = now or _now()

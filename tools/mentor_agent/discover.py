@@ -9,7 +9,9 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import urljoin, urlsplit
 
-from . import pages, search, verify
+from tools.mentor_collector.fetch import FetchError
+
+from . import deep, pages, search, verify
 
 GENERIC_ANCHORS = {
     '北京大学', '北大', '学校主页', '返回首页', '首页', 'English', 'English Version',
@@ -18,34 +20,40 @@ GENERIC_ANCHORS = {
 GENERIC_HOSTS = {'www.pku.edu.cn', 'pku.edu.cn', 'news.pku.edu.cn', 'weibo.com', 'mp.weixin.qq.com'}
 
 
-def homepage_links(entry_page: Dict[str, Any], entry_url: str) -> List[str]:
-    """官网条目页上"明确链接的个人主页"：跨域或 /~user/ 形式，且锚文本不是通用导航。"""
+LABEL = re.compile(r'个人主页|课题组主页|主页|Home ?Page|Homepage|Personal', re.I)
+
+
+def homepage_links(entry_page: Dict[str, Any], entry_url: str) -> List[Dict[str, str]]:
+    """官网条目页上被明确标注为个人主页的链接。
+
+    只认页面自己写明"个人主页"的链接（含正文里的"个人主页：http://…"）。不按域名猜：
+    早期版本把所有外链当候选，结果把会议室系统、实验室主页也拉进来验证，纯属浪费抓取。
+    """
     soup = entry_page.get('soup')
-    if soup is None:
-        return []
-    entry_host = pages.host(entry_url)
-    found: List[str] = []
-    # 正文里的"个人主页：http://..."同样算官网明确链接
-    for match in re.finditer(r'(?:个人主页|课题组主页|主页|Homepage|Home ?Page)\s*[:：]\s*(https?://[^\s<>"\'）)】]+)',
+    found: List[Dict[str, str]] = []
+    seen = set()
+
+    for match in re.finditer(r'(?:个人主页|课题组主页|主页|Home ?Page|Homepage)\s*[:：]\s*(https?://[^\s<>"\'）)】]+)',
                              entry_page.get('text') or '', re.I):
         url = search.normalize(match.group(1))
-        if url and url not in found and urlsplit(url).netloc.lower() not in GENERIC_HOSTS:
-            found.append(url)
+        if url and url not in seen and urlsplit(url).netloc.lower() not in GENERIC_HOSTS:
+            seen.add(url)
+            found.append({'url': url, 'label': match.group(0)[:60]})
+
+    if soup is None:
+        return found[:2]
     for anchor in soup.find_all('a', href=True):
         text = anchor.get_text(' ', strip=True)
-        if text in GENERIC_ANCHORS:
+        if not text or text in GENERIC_ANCHORS or not LABEL.search(text):
             continue
         url = search.normalize(urljoin(entry_url, anchor['href']))
-        if not url:
+        if not url or url in seen:
             continue
         host = urlsplit(url).netloc.lower()
         if host in GENERIC_HOSTS or re.match(r'^\d+\.\d+\.\d+\.\d+', host):
             continue
-        if host == entry_host and '/~' not in urlsplit(url).path:
-            continue
-        if url == entry_url or url in found:
-            continue
-        found.append(url)
+        seen.add(url)
+        found.append({'url': url, 'label': text})
         if len(found) >= 2:
             break
     return found
@@ -61,7 +69,7 @@ def discover(person: Dict[str, Any], entry_page: Optional[Dict[str, Any]], *, fe
     def try_url(url: str, *, basis: str, tier: str, official: bool) -> Optional[Dict[str, Any]]:
         result = verify.verify_candidate(
             url, name=person['name'], unit=person['unit'], fetcher=fetcher,
-            known_emails=known_emails, official_link=official)
+            known_emails=known_emails, official_link=official, gateway=gateway)
         if result['ok']:
             return {
                 'url': result['url'],
@@ -80,10 +88,28 @@ def discover(person: Dict[str, Any], entry_page: Optional[Dict[str, Any]], *, fe
         return None
 
     if entry_page and entry_url:
-        for url in homepage_links(entry_page, entry_url):
-            found = try_url(url, basis='official_linked', tier='T2', official=True)
-            if found:
-                return {'homepage': found, 'candidates': candidates, 'failures': failures}
+        for link in homepage_links(entry_page, entry_url):
+            try:
+                page = deep.deep_read(link['url'], fetcher=fetcher, gateway=gateway)
+            except FetchError as error:
+                failures.append({'url': link['url'], 'error_type': error.status,
+                                 'action': 'manual_review'})
+                candidates.append({'url': link['url'], 'reason': error.status,
+                                   'basis': 'official_linked'})
+                continue
+            if not page['text'].strip():
+                candidates.append({'url': link['url'], 'reason': 'empty_page',
+                                   'basis': 'official_linked'})
+                continue
+            # T2 的身份依据是官网自己的标注，不要求目标页再出现中文姓名：
+            # 大量教师主页只有英文名（如 caodg.github.io 全站不出现"曹东刚"）。
+            return {'homepage': {
+                'url': page['url'], 'basis': 'official_linked', 'tier': 'T2',
+                'evidence': {'url': entry_url,
+                             'snippet': '官网条目页标注为个人主页：' + link['label'],
+                             'method': 'rule'},
+                'page': page,
+            }, 'candidates': candidates, 'failures': failures}
 
     if gateway is None:
         return {'homepage': None, 'candidates': candidates, 'failures': failures}

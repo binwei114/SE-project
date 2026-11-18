@@ -10,14 +10,14 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from tools.mentor_collector.fetch import FetchError
 
-from . import pages
+from . import deep, pages
 
 
 def verify_candidate(url: str, *, name: str, unit: str, fetcher,
                      known_emails: Sequence[str] = (),
-                     official_link: bool = False) -> Dict[str, Any]:
+                     official_link: bool = False, gateway=None) -> Dict[str, Any]:
     try:
-        page = pages.read(fetcher, url)
+        page = deep.deep_read(url, fetcher=fetcher, gateway=gateway)
     except FetchError as error:
         return {'ok': False, 'url': url, 'reason': error.status, 'evidences': []}
 

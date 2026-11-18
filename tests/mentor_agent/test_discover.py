@@ -99,6 +99,19 @@ class DiscoverTest(unittest.TestCase):
         self.assertEqual(found['homepage']['basis'], 'search_verified')
         self.assertEqual(found['homepage']['tier'], 'T3')
 
+    def test_unreachable_official_link_falls_through_to_search(self):
+        fetcher = FakeFetcher({'https://cs.pku.edu.cn/p.htm': ENTRY,
+                               'https://net.pku.edu.cn/~bkg/': HOME})
+        # 官网标注的主页抓不到时不能整条链路崩掉，应继续走搜索
+        fetcher.pages.pop('https://net.pku.edu.cn/~bkg/')
+        entry_page = pages.read(fetcher, 'https://cs.pku.edu.cn/p.htm')
+        gateway = FakeGateway(['https://other.org/bkg'])
+        found = discover.discover(PERSON, entry_page, fetcher=fetcher, gateway=gateway,
+                                  entry_url='https://cs.pku.edu.cn/p.htm')
+        self.assertIsNone(found['homepage'])
+        self.assertIn('http_404', [item['error_type'] for item in found['failures']])
+        self.assertEqual(found['candidates'][0]['basis'], 'official_linked')
+
     def test_scholar_profile_is_never_written_as_homepage(self):
         fetcher = FakeFetcher({'https://cs.pku.edu.cn/p.htm': '<html><body><h1>边凯归</h1></body></html>'})
         entry_page = pages.read(fetcher, 'https://cs.pku.edu.cn/p.htm')
