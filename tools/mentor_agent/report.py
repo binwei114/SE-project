@@ -25,11 +25,13 @@ def write(people: Sequence[Dict[str, Any]], output: Path, index: Dict[str, Any])
     lines.append('')
     lines.append('## 人物')
     lines.append('')
-    lines.append('| 姓名 | 单位 | 状态 | 闸门 | 个人主页 | 主页依据 | 邮箱 | 论文(主页/索引) | 调用 | 失败 |')
-    lines.append('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+    lines.append('| 姓名 | 单位 | 单位角色 | 状态 | 闸门 | 个人主页 | 主页依据 | 邮箱 | 论文(主页/索引) | 调用 | 失败 |')
+    lines.append('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
     for person in people:
-        lines.append('| %s | %s | %s | %s | %s | %s | %s | %d/%d | %d | %d |' % (
-            _cell(person['name']), _cell(person['unit']), _cell(person['status']),
+        lines.append('| %s | %s | %s | %s | %s | %s | %s | %s | %d/%d | %d | %d |' % (
+            _cell(person['name']), _cell(person['unit']),
+            '招生依托' if person.get('unit_role') == 'admissions_host' else '任职',
+            _cell(person['status']),
             _cell(person['gate']['status']), _cell(person['homepage']['url']),
             _cell(person['homepage']['basis']), _cell(person['email']['value']),
             len(person['papers_from_homepage']), len(person['papers_from_index']),

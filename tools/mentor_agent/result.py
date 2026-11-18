@@ -43,6 +43,7 @@ def new_person(sample: Dict[str, Any]) -> Dict[str, Any]:
         'name': sample['name'],
         'college_id': sample['college_id'],
         'unit': sample['unit'],
+        'unit_role': sample.get('unit_role', 'employer'),
         'entry_url': (sample.get('entry_urls') or [None])[0],
         'status': 'pending',
         'gate': {'status': 'unknown', 'quote': None, 'source_url': None},

@@ -17,6 +17,22 @@ import json
 import os
 from typing import Any, Dict, List, Sequence, Tuple
 
+ADMISSION_WORDS = ('硕士', '博士', '招生', '客座', '实践', '兼职', '双聘')
+
+
+def unit_role(directories) -> str:
+    """目录是师资名录还是招生/兼职名录。
+
+    软微的"电子信息博士""工程管理硕士"这些栏目是**招生导师名录**，里面有大量其他学院的
+    教师（例如校长龚旗煌）。PRD 要求任职单位与招生依托单位分开记录，这里先给记录打上标记。
+    """
+    for item in directories or []:
+        path = ' '.join(item.get('category_path') or [])
+        if any(word in path for word in ADMISSION_WORDS):
+            return 'admissions_host'
+    return 'employer'
+
+
 # (college_id, name)；同一姓名在不同学院各算一条目录记录，用于验证跨院系归并。
 CURATED: Sequence[Tuple[str, str]] = (
     ("computer", "边凯归"),
@@ -63,6 +79,7 @@ def build_all(entrances: Dict[str, Any]) -> Dict[str, Any]:
             'unit': entry['unit'],
             'entry_urls': list(entry.get('profile_urls', [])),
             'directories': list(entry.get('directories', [])),
+            'unit_role': unit_role(entry.get('directories')),
         })
     return {
         'schema_version': 1,

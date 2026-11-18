@@ -96,7 +96,8 @@ def _card(person: Dict[str, Any]) -> str:
 
     body = ''.join([
         _field('职称', (person.get('title') or {}).get('value')),
-        _field('单位', person.get('unit')),
+        _field('招生依托单位' if person.get('unit_role') == 'admissions_host' else '任职单位',
+               person.get('unit')),
         _field('研究方向', directions),
         _field('简介', (person.get('description') or {}).get('value')),
         '<div class="row"><span class="k">邮箱</span><span class="v">%s</span></div>' % (
