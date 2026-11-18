@@ -16,20 +16,17 @@ URL_PATTERN = re.compile(r'https?://[^\s<>"\'）)】\]]+')
 TRIM = '.,;:!?，。；：！？、'
 
 
+RULE = ('只输出搜索结果中原文出现过、可逐字复制的 http(s) 链接，每行一个，最多 3 个；'
+        '不要构造、拼接或推测网址；搜索结果里没有出现链接时就只输出 NONE。')
+
+
 def homepage_query(name: str, unit: str) -> str:
-    return (
-        '请搜索北京大学%s教师"%s"的公开个人主页或课题组主页。'
-        '只输出最可能的 3 个主页地址，每行一个完整 http(s) 链接，不要输出其他文字。'
-        '如果找不到，只输出 NONE。' % (unit, name)
-    )
+    return ('请搜索北京大学%s教师"%s"的公开个人主页或课题组主页。%s' % (unit, name, RULE))
 
 
 def profile_query(name: str, unit: str, clue: str = '') -> str:
-    return (
-        '请搜索北京大学%s教师"%s"的公开个人主页、Google Scholar 档案或常用论文列表页%s。'
-        '只输出最可能的 3 个地址，每行一个完整 http(s) 链接，不要输出其他文字。'
-        '如果找不到，只输出 NONE。' % (unit, name, clue)
-    )
+    return ('请搜索北京大学%s教师"%s"的公开个人主页、Google Scholar 档案或论文列表页%s。%s'
+            % (unit, name, clue, RULE))
 
 
 def extract_urls(text: str, limit: int = 3) -> List[str]:

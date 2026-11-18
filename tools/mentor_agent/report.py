@@ -60,6 +60,15 @@ def write(people: Sequence[Dict[str, Any]], output: Path, index: Dict[str, Any])
             lines.append('- %s — %s（%s）' % (_cell(item.get('url')), item.get('reason'), item.get('basis')))
         lines.append('')
 
+    empty = [p for p in people if p['status'] == 'empty']
+    lines.append('## 未采到任何内容（%d）' % len(empty))
+    lines.append('')
+    if not empty:
+        lines.append('无。')
+    for person in empty:
+        lines.append('- %s（%s）：条目页与搜索都没有可核实的字段' % (person['name'], person['unit']))
+    lines.append('')
+
     rejected = [p for p in people if p['gate']['status'] == 'reject']
     lines.append('## 闸门拦截（%d）' % len(rejected))
     lines.append('')

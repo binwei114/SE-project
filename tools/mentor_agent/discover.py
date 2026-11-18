@@ -25,6 +25,12 @@ def homepage_links(entry_page: Dict[str, Any], entry_url: str) -> List[str]:
         return []
     entry_host = pages.host(entry_url)
     found: List[str] = []
+    # 正文里的"个人主页：http://..."同样算官网明确链接
+    for match in re.finditer(r'(?:个人主页|课题组主页|主页|Homepage|Home ?Page)\s*[:：]\s*(https?://[^\s<>"\'）)】]+)',
+                             entry_page.get('text') or '', re.I):
+        url = search.normalize(match.group(1))
+        if url and url not in found and urlsplit(url).netloc.lower() not in GENERIC_HOSTS:
+            found.append(url)
     for anchor in soup.find_all('a', href=True):
         text = anchor.get_text(' ', strip=True)
         if text in GENERIC_ANCHORS:

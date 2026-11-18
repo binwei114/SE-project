@@ -21,7 +21,7 @@ from tools.mentor_collector.extract import profile_fields
 from tools.mentor_collector.fetch import FetchError, Fetcher
 from tools.mentor_collector.images import restore_images
 
-from . import acceptance, discover, fields, gate, merge, pages, papers, report
+from . import acceptance, discover, fields, gate, merge, overrides, pages, papers, report
 from . import result as result_mod
 from .gateway import Budget, BudgetExhausted, Gateway
 
@@ -160,9 +160,13 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
             if not any(f.get('error_type') == 'budget_exhausted' for f in person['failures']):
                 result_mod.failure(person, None, 'budget_exhausted')
 
+    overrides.attach(person, ctx.overrides_dir, ctx.override_state)
+
     if person['status'] == 'running':
         if exhausted or (person['failures'] and not _has_content(person)):
             person['status'] = 'manual'
+        elif not _has_content(person):
+            person['status'] = 'empty'
         else:
             person['status'] = 'done'
     return person
@@ -204,6 +208,15 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
     ctx.openalex = openalex
     ctx.opener = opener
     ctx.now = now or _now()
+    ctx.overrides_dir = output_path / 'manual_overrides'
+    ctx.overrides_dir.mkdir(parents=True, exist_ok=True)
+    state_path = output_path / 'override_state.json'
+    ctx.override_state = {}
+    if state_path.exists():
+        try:
+            ctx.override_state = json.loads(state_path.read_text(encoding='utf-8'))
+        except ValueError:
+            ctx.override_state = {}
     index_path = output_path / 'index.json'
     previous = None
     if index_path.exists():
@@ -219,10 +232,13 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
 
     def task(sample):
         path = people_dir / (result_mod.slug(sample['sample_id']) + '.json')
+        override_path = overrides.path_for(ctx.overrides_dir, sample['sample_id'])
         if resume and path.exists():
             try:
                 previous = result_mod.load(str(path))
-                if previous.get('status') in ('done', 'manual', 'skipped'):
+                stale_override = (override_path.exists()
+                                  and override_path.stat().st_mtime > path.stat().st_mtime)
+                if previous.get('status') in ('done', 'manual', 'skipped', 'empty') and not stale_override:
                     return previous
             except Exception:
                 pass
@@ -232,6 +248,9 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         people = list(pool.map(task, samples))
+
+    state_path.write_text(json.dumps(ctx.override_state, ensure_ascii=False, indent=2) + '\n',
+                          encoding='utf-8')
 
     index = {
         'schema_version': 1,

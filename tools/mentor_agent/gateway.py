@@ -56,7 +56,8 @@ class Gateway:
     def _post(self, payload: Dict[str, Any], task: str) -> Dict[str, Any]:
         payload = dict(payload)
         payload.setdefault('temperature', 0)
-        if self.model.startswith('qwen3.5') or self.model.startswith('qwen3.'):
+        # 搜索任务保留思考：关闭思考时模型更容易照着格式编出网址。
+        if (self.model.startswith('qwen3.5') or self.model.startswith('qwen3.')) and task != 'search':
             payload.setdefault('enable_thinking', False)
         self.budget.charge(task)
         record = {'model': self.model, 'task': task, 'status': 'failed', 'usage': {}}
@@ -76,7 +77,7 @@ class Gateway:
             record['error_type'] = type(error).__name__
             raise ValueError('model_request_failed') from None
 
-    def search(self, query: str, *, max_tokens: int = 512) -> str:
+    def search(self, query: str, *, max_tokens: int = 800) -> str:
         result = self._post({
             'model': self.model,
             'messages': [{'role': 'user', 'content': query}],

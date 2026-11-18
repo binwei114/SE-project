@@ -87,7 +87,7 @@ def evaluate(people: Sequence[Dict[str, Any]], output: Path, index: Dict[str, An
     homepage_with_entry = [p for p in with_entry if p['homepage']['url']]
     homepage_no_entry = [p for p in no_entry if p['homepage']['url']]
     emails = [p for p in people if p['email']['value']]
-    manual = [p for p in people if p['status'] == 'manual']
+    manual = [p for p in people if p['status'] != 'done']
 
     gates = {
         'G1_字段都有证据': {'pass': not evidence_problems, 'detail': evidence_problems},
@@ -100,21 +100,38 @@ def evaluate(people: Sequence[Dict[str, Any]], output: Path, index: Dict[str, An
 
     metrics = {
         '有官网页者主页命中率': {'value': _rate(len(homepage_with_entry), len(with_entry)),
-                       'target': 0.82, 'n': '%d/%d' % (len(homepage_with_entry), len(with_entry))},
-        '无链接者主页命中数': {'value': len(homepage_no_entry), 'target': 1,
+                       'target': 0.82, 'direction': 'min',
+                       'n': '%d/%d' % (len(homepage_with_entry), len(with_entry))},
+        '无链接者主页命中数': {'value': len(homepage_no_entry), 'target': 1, 'direction': 'min',
                         'n': '%d/%d' % (len(homepage_no_entry), len(no_entry))},
-        '邮箱覆盖率': {'value': _rate(len(emails), len(people)), 'target': 0.70,
+        '邮箱覆盖率': {'value': _rate(len(emails), len(people)), 'target': 0.70, 'direction': 'min',
                   'n': '%d/%d' % (len(emails), len(people))},
         '无需人工介入率': {'value': _rate(len(people) - len(manual), len(people)), 'target': 0.50,
-                    'n': '%d/%d' % (len(people) - len(manual), len(people))},
-        '模型调用总数': {'value': index.get('model_calls'), 'target': 200, 'n': '上限 20×10'},
+                    'direction': 'min', 'n': '%d/%d' % (len(people) - len(manual), len(people))},
+        '模型调用总数': {'value': index.get('model_calls'), 'target': 200, 'direction': 'max',
+                   'n': '上限 20×10'}, 
     }
 
     passed = [name for name, gate in gates.items() if gate['pass'] is True]
     failed = [name for name, gate in gates.items() if gate['pass'] is False]
     pending = [name for name, gate in gates.items() if gate['pass'] is None]
 
-    verdict = 'fail' if failed else ('pass' if people else 'pending')
+    def _hit(item):
+        if item['value'] is None:
+            return None
+        if item.get('direction') == 'max':
+            return item['value'] <= item['target']
+        return item['value'] >= item['target']
+
+    soft = {name: _hit(item) for name, item in metrics.items()}
+    if not people:
+        verdict = 'pending'
+    elif failed:
+        verdict = 'fail'
+    elif any(value is False for value in soft.values()):
+        verdict = 'below_target'
+    else:
+        verdict = 'pass'
     report = {
         'verdict': verdict,
         'hard_gates': gates,
@@ -122,8 +139,7 @@ def evaluate(people: Sequence[Dict[str, Any]], output: Path, index: Dict[str, An
         'failed': failed,
         'pending': pending,
         'metrics': metrics,
-        'threshold_hits': {k: (None if v['value'] is None else v['value'] >= v['target'])
-                           for k, v in metrics.items()},
+        'threshold_hits': soft,
     }
     (output / 'acceptance.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n',
                                             encoding='utf-8')

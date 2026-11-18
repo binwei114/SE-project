@@ -94,20 +94,25 @@ def _get_json(url: str, opener=None) -> Dict[str, Any]:
         return json.load(response)
 
 
+PKU_INSTITUTION = 'I20231570'
+
+
 def openalex_author(name: str, unit: str, *, opener=None) -> Optional[Dict[str, Any]]:
-    """按姓名与单位找 OpenAlex 作者；单位对不上就不认，避免同名误配。"""
+    """按姓名 + 北大机构找 OpenAlex 作者。
+
+    不再接受"唯一同名作者"：实测同名误配会把安徽医科大学的陈薇当成北大陈薇，
+    给一位文学教授挂上 240 篇医学论文。姓名与机构必须同时命中。
+    """
     from urllib.parse import quote
-    data = _get_json(OPENALEX + '/authors?search=' + quote(name) + '&per-page=10', opener=opener)
-    matches = [a for a in data.get('results', []) if a.get('display_name') == name]
-    if not matches:
-        return None
-    for author in matches:
+    query = ('/authors?filter=last_known_institutions.id:' + PKU_INSTITUTION +
+             ',display_name.search:' + quote(name) + '&per-page=10')
+    data = _get_json(OPENALEX + query, opener=opener)
+    for author in data.get('results', []):
+        if author.get('display_name') != name:
+            continue
         institutions = [i.get('display_name', '') for i in (author.get('last_known_institutions') or [])]
         if any(('北京大学' in inst) or ('peking' in inst.lower()) for inst in institutions):
-            return author
-    if len(matches) == 1:
-        # 唯一同名作者：记录但标记身份证据不足
-        return dict(matches[0], _identity='single_name_match')
+            return dict(author, _identity='pku_institution')
     return None
 
 
