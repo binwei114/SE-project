@@ -1,14 +1,12 @@
 import { normalizeCampusEmail } from '../auth/email'
 import records from './sampleMentors.json'
-import type { AuthIdentity, ChatRequest, MentorDto } from './types'
+import type { ChatRequest, MentorDto } from './types'
 
 const mentors: MentorDto[] = records.map(item => ({ ...item, status: 'approved' }))
 let nextSubmissionId = Math.max(...mentors.map(item => item.id)) + 1
 const SAMPLE_CODE = '246810'
 const sampleCodes = new Map<string, { code: string; acceptedAt: number }>()
 const sampleUsers = new Map<string, string>()
-// 仅供离线样例演示使用，不是真实登录凭证
-let sampleIdentity: AuthIdentity | null = null
 function response(data: unknown, status = 200, message = 'ok') {
   return new Response(JSON.stringify({ code: status < 400 ? 0 : status, message, data }), { status, headers: { 'Content-Type': 'application/json' } })
 }
@@ -16,28 +14,6 @@ function response(data: unknown, status = 200, message = 'ok') {
 export async function sampleRequest(path: string, init: RequestInit): Promise<Response> {
   init.signal?.throwIfAborted()
   const url = new URL(path, 'http://sample.local')
-
-  // 模拟查询当前登录身份
-  if (
-    url.pathname === '/api/auth/me' &&
-    (init.method ?? 'GET') === 'GET'
-  ) {
-    if (!sampleIdentity) {
-      return response({}, 401, '登录已失效，请重新登录')
-    }
-
-    return response(sampleIdentity)
-  }
-
-  // 模拟退出登录
-  if (
-    url.pathname === '/api/auth/logout' &&
-    init.method === 'POST'
-  ) {
-    sampleIdentity = null
-    return response({})
-  }
-
   if (url.pathname === '/api/mentors' && (init.method ?? 'GET') === 'GET') {
     const page = Number(url.searchParams.get('page') ?? 1)
     const size = Number(url.searchParams.get('page_size') ?? 20)
@@ -67,169 +43,31 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
       no_relevant_info: matches.length === 0,
     })
   }
-  // ================================
-  // 1. 发送邮箱验证码
-  // ================================
-  if (
-    url.pathname === '/api/auth/email-code' &&
-    init.method === 'POST'
-  ) {
-    const body = JSON.parse(String(init.body)) as {
-      email?: unknown
-    }
-
-    const email =
-      typeof body.email === 'string'
-        ? normalizeCampusEmail(body.email)
-        : null
-
-    if (!email) {
-      return response({}, 400, '请输入有效的北大邮箱')
-    }
-
+  if (url.pathname === '/api/auth/email-code' && init.method === 'POST') {
+    const body = JSON.parse(String(init.body)) as { email?: unknown }
+    const email = typeof body.email === 'string' ? normalizeCampusEmail(body.email) : null
+    if (!email) return response({}, 400, '请输入有效的北大邮箱')
     const now = Date.now()
     const previous = sampleCodes.get(email)
-
-    if (
-      previous &&
-      now - previous.acceptedAt < 60_000
-    ) {
-      return response(
-        {
-          retry_after_seconds: Math.ceil(
-            (60_000 - (now - previous.acceptedAt)) / 1000,
-          ),
-        },
-        429,
-        '请求过于频繁，请稍后重试',
-      )
+    if (previous && now - previous.acceptedAt < 60_000) {
+      return response({ retry_after_seconds: Math.ceil((60_000 - (now - previous.acceptedAt)) / 1000) }, 429, '请求过于频繁，请稍后重试')
     }
-
-    sampleCodes.set(email, {
-      code: SAMPLE_CODE,
-      acceptedAt: now,
-    })
-
-    return response({
-      retry_after_seconds: 60,
-    })
+    sampleCodes.set(email, { code: SAMPLE_CODE, acceptedAt: now })
+    return response({ retry_after_seconds: 60 })
   }
-
-  // ================================
-  // 2. 使用验证码登录
-  // ================================
-  if (
-    url.pathname === '/api/auth/login' &&
-    init.method === 'POST'
-  ) {
-    const body = JSON.parse(String(init.body)) as {
-      email?: unknown
-      code?: unknown
-    }
-
-    const email =
-      typeof body.email === 'string'
-        ? normalizeCampusEmail(body.email)
-        : null
-
-    const code =
-      typeof body.code === 'string'
-        ? body.code.trim()
-        : ''
-
-    // 检查邮箱
-    if (!email) {
-      return response({}, 400, '请输入有效的北大邮箱')
-    }
-
-    // 检查验证码格式
-    if (!/^[0-9]{6}$/.test(code)) {
-      return response({}, 400, '验证码须为6位数字')
-    }
-
-    // 检查验证码是否正确
+  if (url.pathname === '/api/auth/login' && init.method === 'POST') {
+    const body = JSON.parse(String(init.body)) as { email?: unknown; code?: unknown }
+    const email = typeof body.email === 'string' ? normalizeCampusEmail(body.email) : null
+    const code = typeof body.code === 'string' ? body.code.trim() : ''
+    if (!email) return response({}, 400, '请输入有效的北大邮箱')
+    if (!/^[0-9]{6}$/.test(code)) return response({}, 400, '验证码须为6位数字')
     const pending = sampleCodes.get(email)
-
-    if (!pending || pending.code !== code) {
-      return response({}, 400, '验证码错误或已失效')
-    }
-
-    // 验证码使用后立即失效
+    if (!pending || pending.code !== code) return response({}, 400, '验证码错误或已失效')
     sampleCodes.delete(email)
-
-    // 获取或创建样例用户
-    const id =
-      sampleUsers.get(email) ?? crypto.randomUUID()
-
+    const id = sampleUsers.get(email) ?? crypto.randomUUID()
     sampleUsers.set(email, id)
-
-    const suffix =
-      email
-        .split('@')[0]
-        ?.replace(/[^a-z0-9]/g, '')
-        .slice(-4) || 'user'
-
-    // 构建本次登录身份
-    const loggedInIdentity: AuthIdentity = {
-      user: {
-        id,
-        email,
-        display_name: `北大用户${suffix}`,
-      },
-      expires_at: new Date(
-        Date.now() + 86_400_000,
-      ).toISOString(),
-    }
-
-    // P3-F2 新增：
-    // 记住当前样例账号，供 /me 查询
-    sampleIdentity = loggedInIdentity
-
-    // 登录成功
-    return response(loggedInIdentity)
+    const suffix = email.split('@')[0]?.replace(/[^a-z0-9]/g, '').slice(-4) || 'user'
+    return response({ user: { id, email, display_name: `北大用户${suffix}` }, expires_at: new Date(Date.now() + 86_400_000).toISOString() })
   }
-
-  // ================================
-  // 3. 查询当前登录身份
-  // ================================
-  if (
-    url.pathname === '/api/auth/me' &&
-    (init.method ?? 'GET') === 'GET'
-  ) {
-    // 没有有效的样例登录身份
-    if (
-      !sampleIdentity ||
-      Date.parse(sampleIdentity.expires_at) <= Date.now()
-    ) {
-      sampleIdentity = null
-
-      return response(
-        {},
-        401,
-        '登录已失效，请重新登录',
-      )
-    }
-
-    // 返回当前登录用户
-    return response(sampleIdentity)
-  }
-
-  // ================================
-  // 4. 退出当前账号
-  // ================================
-  if (
-    url.pathname === '/api/auth/logout' &&
-    init.method === 'POST'
-  ) {
-    // 清除当前模拟身份
-    sampleIdentity = null
-
-    // 模拟服务端确认退出
-    return response({})
-  }
-
-  // ================================
-  // 5. 未找到匹配的模拟 API
-  // ================================
   return response({}, 404, '样例接口不存在')
 }

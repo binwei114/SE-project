@@ -3,16 +3,10 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api/request'
 import { isSampleMode } from '../api/mode'
-import { publishAuthChange } from '../auth/authSyncChannel'
 import { loginWithCode, maskCampusEmail, normalizeCampusEmail, resolveReturnTo, retryAfterSeconds, sendEmailCode } from '../auth'
-import {
-  acceptVerifiedLogin,
-  useAuth,
-} from '../auth/useAuth'
-import { withAuthMutationLock } from '../auth/authMutationLock'
+
 const route = useRoute()
 const router = useRouter()
-const auth = useAuth()
 const sample = isSampleMode()
 const email = ref('')
 const code = ref('')
@@ -112,129 +106,38 @@ async function sendCode() {
   }
 }
 
-
 async function login() {
   if (busy.value) return
-
-  // 退出尚未确认时禁止开始新的登录
-  if (auth.status.value === 'logout_pending') {
-    error.value =
-      '上一次退出登录尚未得到服务器确认，请先重试退出'
-    return
-  }
-
   const normalized = normalizeCampusEmail(email.value)
   const entered = code.value.trim()
-
   if (!normalized) {
     error.value = '请输入有效的北大邮箱'
     return
   }
-
   if (!/^[0-9]{6}$/.test(entered)) {
     error.value = '验证码须为6位数字'
     return
   }
-
   const snapshot = generation
   const controller = new AbortController()
-
   loginController = controller
   verifying.value = true
   error.value = ''
-
   try {
-    // 锁同时覆盖请求、身份核对和本地身份接管
-    await withAuthMutationLock(
-      async () => {
-        // 排队等待锁时，用户可能已经修改邮箱
-        if (
-          snapshot !== generation ||
-          controller.signal.aborted
-        ) {
-          throw new DOMException(
-            '登录操作已取消',
-            'AbortError',
-          )
-        }
-
-        // 获得锁后再次检查退出状态
-        if (auth.status.value === 'logout_pending') {
-          throw new ApiError(
-            0,
-            '退出登录尚未得到服务器确认，请先重试退出',
-            'business',
-          )
-        }
-
-        // 真正发送登录请求
-        const identity = await loginWithCode(
-          normalized,
-          entered,
-          controller.signal,
-        )
-
-        // 请求返回后再次检查是否已经取消
-        if (
-          snapshot !== generation ||
-          controller.signal.aborted
-        ) {
-          throw new DOMException(
-            '登录操作已取消',
-            'AbortError',
-          )
-        }
-
-        // 核对后端确认的邮箱
-        if (identity.user.email !== normalized) {
-          throw new ApiError(
-            0,
-            '本次登录未完成，请先退出当前账号后再试',
-            'business',
-          )
-        }
-
-        // 在释放锁之前接管全局身份
-        const accepted = acceptVerifiedLogin(identity)
-
-        if (!accepted) {
-          throw new ApiError(
-            0,
-            '退出登录尚未完成，请先重试退出',
-            'business',
-          )
-        }
-      },
-      controller.signal,
-    )
-        // 登录已由服务器确认，且新身份已成功接管
-        // 通知其他标签页重新检查 /me
-        publishAuthChange()
-    if (
-      snapshot !== generation ||
-      controller.signal.aborted
-    ) {
+    const identity = await loginWithCode(normalized, entered, controller.signal)
+    if (snapshot !== generation) return
+    if (identity.user.email !== normalized) {
+      error.value = '本次登录未完成，请先退出当前账号后再试'
       return
     }
-
-    // 成功登录后清除验证码，安全回跳
     code.value = ''
-
-    await router.replace(
-      resolveReturnTo(route.query.returnTo),
-    )
+    await router.replace(resolveReturnTo(route.query.returnTo))
   } catch (reason) {
     if (snapshot !== generation) return
-
     const message = describe(reason)
-
-    if (message) {
-      error.value = message
-    }
+    if (message) error.value = message
   } finally {
-    if (snapshot === generation) {
-      verifying.value = false
-    }
+    if (snapshot === generation) verifying.value = false
   }
 }
 

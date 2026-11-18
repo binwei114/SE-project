@@ -1,17 +1,7 @@
+import { CHAT_TIMEOUT_MS, request } from './request'
+import type { ChatRequest, ChatResponse, ChatReference } from './types'
 
-import { CHAT_TIMEOUT_MS } from './request'
-import { protectedRequest } from '../auth/protectedRequest'
-import type {
-  ChatRequest,
-  ChatResponse,
-  ChatReference,
-} from './types'
-
-export type {
-  ChatRequest,
-  ChatResponse,
-  ChatReference,
-} from './types'
+export type { ChatRequest, ChatResponse, ChatReference } from './types'
 
 export interface ChatHistoryTurn {
   role: 'user' | 'assistant'
@@ -35,20 +25,11 @@ export interface ChatStreamInput {
   handlers: ChatStreamHandlers
 }
 
-/**
- * 发送需要登录的 AI 对话请求。
- *
- * protectedRequest 会：
- * - 检查当前是否已确认登录
- * - 使用同源 Cookie
- * - 处理当前账号的 HTTP 401
- * - 隔离旧账号迟到的请求结果
- */
 export function requestChat(
   input: ChatRequest,
   signal?: AbortSignal,
 ): Promise<ChatResponse> {
-  return protectedRequest<ChatResponse>('/api/chat', {
+  return request('/api/chat', {
     method: 'POST',
     body: JSON.stringify(input),
     signal,
