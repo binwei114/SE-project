@@ -1,12 +1,45 @@
-/.sandbox-tmp
-.DS_Store
+# 临时文件
+.sandbox-tmp/
+tmp/
+docs/tmp/
+
+# 环境变量与密钥
 .env
-.env.*
-!.env.example
-.venv/
+*.env
+.env.local
+.env.*.local
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 运行日志
+server.log
+*.log
+
+# 本地审查工具档案（code-review 用，不入库）
+REVIEW.md
+.review/
+
+# AI / 沙箱工具产物（本地临时，不入库）
+.agentix/
+.dtclaw-srt/
+
+# 本地导师采集产物（真实抓取数据与批次输出，不入库）
 /collection_output/
-/frontend/public/pilot/
+# Playwright 浏览器与 SearXNG 配置（本地运行时依赖）
 .playwright-browsers/
 .searxng/
+# 只保留配置示例
+!.env.example
