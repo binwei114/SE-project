@@ -27,7 +27,8 @@ from app.core.errors import ok
 from app.data.vector_store import PgVectorStore
 from app.db.models import Mentor as MentorORM
 from app.db.session import get_db_session
-from app.dependencies import chat_rate_limit
+from app.dependencies import chat_rate_limit, require_trusted_origin
+from app.routers.auth import Identity, require_identity
 from app.services import conversation
 from app.services import llm as llm_service
 from app.services import query_rewriter, reranker
@@ -44,6 +45,7 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 NO_RELEVANT_INFO_REPLY = "知识库中暂无相关信息"
 DB_UNAVAILABLE_MESSAGE = "知识库暂时不可用，请稍后再试"
 SESSION_EXPIRED_MESSAGE = "会话已失效，请开启新会话"
+SESSION_FORBIDDEN_MESSAGE = "无权访问该对话"
 
 
 class ChatRequest(BaseModel):
@@ -269,38 +271,50 @@ async def _run_rag(
 @router.post("")
 async def chat(
     request: ChatRequest,
+    identity: Identity = Depends(require_identity),
+    _origin: None = Depends(require_trusted_origin),
     _rate_limit: None = Depends(chat_rate_limit),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict:
     """发送用户消息，返回 AI 回答及知识库出处。
 
+    鉴权顺序（`auth_contract.md` §4.2）：身份（401）→ 来源（403）→ 频控（429），
+    全部通过后才打开业务数据库会话；拒绝路径不建会话、不读写目标对话。
+
     编排顺序（`conversation_and_chat_backend_1.md` §7.3）：
-    频控 → 校验 → 会话（创建/续期，过期 410）→ 提交A → 读上下文+截断
-    → 提交B（user 消息）→ RAG（总结→检索→重排→生成）→ 提交C（assistant 消息 + citations）→ 信封。
+    校验 → 会话（归属校验 → 创建/续期，过期 410、他人 403）→ 提交A
+    → 读上下文+截断 → 提交B（user 消息）→ RAG（总结→检索→重排→生成）
+    → 提交C（assistant 消息 + citations）→ 信封。
     """
     started = time.perf_counter()
     message = _normalize_message(request.message)
 
     try:
-        # ③ 会话解析：空/未传 → 新建；否则续期（不存在、过期、非法 id → 410）
+        # ③ 会话解析：空/未传 → 新建（绑定当前用户）；否则先归属校验再续期
         raw_session_id = (request.session_id or "").strip()
         if raw_session_id:
             try:
-                session_id = await conversation.touch_session(session, raw_session_id)
+                session_id = await conversation.touch_session(
+                    session, raw_session_id, identity.user_id
+                )
             except conversation.SessionExpired as exc:
                 raise HTTPException(status_code=410, detail=SESSION_EXPIRED_MESSAGE) from exc
+            except conversation.SessionForbidden as exc:
+                raise HTTPException(status_code=403, detail=SESSION_FORBIDDEN_MESSAGE) from exc
         else:
-            session_id = await conversation.create_session(session)
+            session_id = await conversation.create_session(session, identity.user_id)
 
         # ④ 提交点 A：会话创建/续期先落库（避免 LLM 长耗时期间持有事务）
         await session.commit()
 
         # ⑤ 读历史并截断（截断只影响后续送入 RAG 的上下文，不删库）
-        history = await conversation.load_context(session, session_id)
+        history = await conversation.load_context(session, session_id, identity.user_id)
         context = conversation.truncate_context(history)
 
         # ⑥ 提交点 B：用户提问先落库（RAG 失败也可追溯）
-        await conversation.append_message(session, session_id, "user", message)
+        await conversation.append_message(
+            session, session_id, "user", message, identity.user_id
+        )
         await session.commit()
 
         # ⑦–⑩ RAG 管线（只读；降级规则见 §7.6，服务不写 sessions/messages）
@@ -328,7 +342,7 @@ async def chat(
         # ⑪ 提交点 C：assistant 回答与引用一并落库（无结果时 citations 为空数组）
         citations = [ref.model_dump() for ref in references]
         await conversation.append_message(
-            session, session_id, "assistant", reply, citations=citations
+            session, session_id, "assistant", reply, identity.user_id, citations=citations
         )
         await session.commit()
     except HTTPException:

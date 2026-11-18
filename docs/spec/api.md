@@ -1,10 +1,11 @@
 # 接口文档
 
-> 版本：v1.3（2026-11-16：第三阶段认证升版。v1.2 为 2026-10-30 冻结基线，第 1–3 节逐字未动；本版仅 §0 补失败 `data` 的认证例外表述、§0 权限矩阵追加认证行、§4 由"范围声明"转为已实现的认证接口契约摘要）
-> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.3 为当前实现依据。
-> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话，以及文末冻结记录（v1.2 冻结；v1.3 对 §0 的改动经评审升版）。
+> 版本：v1.4（2026-11-18：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；本版在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态）
+> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为当前实现依据。
+> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话，以及文末冻结记录（v1.2 冻结；v1.3 对 §0 的改动、v1.4 对 §0–§3 的 P3-B2 业务接线改动均经评审升版）。
 > 第 4 节用户与认证：v1.2 时仅声明范围（未冻结），随 v1.3 写入实现契约（2026-11-14 PR #88 落地）；第 5 节收藏与对比仍为范围声明，随迭代二补充。
-> 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
+> 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
+> v1.4 变更（2026-11-18，P3-B2 业务接线，经评审升版）：§0 权限矩阵更新 AI 对话/提交/审核三行、§0 审核开关改为 Cookie + `X-Admin-Token` 双凭证鉴权、§1/§2/§3 补服务端提交者与会话归属规则、§4 实现状态更新。契约权威来源 `docs/spec/phase3/auth_contract.md`。
 
 ## 0. 通用约定
 
@@ -27,18 +28,19 @@
 | 能力 | 接口 | 本期权限 | 目标态 |
 |---|---|---|---|
 | 浏览/筛选/详情 | `GET /api/mentors`、`GET /api/mentors/{id}` | 公开 | 公开 |
-| AI 对话 | `POST /api/chat` | 公开（游客可用） | 用户体系就绪后收紧（另行升版） |
-| 提交条目 | `POST /api/mentors` | 公开 + 宽松频控 | 登录用户 |
-| 审核 | `/api/review/**` | 由 `REVIEW_AUTH_ENABLED` 控制，**默认 `false`（等同公开）** | 管理员 |
+| AI 对话 | `POST /api/chat` | **有效登录**（401）；仅创建/继续本人对话（他人/旧匿名会话 403，自己的失效会话 410） | 登录用户 |
+| 提交条目 | `POST /api/mentors` | **有效登录**（401）+ 宽松频控；服务端记录提交者 | 登录用户 |
+| 审核 | `/api/review/**` | **有效登录 Cookie + `X-Admin-Token` 双凭证**（游客 401；仅 Cookie 403） | 管理员 |
 | 收藏/对比 | 第 5 节 | 本期不实现 | 迭代二 |
 | 认证（发送验证码/登录/退出/当前用户） | 第 4 节四个接口 | 公开，须来源校验 | 公开，须来源校验 |
 
-> 注（2026-11-16，v1.3）：认证接口自本版起已落地（见第 4 节）；矩阵中 AI 对话、提交、审核三行仍为第二阶段基线口径，待 P3-B2 业务接线后随契约升版一并更新。
+> 注（2026-11-18，v1.4）：认证接口已落地（见第 4 节）；P3-B2 已完成业务接线，AI 对话、提交、审核三行已按实际行为更新（评审升版记录见 §7 冻结记录）。
 
-- **审核开关**：`REVIEW_AUTH_ENABLED`（布尔，默认 `false`）。
-  - `false`：审核接口不校验身份，`reviewer` 记为 `"anonymous"`，用于课程演示；
-  - `true`：审核接口要求请求头 `X-Admin-Token: <ADMIN_TOKEN>`，缺失或错误返回 401；`ADMIN_TOKEN` 只在本机 `.env` 配置，不入库。
-  - 用户体系上线后，`X-Admin-Token` 由登录态替代，另行升版。
+- **审核鉴权（v1.4 起）**：对结构合法请求按顺序校验——有效登录 Cookie（无 Cookie 返回 401，即使携带正确管理员凭证）→ POST 来源校验（403）→ `ADMIN_TOKEN` 配置就绪（缺失时审核关闭：无登录 401，有登录 503"审核服务暂时不可用"）→ `X-Admin-Token` 常量时间比较（缺失或错误 403"无审核权限"）→ 资源存在性（404）→ 本人限制（403，先于幂等返回）→ 原状态机。
+  - `REVIEW_AUTH_ENABLED` 已废弃：**任何取值都执行双凭证校验**，匿名审核旁路已消除；
+  - 审核操作者始终取自 Cookie 对应用户，记为内部标识 `user:<UUID>`，不回退固定 `admin`；
+  - 禁止审核本人提交（approve/reject/withdraw/restore 四种操作 403"不能审核本人提交的资料"），允许管理员查看本人条目；
+  - `ADMIN_TOKEN` 由服务端维护、只在本机 `.env` 配置，不入库；POST 来源校验规则同第 4.3 节。
 - **频控**：提交与对话接口按 IP 做宽松频控，本期使用单实例进程内计数；阈值由配置项控制（`SUBMIT_RATE_LIMIT_PER_MINUTE`、`CHAT_RATE_LIMIT_PER_MINUTE`）；超过阈值返回 429，`message` 报出上限。本期不把具体数值写死进契约。
 - **时间**：所有时间字段为 ISO 8601 字符串；服务端存 UTC，前端按 Asia/Shanghai 展示。
 - 课程 demo 接口（信封规则的**唯一例外**）：`GET /test/hello` 直接返回
@@ -53,7 +55,7 @@
 |---|---|---|---|
 | GET | `/api/mentors` | 分页列出**已发布**导师条目，支持按学院、研究方向、标签筛选 | 公开 |
 | GET | `/api/mentors/{id}` | 已发布导师条目详情 | 公开 |
-| POST | `/api/mentors` | 提交新导师条目（含外部链接导入），进入待审核队列 | 公开 + 频控 |
+| POST | `/api/mentors` | 提交新导师条目（含外部链接导入），进入待审核队列 | 登录用户 + 频控 |
 
 > **可见性总则**：公开列表、公开详情、AI 检索与引用只认 `status="approved"`；`pending`、`rejected`、`withdrawn` 对公众一律 404，不泄露存在性。管理员通过审核接口查看非公开条目。
 
@@ -73,7 +75,7 @@
 | `papers` | 对象数组 | 论文，`{ "title": 字符串, "url": 字符串 }` |
 | `tags` | 字符串数组 | 标签；自由值，筛选时精确匹配 |
 | `status` | 字符串 | `pending` / `approved` / `rejected` / `withdrawn` |
-| `created_by` | 字符串 | 提交者；本期提交固定 `"anonymous"`，种子数据为 `"seed"` |
+| `created_by` | 字符串 | 提交者内部标识；新提交为 `user:<UUID>`（服务端身份，客户端自报无效），种子数据为 `"seed"`，旧匿名提交保留 `"anonymous"`；不返回邮箱或显示名 |
 | `created_at` / `updated_at` | 字符串（ISO 8601） | 创建/更新时间 |
 | `source_url` | 字符串，可选 | F4 外部链接导入时的来源主页；**服务端只存不抓取** |
 
@@ -192,7 +194,7 @@ Content-Type: application/json
 服务端处理：
 
 - 请求体中的 `id`、`status`、`created_by`、`created_at`、`updated_at` 为服务端管理字段，即使传入也忽略；
-- 自动填充 `status="pending"`、`created_by="anonymous"`、`created_at`/`updated_at`（服务端时间）；
+- 自动填充 `status="pending"`、`created_at`/`updated_at`（服务端时间）；`created_by` 与提交审计 `reviewer` 均取服务端当前用户（`user:<UUID>`），请求体中的 `created_by`、`status`、`role` 等字段即使传入也忽略；
 - 生成数字 `id`；同一事务内写入 `mentors` 与一条 `review_records`（`decision="submit"`，`previous_status=null`），用于审核历史；
 - 不做网页抓取；`source_url` 仅留痕。
 
@@ -252,7 +254,7 @@ Content-Type: application/json
 ## 2. 审核（F4，本期只做 API，不做页面）
 
 > 本期不实现 `/admin/review` 页面；审核通过脚本/curl 或 API 调试工具演示，保留日志与截图。审核接口的 `{id}` 一律指导师条目 id（单表）。
-> `REVIEW_AUTH_ENABLED=false` 时审核接口公开；`true` 时要求 `X-Admin-Token`，缺失/错误返回 401。
+> `REVIEW_AUTH_ENABLED` 已废弃（v1.4 起任何取值都执行双凭证校验）；审核接口要求有效登录 Cookie + `X-Admin-Token`，游客 401、仅 Cookie 403、`ADMIN_TOKEN` 缺失且有登录时 503。
 
 | 方法 | 路径 | 描述 |
 |---|---|---|
@@ -274,7 +276,7 @@ withdrawn → pending
 
 - 非合法迁移返回 409，并在 `data.status` 回带当前状态；
 - 同一结论重复调用（如已 approved 再 approve、已 rejected 再 reject）返回 200，不重复写审核记录、不重复发布；
-- 本期不实现“禁止审核本人”：所有人 `created_by="anonymous"`，无法判定本人；用户体系上线后启用；
+- 本人限制（v1.4 起）：approve/reject/withdraw/restore 对本人提交一律 403"不能审核本人提交的资料"，且先于幂等状态返回执行；管理员可以查看本人提交；
 - 审核记录只追加，不覆盖；`review_records` 见 2.7。
 
 ### 2.1 `GET /api/review/pending`
@@ -399,7 +401,7 @@ withdrawn → pending
 ```
 
 - 追加式，不更新、不删除；
-- `reviewer` 本期固定 `"anonymous"`；开启审核鉴权后为管理员标识；
+- `reviewer`：审核操作者内部标识；新记录为 `user:<UUID>`（取自登录 Cookie，不回退固定 `admin`）；旧 `anonymous` / `seed` 原样保留；
 - `previous_status` 对 `submit` 为 `null`。
 
 ## 3. AI 对话（F1）
@@ -419,9 +421,11 @@ withdrawn → pending
 
 - `message`：必填；去首尾空白后非空；长度 ≤ 2000；超限 400。
 - `session_id`：可选。**由后端签发**：
-  - 首次请求不传（或传空字符串），后端新建会话并在响应返回新 `session_id`；
+  - 首次请求不传（或传空字符串），后端新建会话（绑定当前登录用户）并在响应返回新 `session_id`；
   - 后续请求原样回传；后端按该键维护多轮上下文；
-  - 键不存在或超过 TTL（默认 7 天）返回 410，`message` 说明会话已失效，前端应开新会话；
+  - 传 `session_id` 时**先校验归属再续期**：仅会话所有者可继续；他人或旧匿名会话（`user_id IS NULL`，不可认领）返回 403"无权访问该对话"，即使已过期也先 403；
+  - 本人会话过期、不存在或非法 ID 返回 410，`message` 说明会话已失效，前端应开新会话；
+  - 归属/失效拒绝路径不读取上下文、不续期、不追加消息、不调用 RAG（无业务副作用）；
   - `session_id` 不是身份凭证，不得据此放行任何受限操作。
 - `history` 等其他字段：**不支持**，收到即忽略，不报错；多轮上下文由服务端按 `session_id` 维护。
 - 本期不提供会话列表/读取/删除接口；刷新页面即开新会话。
@@ -463,7 +467,7 @@ withdrawn → pending
 - 多轮上下文参与检索意图总结；总结失败降级为原始 `message` 检索；
 - 向量召回 K=10 候选，LLM 重排后展示 3 条（配置 `RAG_RECALL_K=10`、`RAG_RETURN_K=3`）；
 - 逐层降级（关键词检索 / mock 生成）时响应结构不变；LLM 已接入 DeepSeek V4.1 Flash（`deepseek-flash`），embedding 方案见 `backend_architecture.md`；
-- 参数非法：400/422；会话过期：410；频控：429；服务端异常：500。错误体均为信封，例如：
+- 参数非法：400/422；未登录：401；权限不足/来源不受信任/他人会话：403；会话过期：410；频控：429；服务端异常：500。错误体均为信封，例如：
 
 ```json
 { "code": 410, "message": "会话已失效，请开启新会话", "data": {} }
@@ -477,7 +481,7 @@ withdrawn → pending
 
 > 契约权威来源：`docs/spec/phase3/auth_contract.md`（T1 定稿）。本节只列前后端联调必需的接口形状、错误码与 Cookie 约定；字段级规则、事务、限流与清理细节以该契约附录 A 为准。
 >
-> 实现状态（2026-11-14，P3-B1）：四个认证接口已落地（`backend/app/routers/auth.py`，迁移 `20261114_0002`），身份入口 `require_identity` / `optional_identity` / `actor_key` 已交付 B2。**业务接口**的“必须登录”与归属/权限校验由 P3-B2 接线，接线完成前 `POST /api/chat`、`POST /api/mentors`、`/api/review/**` 的鉴权行为保持第 0–2 节现行约定。
+> 实现状态（2026-11-17，P3-B2 已接线）：四个认证接口落地（`backend/app/routers/auth.py`，迁移 `20261114_0002`）；**业务接口鉴权已完成接线**——`POST /api/chat`、`POST /api/mentors` 要求有效登录，`/api/review/**` 执行双凭证，权限/错误行为见第 0 节矩阵与第 3 节归属规则。
 
 登录方式：北大邮箱验证码（仅 `@stu.pku.edu.cn`、`@pku.edu.cn`）；首次登录自动创建普通账号，已有邮箱复用账号；登录态为 HttpOnly Cookie `pku_auth`（`Path=/api`、`SameSite=Lax`、不设置 `Domain`），服务端保存登录记录并支持撤销；有效期自签发起固定 24 小时，不续期。
 
@@ -550,7 +554,7 @@ withdrawn → pending
 
 - 所有 POST（含认证、AI、提交、审核）执行严格 `Origin` 白名单校验：来源须与配置中某个完整 `scheme://host:port` 完全相等，缺失/`null`/不匹配返回 403；
 - Cookie 属性：`HttpOnly`、`SameSite=Lax`、`Path=/api`、不设置 `Domain`、`Max-Age=86400`；本地/SSH 隧道模式 `Secure=false`，公开 HTTPS 必须 `true`；清除时使用相同 name/path 并设 `Max-Age=0`；
-- 配置缺失时按能力关闭：SMTP 缺失 → 发送 503（正式受理前拒绝，不扣额度、不作废旧码）；验证码或限流 HMAC key 缺失 → 发送/验证码登录 503；`AUTH_ALLOWED_ORIGINS` 或 Cookie 配置缺失 → 认证与受保护接口 503；`ADMIN_TOKEN` 缺失 → 审核关闭（由 B2 接线后返回 503）；公开导师浏览照常可用；
+- 配置缺失时按能力关闭：SMTP 缺失 → 发送 503（正式受理前拒绝，不扣额度、不作废旧码）；验证码或限流 HMAC key 缺失 → 发送/验证码登录 503；`AUTH_ALLOWED_ORIGINS` 或 Cookie 配置缺失 → 认证与受保护接口 503；`ADMIN_TOKEN` 缺失 → 审核关闭（无登录 401，有登录 503"审核服务暂时不可用"）；公开导师浏览照常可用；
 - 前端 `fetch` 使用 `credentials: 'same-origin'`；凭证不进入响应正文、`localStorage`、URL 或日志。
 
 ## 5. 收藏与对比（F6）
@@ -577,6 +581,8 @@ withdrawn → pending
 - v1.0（2026-10-07）：冻结第 0 节、第 1.1–1.3 节、第 3 节与 `/test/hello`。决策点：统一信封；`code` 与 HTTP 状态码一致；数字 id；路径不含尾斜杠；`session_id` 前端生成；`history` 不支持。
 - v1.1（2026-10-28）：曾冻结第 2 节审核接口、`POST /api/mentors`、第 3 节多轮版与 6.1–6.3。**2026-10-30 起降回草案，不再作为实现依据。**
 - v1.2（2026-10-30）：按 `2026-10-30-decisions.md` 收口审核、提交、会话、公开过滤、JSON、Top-K、示例数据与部署相关口径；本版为第二阶段执行基线。
+- v1.3（2026-11-16）：§0 补"失败 `data` 为空"的认证例外表述、权限矩阵追加认证四接口行、§4 由范围声明转为已实现契约；评审升版记录见 `2026-11-16-schema-uplift-and-unfreeze.md`。
+- v1.4（2026-11-18）：P3-B2 业务接线；§0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态；评审升版记录见 `2026-11-18-api-md-v1.4-b2-wiring.md`（Q1 代拟，随 PR #91）。
 - v1.2 组内确认（2026-10-29 生效；三方签字后补，确认记录另存）：
   - [ ] 前端负责人（王愉博、汪奕成）
   - [ ] 后端负责人（杨须濡、王尧）

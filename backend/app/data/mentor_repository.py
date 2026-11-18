@@ -41,10 +41,15 @@ class MentorRepository:
         records = await self.session.execute(select(ReviewRecord.__table__).where(ReviewRecord.mentor_id == mentor_id).order_by(ReviewRecord.created_at, ReviewRecord.id))
         return dict(item=item, review_records=[dict(row) for row in records.mappings()])
 
-    async def submit(self, payload):
-        result = await self.session.execute(insert(Mentor).values(**payload.model_dump(mode='json')).returning(Mentor.id))
+    async def submit(self, payload, submitter: str):
+        """落库待审条目并写提交审计；`submitter` 为服务端内部身份（`user:<UUID>`）。"""
+        result = await self.session.execute(
+            insert(Mentor)
+            .values(**payload.model_dump(mode='json'), created_by=submitter)
+            .returning(Mentor.id)
+        )
         mentor_id = result.scalar_one()
-        await self.record(mentor_id, 'submit', '', 'anonymous', None, 'pending')
+        await self.record(mentor_id, 'submit', '', submitter, None, 'pending')
         await self.session.commit()
         return dict(id=mentor_id, status='pending', message='已提交，等待审核')
 
@@ -52,11 +57,18 @@ class MentorRepository:
         await self.session.execute(insert(ReviewRecord).values(mentor_id=mentor_id, decision=action, reason=reason, reviewer=reviewer, previous_status=previous, new_status=target))
 
     async def transition(self, mentor_id, action, reason, reviewer):
+        """状态迁移；`reviewer` 为审核操作者内部标识（`user:<UUID>`）。
+
+        契约 §4.1 顺序：资源存在性（404）→ 本人限制（403）→ 幂等/状态机。
+        本人限制先于幂等返回执行，防止"本来就是该状态"绕过。
+        """
         source, target = {'approve': ('pending', 'approved'), 'reject': ('pending', 'rejected'), 'withdraw': ('approved', 'withdrawn'), 'restore': ('withdrawn', 'pending')}[action]
         item = (await self.session.execute(select(Mentor.__table__).where(Mentor.id == mentor_id).with_for_update())).mappings().first()
         if item is None:
             raise HTTPException(404, '导师条目不存在')
         item = dict(item)
+        if reviewer and item['created_by'] == reviewer:
+            raise HTTPException(403, '不能审核本人提交的资料')
         if item['status'] == target:
             original_reason = await self.session.scalar(select(ReviewRecord.reason).where(ReviewRecord.mentor_id == mentor_id, ReviewRecord.decision == action).order_by(ReviewRecord.id.desc()).limit(1))
             return self.result(item, action, original_reason or '')

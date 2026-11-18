@@ -225,3 +225,57 @@ class DbOps:
 @pytest.fixture()
 def db_ops() -> type[DbOps]:
     return DbOps
+
+
+# --------------------------------------------------------------------------- B2 业务鉴权测试基座
+
+# 测试用来源白名单（契约 A.2.3：完整 scheme://host:port）
+TEST_ORIGIN = "http://testclient.local"
+ORIGIN_HEADERS = {"Origin": TEST_ORIGIN}
+ADMIN_TOKEN_TEST = "local-test-token"
+ADMIN_HEADERS = ORIGIN_HEADERS | {"X-Admin-Token": ADMIN_TOKEN_TEST}
+
+
+def login_user(client: TestClient, email: str) -> None:
+    """console 验证码登录（需先启用 `auth_env`）。"""
+    from app.routers import auth as auth_module
+
+    response = client.post(
+        "/api/auth/email-code", json={"email": email}, headers=ORIGIN_HEADERS
+    )
+    assert response.status_code == 200, response.text
+    code = auth_module.console_last_code(email.strip().lower())
+    assert code and len(code) == 6
+    response = client.post(
+        "/api/auth/login",
+        json={"email": email, "code": code},
+        headers=ORIGIN_HEADERS,
+    )
+    assert response.status_code == 200, response.text
+
+
+def logout_user(client: TestClient) -> None:
+    """退出当前登录态（幂等，清 Cookie）。"""
+    client.post("/api/auth/logout", headers=ORIGIN_HEADERS)
+
+
+@pytest.fixture()
+def auth_env(client, monkeypatch):
+    """认证/来源/管理员配置基座：console 邮件、确定性密钥、显式来源白名单。"""
+    from app.core.config import settings
+    from app.routers import auth as auth_module
+
+    monkeypatch.setattr(settings, "AUTH_MAIL_MODE", "console")
+    monkeypatch.setattr(settings, "AUTH_CODE_HMAC_KEY", "code-key-" + "a" * 40)
+    monkeypatch.setattr(settings, "AUTH_RATE_HMAC_KEY", "rate-key-" + "b" * 40)
+    monkeypatch.setattr(settings, "AUTH_ALLOWED_ORIGINS", TEST_ORIGIN)
+    monkeypatch.setattr(settings, "AUTH_COOKIE_NAME", "pku_auth")
+    monkeypatch.setattr(settings, "AUTH_COOKIE_SECURE", False)
+    monkeypatch.setattr(settings, "AUTH_CODE_RESEND_SECONDS", 0)
+    # 同一测试库共用 "testclient" 来源 IP，放宽 IP 额度
+    monkeypatch.setattr(settings, "AUTH_CODE_IP_PER_HOUR", 10000)
+    auth_module.reset_console_outbox()
+    client.cookies.clear()
+    yield client
+    client.cookies.clear()
+    auth_module.reset_console_outbox()
