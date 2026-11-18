@@ -1,111 +1,89 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import type { Mentor } from './data'
-import { colleges, collegeName, directions, directionGroups, mentors } from './data'
+import { colleges, mentors } from './data'
+import entranceData from './entrances.json'
 import './style.css'
 
 const route = useRoute()
-const byDirection = computed(() => route.query.by === 'direction')
-const entries = computed(() => byDirection.value ? directionGroups : colleges)
-const activeEntry = computed(() => {
-  const direct = entries.value.find(entry => route.hash === `#${entry.id}`)
-  if (direct || !byDirection.value) return direct ?? colleges[0]!
-  return directionGroups.find(group => group.directionIds.includes(route.hash.slice(1))) ?? directionGroups[0]!
-})
 const search = ref('')
-const selectedTags = ref<string[]>([])
-const title = ref('')
-const startYear = ref(2025)
-const endYear = ref(2026)
-const sort = ref('default')
-const years = [...new Set(mentors.flatMap(mentor => mentor.papers.map(paper => paper.year)))].sort()
-const tags = [...new Set(mentors.flatMap(mentor => mentor.tags))]
-const titles = [...new Set(mentors.map(mentor => mentor.title))]
-const validYears = computed(() => startYear.value <= endYear.value)
-const filtering = computed(() => !!search.value.trim() || selectedTags.value.length > 0 || !!title.value || startYear.value !== 2025 || endYear.value !== 2026)
-function paperCount(mentor: Mentor) {
-  return mentor.papers.filter(paper => paper.year >= startYear.value && paper.year <= endYear.value).length
-}
-const filteredMentors = computed(() => {
-  if (!validYears.value) return []
+const page = ref(1)
+const pageSize = 40
+const activeCollege = computed(() => colleges.some(college => college.id === route.hash.slice(1)) ? route.hash.slice(1) : 'all')
+const title = computed(() => colleges.find(college => college.id === activeCollege.value)?.name ?? '全部院系')
+const entries = entranceData.entries
+const withProfile = entries.filter(entry => entry.profile_urls.length).length
+const filtered = computed(() => {
   const query = search.value.trim().toLocaleLowerCase()
-  const result = mentors.filter(mentor => {
-    const text = [mentor.name, collegeName(mentor.collegeId), mentor.intro, ...mentor.tags, ...mentor.topics, ...mentor.papers.map(paper => paper.title)].join(' ').toLocaleLowerCase()
-    return (!query || text.includes(query)) && (!title.value || mentor.title === title.value)
-      && selectedTags.value.every(tag => mentor.tags.includes(tag)) && paperCount(mentor) > 0
-  })
-  return sort.value === 'papers' ? result.sort((a, b) => paperCount(b) - paperCount(a) || a.name.localeCompare(b.name, 'zh-CN')) : result
+  return entries.filter(entry => (activeCollege.value === 'all' || entry.college_id === activeCollege.value)
+    && (!query || [entry.name, entry.unit, ...entry.directories.flatMap(directory => directory.category_path)].join(' ').toLocaleLowerCase().includes(query)))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN') || a.unit.localeCompare(b.unit, 'zh-CN'))
 })
-function resetFilters() {
-  search.value = ''; selectedTags.value = []; title.value = ''; startYear.value = 2025; endYear.value = 2026; sort.value = 'default'
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
+const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+watch([activeCollege, search], () => { page.value = 1 })
+function count(id: string) { return entries.filter(entry => entry.college_id === id).length }
+function categories(entry: typeof entries[number]) {
+  return [...new Set(entry.directories.map(directory => directory.category_path.join(' / ')))].join('；')
 }
-function entryCount(id: string) {
-  if (!byDirection.value) return filteredMentors.value.filter(mentor => mentor.collegeId === id).length
-  const group = directionGroups.find(group => group.id === id)!
-  const ids = new Set(directions.filter(direction => group.directionIds.includes(direction.id)).flatMap(direction => direction.mentorIds))
-  return filteredMentors.value.filter(mentor => ids.has(mentor.id)).length
+function detailId(entry: typeof entries[number]) {
+  return mentors.find(mentor => mentor.sourceKind && entry.profile_urls.includes(mentor.homepageUrl ?? ''))?.id
 }
-const sections = computed(() => {
-  if (!byDirection.value) return [{ id: activeEntry.value.id, name: activeEntry.value.name, mentors: filteredMentors.value.filter(mentor => mentor.collegeId === activeEntry.value.id) }]
-  const group = directionGroups.find(group => group.id === activeEntry.value.id)!
-  return group.directionIds.map(id => {
-    const direction = directions.find(direction => direction.id === id)!
-    return { id, name: direction.name, mentors: filteredMentors.value.filter(mentor => direction.mentorIds.includes(mentor.id)) }
-  })
-})
-const mentorCount = computed(() => new Set(sections.value.flatMap(section => section.mentors.map(mentor => mentor.id))).size)
 </script>
 
 <template>
   <div class="mentor-library">
-    <div class="library-heading">
-      <div><h1>导师库</h1><p class="description">按学院或研究方向浏览导师，了解研究内容与课题。</p></div>
-      <span class="sample-badge">UI 原型 · 虚构示例</span>
-    </div>
-    <div class="library-meta"><span>北京大学 / EECS 及相关交叉院系</span><span>{{ mentors.length }} 位示例导师 · {{ colleges.length }} 个院系</span></div>
-    <section class="library-filters" aria-label="搜索与筛选">
-      <div class="filter-controls">
-        <label class="search-control">搜索<input v-model="search" type="search" placeholder="姓名、方向、课题或论文" /></label>
-        <label>职称<select v-model="title"><option value="">全部职称</option><option v-for="item in titles" :key="item">{{ item }}</option></select></label>
-        <div class="year-controls"><label>论文起始年份<select v-model.number="startYear"><option v-for="year in years" :key="year" :value="year">{{ year }}</option></select></label><span aria-hidden="true">—</span><label>截止年份<select v-model.number="endYear"><option v-for="year in years" :key="year" :value="year">{{ year }}</option></select></label></div>
-        <label>排序<select v-model="sort"><option value="default">默认顺序</option><option value="papers">论文数量降序</option></select></label>
-        <button class="reset-filters" type="button" @click="resetFilters">重置</button>
-      </div>
-      <details class="tag-filter"><summary>研究标签 <span>{{ selectedTags.length ? `已选 ${selectedTags.length} 项` : '选择标签' }}</span></summary><div class="tag-options"><label v-for="tag in tags" :key="tag" :class="{ checked: selectedTags.includes(tag) }"><input v-model="selectedTags" type="checkbox" :value="tag" />{{ tag }}</label></div></details>
-      <p v-if="!validYears" class="filter-error" role="alert">起始年份不能晚于截止年份。</p>
-      <p class="filter-note" aria-live="polite">当前条件匹配 {{ filteredMentors.length }} 位示例导师。多标签同时满足；仅显示年份区间内有示例论文的导师。数量按条目计数，非 CSRankings 会议加权排名。</p>
+    <div class="library-heading"><div><h1>导师库</h1><p class="description">按院系查找教师，直接访问官方个人主页。</p></div></div>
+    <div class="library-meta"><span>北京大学 · 八个院系</span><span>{{ entries.length }} 条目录记录 · {{ withProfile }} 条已关联个人主页</span></div>
+    <section class="entrance-search" aria-label="查找教师">
+      <label>搜索教师<input v-model="search" type="search" placeholder="姓名、院系或官方分类" /></label>
+      <span aria-live="polite">找到 {{ filtered.length }} 条记录</span>
     </section>
-    <div class="browse-switch" aria-label="浏览方式">
-      <RouterLink :to="{ path: '/mentors', hash: byDirection ? '#computer' : route.hash }" :class="{ selected: !byDirection }" :aria-current="!byDirection ? 'true' : undefined">按学院</RouterLink>
-      <RouterLink :to="{ path: '/mentors', query: { by: 'direction' }, hash: byDirection ? route.hash : '#intelligent' }" :class="{ selected: byDirection }" :aria-current="byDirection ? 'true' : undefined">按方向</RouterLink>
-    </div>
     <div class="directory-layout">
       <aside class="directory-guide">
-        <h2>{{ byDirection ? '研究方向' : '院系目录' }}</h2>
-        <RouterLink v-for="entry in entries" :key="entry.id" :to="{ path: '/mentors', query: byDirection ? { by: 'direction' } : {}, hash: `#${entry.id}` }" :class="{ 'field-active': activeEntry.id === entry.id }" :aria-current="activeEntry.id === entry.id ? 'true' : undefined"><span>{{ entry.name }}</span><small>{{ entryCount(entry.id) }} 位</small></RouterLink>
-        <p>{{ byDirection ? '五组导航为项目归并，二级领域参考 UCB EECS。导师可归属多个方向。' : '选择院系查看导师，研究方向以标签展示。' }}</p>
-        <a v-if="!byDirection" class="taxonomy-source" href="https://www.pku.edu.cn/department.html" target="_blank" rel="noopener noreferrer">北大官方院系列表 ↗</a>
-        <a v-else class="taxonomy-source" href="https://www2.eecs.berkeley.edu/Research/Areas/" target="_blank" rel="noopener noreferrer">UCB EECS 研究领域 ↗</a>
+        <h2>院系目录</h2>
+        <RouterLink :to="{ path: '/mentors' }" :class="{ 'field-active': activeCollege === 'all' }"><span>全部院系</span><small>{{ entries.length }} 条</small></RouterLink>
+        <RouterLink v-for="college in colleges" :key="college.id" :to="{ path: '/mentors', hash: `#${college.id}` }" :class="{ 'field-active': activeCollege === college.id }"><span>{{ college.name }}</span><small>{{ count(college.id) }} 条</small></RouterLink>
       </aside>
-      <div class="directory">
-        <section class="field-group" aria-labelledby="field-title">
-          <header class="board-heading"><h2 id="field-title">{{ activeEntry.name }}</h2><span class="branch-count">{{ mentorCount }} 位示例导师</span></header>
-          <component :is="byDirection ? 'details' : 'div'" v-for="section in sections" :key="`${activeEntry.id}-${section.id}`" :class="{ 'area-group': byDirection }" :open="byDirection && (section.id === route.hash.slice(1) || (filtering && section.mentors.length > 0))">
-            <summary v-if="byDirection"><span class="disclosure" aria-hidden="true">›</span><span>{{ section.name }}</span><span class="branch-count">{{ section.mentors.length }} 位</span></summary>
-            <div class="mentor-rows">
-            <RouterLink v-for="mentor in section.mentors" :key="mentor.id" :to="`/mentors/${mentor.id}`" class="mentor-row">
-              <span class="mentor-identity"><strong>{{ mentor.name }}</strong><small>{{ mentor.title }}<template v-if="byDirection"> · {{ collegeName(mentor.collegeId) }}</template></small></span>
-              <span class="mentor-tags"><span v-for="tag in mentor.tags" :key="tag">{{ tag }}</span></span>
-              <span class="paper-count">{{ startYear }}–{{ endYear }}<strong>{{ paperCount(mentor) }} 篇示例论文</strong></span>
-              <span class="detail-link">查看简介 <span aria-hidden="true">↗</span></span>
-            </RouterLink>
+      <section class="field-group entrance-board" aria-labelledby="field-title">
+        <header class="board-heading"><h2 id="field-title">{{ title }}</h2><span class="branch-count">{{ filtered.length }} 条记录</span></header>
+        <div v-if="!visible.length" class="entrance-empty">没有找到匹配的教师。</div>
+        <div v-for="entry in visible" :key="entry.id" class="entrance-row">
+          <div class="entrance-person"><strong>{{ entry.name }}</strong><small>{{ entry.unit }}</small></div>
+          <div class="entrance-category">{{ categories(entry) }}</div>
+          <div class="entrance-links">
+            <template v-if="entry.profile_urls.length"><a v-for="(url, index) in entry.profile_urls" :key="url" :href="url" target="_blank" rel="noopener noreferrer">{{ entry.profile_urls.length === 1 ? '教师主页' : `主页 ${index + 1}` }} ↗</a></template>
+            <a v-else :href="entry.directories[0]?.url" target="_blank" rel="noopener noreferrer">官网目录 ↗</a>
+            <RouterLink v-if="detailId(entry)" :to="`/mentors/${detailId(entry)}`" class="entrance-detail">查看资料</RouterLink>
           </div>
-          <p v-if="!section.mentors.length" class="empty-area">{{ byDirection ? '此方向暂无符合条件的示例导师。' : '此院系暂无符合条件的示例导师。' }}</p>
-          </component>
-        </section>
-        <p class="directory-footnote">所有人物、院系归属、研究内容与论文均为虚构，仅用于界面演示。信息科学技术学院为本科生学院，此处按相关学科学院与研究院展示。</p>
-      </div>
+        </div>
+        <footer class="entrance-pagination">
+          <span>第 {{ page }} / {{ pageCount }} 页</span>
+          <button type="button" :disabled="page <= 1" @click="page--">上一页</button>
+          <button type="button" :disabled="page >= pageCount" @click="page++">下一页</button>
+        </footer>
+      </section>
     </div>
   </div>
 </template>
+
+<style scoped>
+.entrance-search { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin: 20px 0 28px; }
+.entrance-search label { display: flex; flex-direction: column; gap: 8px; width: min(480px, 100%); font-size: 12px; color: var(--color-text-secondary); }
+.entrance-search input { padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 5px; font: inherit; font-size: 14px; background: white; color: var(--color-text); }
+.entrance-search input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.entrance-search > span { font-size: 12px; color: var(--color-text-secondary); padding-bottom: 12px; white-space: nowrap; }
+.entrance-row { display: grid; grid-template-columns: 140px minmax(120px, 1fr) minmax(110px, 180px); align-items: center; gap: 20px; padding: 20px; border-top: 1px solid var(--color-border); }
+.entrance-row:hover { background: #fcf7f7; }
+.entrance-person { display: flex; flex-direction: column; gap: 5px; }
+.entrance-person strong { font-size: 16px; }
+.entrance-category { font-size: 12px; color: var(--color-text-secondary); line-height: 1.9; }
+.entrance-links { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px 14px; font-size: 12px; }
+.entrance-detail { color: var(--color-text-secondary); }
+.entrance-pagination { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 20px; border-top: 1px solid var(--color-border); font-size: 12px; }
+.entrance-pagination span { margin-right: auto; color: var(--color-text-secondary); }
+.entrance-pagination button { border: 1px solid var(--color-border); border-radius: 4px; background: white; color: var(--color-primary); padding: 7px 12px; cursor: pointer; }
+.entrance-pagination button:disabled { opacity: .4; cursor: default; }
+.entrance-empty { padding: 40px; text-align: center; color: var(--color-text-secondary); }
+@media (max-width: 640px) { .entrance-row { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; } .entrance-category { grid-row: 2; grid-column: 1 / -1; } .entrance-links { max-width: 160px; } .entrance-search { align-items: stretch; flex-direction: column; gap: 10px; } }
+</style>

@@ -90,7 +90,6 @@ details[open] > summary > .disclosure { transform: rotate(90deg); }
 .paper-row { display: flex; gap: 18px; margin-top: 18px; }
 .paper-year { color: var(--color-text-secondary); font-size: 12px; padding-top: 3px; }
 .paper-row h3 { margin: 0 0 4px; font-size: 14px; font-weight: 500; }
-.source-section p { font-size: 12px; color: var(--color-text-secondary); }
 .profile-not-found { padding: 40px 0; }
 @media (max-width: 820px) {
   .directory-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -115,3 +114,5 @@ details[open] > summary > .disclosure { transform: rotate(90deg); }
   .profile-layout { grid-template-columns: minmax(0, 1fr); }
   .profile-content { padding: 0 20px; }
 }
+.profile-facts dd { overflow-wrap: anywhere; }
+.profile-intro { white-space: pre-line; }
