@@ -43,6 +43,17 @@ python3.11 -m tools.mentor_agent run --browser ...   # 需要时
 └── acceptance.json              # 6 条硬门槛 + 软指标
 ```
 
+## 状态
+
+| 状态 | 含义 |
+| --- | --- |
+| `done` | 至少采到一个带证据的字段 |
+| `empty` | 条目页与搜索都没有可核实字段（多见于无条目页链接的人） |
+| `manual` | 有失败项且没有可用内容，或触发预算上限 |
+| `skipped` | 相关性闸门判定不属于 CS／DS／EI／AI 范围 |
+
+首次试运行结果与阻塞见 `docs/mentor_enrichment_acceptance.md`。
+
 ## 边界
 
 - 模型给出的 URL 只是线索：必须本地抓取成功、页面确实含此人信息才算采信。
