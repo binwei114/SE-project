@@ -5,6 +5,7 @@
 - 关联任务：[Issue #85：导师库替换为真实导师信息](https://github.com/binwei114/SE-project/issues/85)
 - 领域词汇：[导师库领域定义](../../CONTEXT.md)
 - 讨论记录：[导师数据采集方案](../mentor_collection_plan.md)
+- 后继范围：[导师资料补全 agent](mentor_enrichment.md)（2026-11-18 新增；本文档中论文来源与 Google Scholar 的条款已由该 PRD 与 [ADR-0002](../adr/0002-source-tiering-and-identity.md) 修订）
 
 ## Problem Statement
 
