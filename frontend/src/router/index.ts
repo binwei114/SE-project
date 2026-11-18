@@ -1,55 +1,73 @@
 
 import { createRouter, createWebHistory } from 'vue-router'
 
+// 导师库相关页面
 import MentorDetail from '../../mentors/MentorDetail.vue'
 import MentorLibrary from '../../mentors/MentorLibrary.vue'
 
+// 现有业务页面
 import ChatView from '../views/ChatView.vue'
 import HelloView from '../views/HelloView.vue'
 import SubmitView from '../views/SubmitView.vue'
 import LoginView from '../views/LoginView.vue'
+
+// P3-F2 新增：身份异常及恢复页面
 import AuthUnavailableView from '../views/AuthUnavailableView.vue'
 
-import { resolveReturnTo } from '../auth/returnTo'
+// P3-F2 新增：统一登录状态与路由守卫
 import { useAuth } from '../auth/useAuth'
+import { checkAuthRoute } from './authGuard'
 
-// 创建路由实例
+// 创建 Vue Router 实例
 const router = createRouter({
   history: createWebHistory(),
 
   routes: [
+    // AI 多轮对话：必须登录
     {
       path: '/',
       name: 'chat',
       component: ChatView,
       meta: { requiresAuth: true },
     },
+
+    // 导师库：允许游客访问
     {
       path: '/mentors',
       name: 'mentors',
       component: MentorLibrary,
     },
+
+    // 导师详情：允许游客访问
     {
       path: '/mentors/:id',
       name: 'mentor-detail',
       component: MentorDetail,
     },
+
+    // 提交导师资料：必须登录
     {
       path: '/submit',
       name: 'submit',
       component: SubmitView,
       meta: { requiresAuth: true },
     },
+
+    // 邮箱验证码登录：公开页面
     {
       path: '/login',
       name: 'login',
       component: LoginView,
     },
+
+    // 身份确认失败或退出尚未确认：公开恢复页面
     {
       path: '/auth-unavailable',
       name: 'auth-unavailable',
       component: AuthUnavailableView,
     },
+
+    // 原有测试页面：保持不变
     {
       path: '/test/hello',
       component: HelloView,
@@ -57,55 +75,12 @@ const router = createRouter({
   ],
 })
 
-// 所有路由共用同一份认证状态
+// 所有路由使用同一份全局认证状态
 const auth = useAuth()
 
-/**
- * 全局路由守卫：
- * 受保护页面必须先确认身份，
- * 公开页面不因身份检查失败而被强制重定向。
- */
-router.beforeEach(async (to) => {
-  // 1. 公开页面
-  if (!to.meta.requiresAuth) {
-    // 首次访问公开页面时，后台探测当前身份。
-    // 不等待 /me，因此游客可以正常浏览。
-    if (auth.status.value === 'initializing') {
-      void auth.initializeAuth()
-    }
+// 注册全局路由守卫
+// 具体判断逻辑位于 router/authGuard.ts
+router.beforeEach((to) => checkAuthRoute(to, auth))
 
-    return true
-  }
-
-  // 2. 受保护页面：首次进入先等待身份初始化
-  if (auth.status.value === 'initializing') {
-    await auth.initializeAuth()
-  }
-
-  // 3. 已经确认登录：允许进入
-  if (auth.status.value === 'authenticated') {
-    return true
-  }
-
-  // 回跳目标统一经过 P3-F1 的安全解析器
-  const returnTo = resolveReturnTo(to.fullPath)
-
-  // 4. 明确是游客：去登录页面
-  if (auth.status.value === 'guest') {
-    return {
-      name: 'login',
-      query: { returnTo },
-      replace: true,
-    }
-  }
-
-  // 5. 无法确认身份，或退出尚未确认
-  // 不允许渲染受保护页面
-  return {
-    name: 'auth-unavailable',
-    query: { returnTo },
-    replace: true,
-  }
-})
-
+// 导出路由实例，供 main.ts 使用
 export default router
