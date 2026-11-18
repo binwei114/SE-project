@@ -1,0 +1,52 @@
+# 导师资料补全 agent
+
+按 `docs/prd/mentor_enrichment.md` 实现。输入是目录记录（姓名 + 学院 + 官网条目），
+输出是每人的候选资料、字段级证据与复核报告。只写本地批次目录，不连数据库、不改演示库。
+
+## 运行
+
+```sh
+# 生成 20 人验证集样本（一次性）
+.venv/bin/python -m tools.mentor_agent.sample \
+  --entrances collection_output/entrances-complete/entrances.json \
+  --output tools/mentor_agent/samples.enrichment.json
+
+# 跑批次；中断后重跑会自动跳过已完成的人
+.venv/bin/python -m tools.mentor_agent run \
+  --output collection_output/enrichment-20 \
+  --workers 4 --budget 10
+
+# 只重跑失败的人
+.venv/bin/python -m tools.mentor_agent run --output collection_output/enrichment-20 \
+  --no-resume --limit 5
+```
+
+真实配置从根目录 `.env` 的 `API_KEY`、`QWEN_URL` 读取；可选 `QWEN_MODEL`，默认
+`qwen3.5-flash`。`--no-model` 只做规则抽取，无法识别的图片保留并标待核实。
+`--budget` 是**单人**模型调用上限（默认 10），超限的人标记 `budget_exhausted` 进人工清单。
+
+浏览器回退需要 Playwright 与 Chromium，且要用装了它的解释器运行：
+
+```sh
+python3.11 -m playwright install chromium            # 一次
+python3.11 -m tools.mentor_agent run --browser ...   # 需要时
+```
+
+## 产出
+
+```
+<output>/
+├── people/<学院>__<姓名>.json   # 每人一个原子结果，可单独复核
+├── evidence/                    # 图片等原始材料
+├── index.json                   # 批次索引与归并结果
+├── report.md                    # 复核报告：人物表、待人工处理、未采信候选
+└── acceptance.json              # 6 条硬门槛 + 软指标
+```
+
+## 边界
+
+- 模型给出的 URL 只是线索：必须本地抓取成功、页面确实含此人信息才算采信。
+- 搜索接口不返回结构化来源列表，所以任何"搜索结果直接当事实"的写法都是错的。
+- 遇到验证码、登录要求、robots 读取失败或站点不可达，记录后进人工清单，不绕过。
+- 论文分 `papers_from_homepage` 与 `papers_from_index` 两层保留，不合并成"论文总数"。
+- `manual_overrides/` 目录下的人工结论优先级最高（下一轮实现），重跑不覆盖。

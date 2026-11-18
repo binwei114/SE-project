@@ -8,3 +8,4 @@ __pycache__/
 *.pyc
 /collection_output/
 /frontend/public/pilot/
+.playwright-browsers/
