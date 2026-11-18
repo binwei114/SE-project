@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api/request'
 import { isSampleMode } from '../api/mode'
+import { publishAuthChange } from '../auth/authSyncChannel'
 import { loginWithCode, maskCampusEmail, normalizeCampusEmail, resolveReturnTo, retryAfterSeconds, sendEmailCode } from '../auth'
 import {
   acceptVerifiedLogin,
@@ -206,7 +207,9 @@ async function login() {
       },
       controller.signal,
     )
-
+        // 登录已由服务器确认，且新身份已成功接管
+        // 通知其他标签页重新检查 /me
+        publishAuthChange()
     if (
       snapshot !== generation ||
       controller.signal.aborted

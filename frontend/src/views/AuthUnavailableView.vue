@@ -54,7 +54,7 @@ async function retry() {
 
     // 重新确认登录身份
     if (auth.status.value !== 'authenticated') {
-      await auth.initializeAuth()
+      await auth.revalidateAuth()
     }
 
     if (auth.status.value === 'authenticated') {
