@@ -1,6 +1,4 @@
-import { pilotMentors } from './pilot'
-
-// 单位名称参考北京大学官方院系列表；sampleMentors 为虚构示例，试采候选来自 pilot.ts。
+// 单位名称参考北京大学官方院系列表；人物及归属均为虚构 UI 示例。
 export const colleges = [
   { id: 'computer', name: '计算机学院' },
   { id: 'intelligence', name: '智能学院' },
@@ -24,19 +22,10 @@ export interface Mentor {
   tags: string[]
   intro: string
   topics: string[]
-  papers: { title: string; year: number | null; url?: string | null; source_url?: string }[]
-  sourceKind?: 'pilot'
-  reviewStatus?: 'pending'
-  institute?: string | null
-  email?: string | null
-  homepageUrl?: string
-  directionIds?: string[]
-  categoryPaths?: string[][]
-  sources?: { field: string; url: string; quote: string; method: string }[]
-  admissions?: { levels: string[]; quote: string; url: string; year: number | null; status: string }[]
+  papers: { title: string; year: number }[]
 }
 
-const sampleMentors: Mentor[] = [
+export const mentors: Mentor[] = [
   { id: 'wen-yu', name: '温予', title: '副教授', collegeId: 'future', tags: ['医学成像', '生物医学人工智能'],
     intro: '研究医学影像的计算分析方法，探索机器学习在生物医学数据理解中的应用。', topics: ['医学影像的表示学习'], papers: [{ title: '医学影像的联合表示方法（示例）', year: 2026 }] },
   { id: 'ye-heng', name: '叶衡', title: '助理教授', collegeId: 'electronics', tags: ['信号处理', '通信系统'],
@@ -69,8 +58,6 @@ const sampleMentors: Mentor[] = [
     intro: '研究人如何借助交互工具理解复杂信息，关注数据可视化与交互系统的设计和实验评估。',
     topics: ['科研文献的交互可视化', '探索式数据分析工具'], papers: [{ title: '面向文献探索的交互可视化工具（示例）', year: 2026 }] },
 ]
-
-export const mentors: Mentor[] = [...pilotMentors, ...sampleMentors]
 
 // 二级领域沿用 Berkeley EECS；五个导航组为本项目归并，每个领域只出现一次。
 export const directions = [
