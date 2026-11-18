@@ -215,17 +215,34 @@ export function useAuth() {
  * 接管新身份之前，先让旧身份轮次失效，
  * 并清除之前账号的对话 ID、消息与未完成请求。
  */
+
+/**
+ * 接管已经通过邮箱核对的登录身份。
+ *
+ * 退出尚未得到服务器确认时，禁止新身份
+ * 覆盖 logout_pending 状态。
+ *
+ * 返回 true：成功接管身份。
+ * 返回 false：当前仍有未完成的退出操作。
+ */
 export function acceptVerifiedLogin(
   nextIdentity: AuthIdentity,
-): void {
-  // 使此前发出的 /me 响应失去更新当前身份的资格
+): boolean {
+  // 退出期间不能接受新的登录身份
+  if (status.value === 'logout_pending') {
+    return false
+  }
+
+  // 使旧账号请求的结果失效
   authRound.value += 1
 
-  // 清理旧账号的聊天数据，并取消正在进行的聊天请求
+  // 清除原账号聊天消息、会话 ID 和未完成请求
   useChatSession().startNew()
 
-  // 更新全局身份状态
+  // 接管新身份
   identity.value = nextIdentity
   status.value = 'authenticated'
   errorMessage.value = ''
+
+  return true
 }

@@ -4,10 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '../api/request'
 import { isSampleMode } from '../api/mode'
 import { loginWithCode, maskCampusEmail, normalizeCampusEmail, resolveReturnTo, retryAfterSeconds, sendEmailCode } from '../auth'
-import { acceptVerifiedLogin } from '../auth/useAuth'
+import {
+  acceptVerifiedLogin,
+  useAuth,
+} from '../auth/useAuth'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuth()
 const sample = isSampleMode()
 const email = ref('')
 const code = ref('')
@@ -109,6 +113,11 @@ async function sendCode() {
 
 async function login() {
   if (busy.value) return
+  if (auth.status.value === 'logout_pending') {
+    error.value =
+      '上一次退出登录尚未得到服务器确认，请先重试退出'
+    return
+  }
   const normalized = normalizeCampusEmail(email.value)
   const entered = code.value.trim()
   if (!normalized) {
@@ -132,11 +141,22 @@ async function login() {
       return
     }
 
-    // 后端已确认登录成功，交由 P3-F2 更新统一身份状态
-    acceptVerifiedLogin(identity)
+    // 后端已确认登录，但仍需确认当前没有退出操作
+    const accepted = acceptVerifiedLogin(identity)
 
+    if (!accepted) {
+      error.value =
+        '退出登录尚未完成，不能接管新账号。请先重试退出。'
+      return
+    }
+
+    // 确认接管成功后，才清除验证码并回跳
     code.value = ''
-    await router.replace(resolveReturnTo(route.query.returnTo))
+
+    await router.replace(
+      resolveReturnTo(route.query.returnTo),
+    )
+
   } catch (reason) {
     if (snapshot !== generation) return
     const message = describe(reason)

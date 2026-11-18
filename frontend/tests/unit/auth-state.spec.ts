@@ -233,3 +233,90 @@ test('退出后迟到的旧身份查询不能恢复旧账号', async () => {
   expect(useAuth().status.value).toBe('guest')
   expect(useAuth().user.value).toBeNull()
 })
+
+test('退出请求进行中不能接管另一个账号', async () => {
+  const accountA = {
+    user: {
+      id: 'account-a',
+      email: 'a@stu.pku.edu.cn',
+      display_name: '账号A',
+    },
+    expires_at: '2099-01-01T00:00:00Z',
+  }
+
+  const accountB = {
+    user: {
+      id: 'account-b',
+      email: 'b@stu.pku.edu.cn',
+      display_name: '账号B',
+    },
+    expires_at: '2099-01-01T00:00:00Z',
+  }
+
+  acceptVerifiedLogin(accountA)
+
+  let confirmLogout!: () => void
+
+  mockLogout.mockImplementationOnce(
+    () => new Promise<void>((resolve) => {
+      confirmLogout = resolve
+    }),
+  )
+
+  // A 开始退出，但服务器尚未响应
+  const pending = logoutAuth()
+
+  expect(useAuth().status.value).toBe('logout_pending')
+
+  // 此时不能接管 B
+  const accepted = acceptVerifiedLogin(accountB)
+
+  expect(accepted).toBe(false)
+  expect(useAuth().user.value).toBeNull()
+  expect(useAuth().status.value).toBe('logout_pending')
+
+  // 服务器确认退出
+  confirmLogout()
+  await pending
+
+  expect(useAuth().status.value).toBe('guest')
+})
+
+test('退出失败后仍然不能接管新账号', async () => {
+  const accountA = {
+    user: {
+      id: 'account-a',
+      email: 'a@stu.pku.edu.cn',
+      display_name: '账号A',
+    },
+    expires_at: '2099-01-01T00:00:00Z',
+  }
+
+  const accountB = {
+    user: {
+      id: 'account-b',
+      email: 'b@stu.pku.edu.cn',
+      display_name: '账号B',
+    },
+    expires_at: '2099-01-01T00:00:00Z',
+  }
+
+  acceptVerifiedLogin(accountA)
+
+  mockLogout.mockRejectedValueOnce(
+    new ApiError(503, '退出服务不可用', 'http'),
+  )
+
+  await expect(logoutAuth()).rejects.toMatchObject({
+    status: 503,
+  })
+
+  expect(useAuth().status.value).toBe('logout_pending')
+  expect(acceptVerifiedLogin(accountB)).toBe(false)
+
+  // 测试结束前模拟退出重试成功
+  mockLogout.mockResolvedValueOnce(undefined)
+  await logoutAuth()
+
+  expect(useAuth().status.value).toBe('guest')
+})
