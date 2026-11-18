@@ -96,7 +96,7 @@ class BochaProvider(SearchProvider):
     name = 'bocha'
 
     def __init__(self, api_key: str, *, endpoint: str = BOCHA_ENDPOINT, timeout: int = 30,
-                 poster=None, min_interval: float = 0.2,
+                 poster=None, min_interval: float = 0.2, concurrency: int = 4,
                  cache: Optional[Dict[str, List[Dict[str, Any]]]] = None,
                  cache_path: Optional[str] = None):
         if not api_key:
@@ -106,7 +106,9 @@ class BochaProvider(SearchProvider):
         self.timeout = timeout
         self._post = poster or self._http_post
         self.min_interval = min_interval
-        self._lock = threading.Lock()
+        # 付费接口支持高并发：用信号量而不是全局锁，否则整批搜索会被串行化。
+        self._gate = threading.Semaphore(max(1, concurrency))
+        self._cache_lock = threading.Lock()
         self._cache = cache if cache is not None else {}
         self._cache_path = cache_path
         if cache_path and not self._cache:
@@ -115,7 +117,6 @@ class BochaProvider(SearchProvider):
                     self._cache = json.load(handle)
             except (OSError, ValueError):
                 self._cache = {}
-        self._last_call = 0.0
 
     def _http_post(self, payload: Dict[str, Any]) -> bytes:
         request = Request(self.endpoint, data=json.dumps(payload).encode(),
@@ -131,15 +132,20 @@ class BochaProvider(SearchProvider):
             raise SearchError('network_error') from None
 
     def search(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
-        with self._lock:
-            if query in self._cache:
-                return list(self._cache[query])[:limit]
-            wait = self.min_interval - (time.monotonic() - self._last_call)
-            if wait > 0:
-                time.sleep(wait)
-            self._last_call = time.monotonic()
+        with self._cache_lock:
+            cached = self._cache.get(query)
+        if cached is not None:
+            return list(cached)[:limit]
+        with self._gate:
+            with self._cache_lock:
+                cached = self._cache.get(query)
+            if cached is not None:
+                return list(cached)[:limit]
+            if self.min_interval:
+                time.sleep(self.min_interval)
             results = self._search(query, limit)
-            self._cache[query] = results
+            with self._cache_lock:
+                self._cache[query] = results
             self._save()
             return list(results)[:limit]
 
@@ -196,8 +202,9 @@ class SearxngProvider(SearchProvider):
         self.categories = categories
         self.min_interval = min_interval
         self._get = getter or self._http_get
-        # 整个批次共用一份缓存与节流：引擎对高频查询会直接封禁，重复查询必须命中缓存。
-        self._lock = threading.Lock()
+        # 免费引擎对高频查询会直接封禁：并发固定为 1，且每次请求之间强制间隔。
+        self._gate = threading.Semaphore(1)
+        self._cache_lock = threading.Lock()
         self._cache = cache if cache is not None else {}
         self._cache_path = cache_path
         if cache_path and not self._cache:
@@ -206,7 +213,6 @@ class SearxngProvider(SearchProvider):
                     self._cache = json.load(handle)
             except (OSError, ValueError):
                 self._cache = {}
-        self._last_call = 0.0
 
     def _http_get(self, url: str) -> bytes:
         request = Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
@@ -219,15 +225,20 @@ class SearxngProvider(SearchProvider):
             raise SearchError('network_error') from None
 
     def search(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
-        with self._lock:
-            if query in self._cache:
-                return list(self._cache[query])[:limit]
-            wait = self.min_interval - (time.monotonic() - self._last_call)
-            if wait > 0:
-                time.sleep(wait)
-            self._last_call = time.monotonic()
+        with self._cache_lock:
+            cached = self._cache.get(query)
+        if cached is not None:
+            return list(cached)[:limit]
+        with self._gate:
+            with self._cache_lock:
+                cached = self._cache.get(query)
+            if cached is not None:
+                return list(cached)[:limit]
+            if self.min_interval:
+                time.sleep(self.min_interval)
             results = self._search(query, limit)
-            self._cache[query] = results
+            with self._cache_lock:
+                self._cache[query] = results
             self._save()
             return list(results)[:limit]
 

@@ -91,6 +91,9 @@ def main(argv=None, *, sender=None) -> int:
     run.add_argument('--budget', type=int, default=10, help='单人模型调用上限')
     run.add_argument('--model')
     run.add_argument('--delay', type=float, default=1.0)
+    run.add_argument('--fetch-timeout', type=float, default=25.0, help='单次请求超时（秒）')
+    run.add_argument('--fetch-retries', type=int, default=1, help='失败重试次数')
+    run.add_argument('--max-candidates', type=int, default=4, help='每人最多验证的主页候选数')
     run.add_argument('--search', choices=['bocha', 'searxng', 'qwen', 'none'],
                      help='搜索供应商，默认读 SEARCH_PROVIDER')
     run.add_argument('--search-key', help='博查等需要密钥的搜索服务')
@@ -165,11 +168,14 @@ def main(argv=None, *, sender=None) -> int:
         manifest = json.load(handle)
     gateway_factory = None if args.no_model else _gateway_factory(args, sender)
     searcher_factory = _searcher_factory(args, sender)
-    fetcher = Fetcher(delay=args.delay, browser=render_browser if args.browser else None)
+    fetcher = Fetcher(delay=args.delay, timeout=args.fetch_timeout,
+                      retries=args.fetch_retries,
+                      browser=render_browser if args.browser else None)
     index = run_batch(manifest, args.output, budget=args.budget, workers=args.workers,
                       fetcher=fetcher, make_gateway=gateway_factory, make_searcher=searcher_factory,
                       openalex=not args.no_openalex, resume=not args.no_resume,
-                      limit=args.limit, retry_failed=args.retry_failed)
+                      limit=args.limit, retry_failed=args.retry_failed,
+                      max_candidates=args.max_candidates)
     print('完成 %d 条：%s' % (index['sample_count'], index['status_counts']))
     print('报告：%s/report.md' % args.output)
     return 0

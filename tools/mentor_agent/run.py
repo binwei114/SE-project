@@ -115,7 +115,8 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
 
         found = discover.discover(
             person, entry_page, fetcher=ctx.fetcher, searcher=searcher, gateway=gateway,
-            known_emails=_emails(person), entry_url=person['entry_url'])
+            known_emails=_emails(person), entry_url=person['entry_url'],
+            max_candidates=ctx.max_candidates)
         if found['homepage']:
             home = found['homepage']
             person['homepage'] = {'url': home['url'], 'basis': home['basis'],
@@ -210,7 +211,8 @@ def _has_content(person: Dict[str, Any]) -> bool:
 def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, workers: int = 4,
               fetcher=None, make_gateway=None, openalex: bool = True, resume: bool = True,
               limit: Optional[int] = None, opener=None, now: Optional[str] = None,
-              retry_failed: bool = False, make_searcher=None) -> Dict[str, Any]:
+              retry_failed: bool = False, make_searcher=None,
+              max_candidates: int = 4) -> Dict[str, Any]:
     output_path = Path(output)
     people_dir = output_path / 'people'
     people_dir.mkdir(parents=True, exist_ok=True)
@@ -220,6 +222,7 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
     ctx.output = output_path
     ctx.make_gateway = make_gateway
     ctx.make_searcher = make_searcher
+    ctx.max_candidates = max_candidates
     ctx.openalex = openalex
     ctx.opener = opener
     ctx.now = now or _now()
