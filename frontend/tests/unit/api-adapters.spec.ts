@@ -2,6 +2,20 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { fetchMentors, submitMentor } from '../../src/api/mentors'
 import { streamChat } from '../../src/api/chat'
 
+async function loginTestUser() {
+  const { acceptVerifiedLogin } =
+    await import('../../src/auth/useAuth')
+
+  acceptVerifiedLogin({
+    user: {
+      id: 'test-chat-user',
+      email: 'testchat@stu.pku.edu.cn',
+      display_name: '聊天测试用户',
+    },
+    expires_at: '2099-01-01T00:00:00Z',
+  })
+}
+
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers() })
 
 test('mentor filters preserve repeated multi-select values and JSON request headers', async () => {
@@ -30,6 +44,7 @@ test('the chat adapter sends one JSON request and delivers the complete reply wi
   }))
   const onDelta = vi.fn()
   const onReferences = vi.fn()
+  await loginTestUser()
   await streamChat({ message: '问题', sessionId: '', history: [{ role: 'user', content: '不再发送旧历史' }], signal: new AbortController().signal, handlers: { onDelta, onReferences } })
   expect(onDelta.mock.calls).toEqual([['完整回答']])
   expect(onReferences).toHaveBeenCalledWith(reply.references, false)
@@ -45,8 +60,16 @@ test('submission and chat use their respective timeout budgets without automatic
   await vi.advanceTimersByTimeAsync(30_000)
   await submit
   let settled = false
-  const { requestChat } = await import('../../src/api/chat')
-  const chat = requestChat({ message: '问题' }).catch(error => { settled = true; throw error })
+    const { requestChat } = await import('../../src/api/chat')
+
+    await loginTestUser()
+
+    const chat = requestChat({ message: '问题' })
+      .catch(error => {
+        settled = true
+        throw error
+      })
+
   const result = expect(chat).rejects.toMatchObject({ kind: 'timeout' })
   await vi.advanceTimersByTimeAsync(119_999)
   expect(settled).toBe(false)
