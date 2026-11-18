@@ -198,7 +198,8 @@ def _has_content(person: Dict[str, Any]) -> bool:
 
 def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, workers: int = 4,
               fetcher=None, make_gateway=None, openalex: bool = True, resume: bool = True,
-              limit: Optional[int] = None, opener=None, now: Optional[str] = None) -> Dict[str, Any]:
+              limit: Optional[int] = None, opener=None, now: Optional[str] = None,
+              retry_failed: bool = False) -> Dict[str, Any]:
     output_path = Path(output)
     people_dir = output_path / 'people'
     people_dir.mkdir(parents=True, exist_ok=True)
@@ -240,7 +241,10 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
                 previous = result_mod.load(str(path))
                 stale_override = (override_path.exists()
                                   and override_path.stat().st_mtime > path.stat().st_mtime)
-                if previous.get('status') in ('done', 'manual', 'skipped', 'empty') and not stale_override:
+                status = previous.get('status')
+                if retry_failed and status not in ('manual', 'empty'):
+                    return previous
+                if status in ('done', 'manual', 'skipped', 'empty') and not stale_override:
                     return previous
             except Exception:
                 pass

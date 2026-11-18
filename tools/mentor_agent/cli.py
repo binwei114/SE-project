@@ -49,6 +49,7 @@ def main(argv=None, *, sender=None) -> int:
     run.add_argument('--no-model', action='store_true')
     run.add_argument('--no-openalex', action='store_true')
     run.add_argument('--no-resume', action='store_true')
+    run.add_argument('--retry-failed', action='store_true', help='只重跑 manual/empty 的人')
     run.add_argument('--browser', action='store_true')
 
     build = commands.add_parser('sample', help='从目录快照生成样本清单')
@@ -70,7 +71,7 @@ def main(argv=None, *, sender=None) -> int:
     index = run_batch(manifest, args.output, budget=args.budget, workers=args.workers,
                       fetcher=fetcher, make_gateway=factory,
                       openalex=not args.no_openalex, resume=not args.no_resume,
-                      limit=args.limit)
+                      limit=args.limit, retry_failed=args.retry_failed)
     print('完成 %d 条：%s' % (index['sample_count'], index['status_counts']))
     print('报告：%s/report.md' % args.output)
     return 0

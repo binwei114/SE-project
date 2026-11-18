@@ -16,9 +16,8 @@
   --output collection_output/enrichment-20 \
   --workers 4 --budget 10
 
-# 只重跑失败的人
-.venv/bin/python -m tools.mentor_agent run --output collection_output/enrichment-20 \
-  --no-resume --limit 5
+# 只重跑上次失败或空白的人
+.venv/bin/python -m tools.mentor_agent run --output collection_output/enrichment-20 --retry-failed
 ```
 
 真实配置从根目录 `.env` 的 `API_KEY`、`QWEN_URL` 读取；可选 `QWEN_MODEL`，默认
