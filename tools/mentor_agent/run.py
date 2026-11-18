@@ -76,13 +76,13 @@ def _dedupe(items: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-def _extract(person: Dict[str, Any], page: Dict[str, Any], ctx, gateway) -> None:
+def _extract(person: Dict[str, Any], page: Dict[str, Any], ctx, gateway, fill_only: bool = False) -> None:
     if page.get('soup') is not None:
         base = {'url': page['url'], 'collected_at': ctx.now}
         base = restore_images(page['soup'], base, fetcher=ctx.fetcher, output=ctx.output,
                               model=gateway, failures=person['failures'])
         fields_map, proofs = profile_fields(page['soup'], base)
-        fields.apply(person, fields_map, proofs)
+        fields.apply(person, fields_map, proofs, fill_only=fill_only)
     fields.contacts(person, page['text'], page['url'], ctx.now)
     if page.get('basis') and page['basis'] != 'static':
         result_mod.trace(person, 'access_ladder', page['basis'])
@@ -125,6 +125,11 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
             home_page = None
         person['homepage_candidates'] = found['candidates']
         person['failures'].extend(found['failures'])
+
+        # 没有条目页的人（如软微 167 条）只能从个人主页补字段，已有字段不覆盖。
+        if home_page is not None and _needs_more(person):
+            _extract(person, home_page, ctx, gateway, fill_only=True)
+            result_mod.trace(person, 'homepage_fields', person['homepage']['url'])
 
         collected: List[Dict[str, Any]] = []
         if entry_page:
@@ -187,6 +192,11 @@ def _scope(person: Dict[str, Any]) -> Optional[str]:
     if index:
         parts.append('OpenAlex 按被引补全 %d 篇' % index)
     return '；'.join(parts) + '；不代表完整发表记录'
+
+
+def _needs_more(person: Dict[str, Any]) -> bool:
+    return not (person['title']['value'] and person['research_directions']['values']
+                and person['email']['value'])
 
 
 def _has_content(person: Dict[str, Any]) -> bool:

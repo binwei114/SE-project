@@ -22,25 +22,33 @@ def _norm_proofs(items: List[Dict[str, Any]], method: str = 'rule') -> List[Dict
     return [dict(item, method=item.get('method', method)) for item in items]
 
 
-def apply(result: Dict[str, Any], fields: Dict[str, Any], proofs: Dict[str, List[Dict[str, Any]]]) -> None:
+def _has(result: Dict[str, Any], field: str) -> bool:
+    value = result.get(field) or {}
+    if 'value' in value:
+        return bool(value.get('value'))
+    return bool(value.get('values'))
+
+
+def apply(result: Dict[str, Any], fields: Dict[str, Any], proofs: Dict[str, List[Dict[str, Any]]],
+          fill_only: bool = False) -> None:
     title = _clean(fields.get('title'))
-    if title:
+    if title and not (fill_only and _has(result, 'title')):
         result['title'] = {'value': title, 'evidence': _norm_proofs(proofs.get('title') or [])}
 
     directions = [d for d in (fields.get('research_directions') or []) if _clean(d)]
-    if directions:
+    if directions and not (fill_only and _has(result, 'research_directions')):
         result['research_directions'] = {
             'values': directions,
             'evidence': _norm_proofs(proofs.get('research_directions') or []),
         }
 
     description = _clean(fields.get('description'))
-    if description:
+    if description and not (fill_only and _has(result, 'description')):
         result['description'] = {'value': description,
                                  'evidence': _norm_proofs(proofs.get('description') or [])}
 
     email = _clean(fields.get('email'))
-    if email and '@' in email:
+    if email and '@' in email and not (fill_only and _has(result, 'email')):
         result['email'] = {'value': email, 'status': 'needs_review',
                            'evidence': _norm_proofs(proofs.get('email') or [])}
 
