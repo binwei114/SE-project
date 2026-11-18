@@ -1,6 +1,6 @@
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import {
   useRoute,
   useRouter,
@@ -10,17 +10,70 @@ import {
 import { isSampleMode } from './api/mode'
 import { useAuth } from './auth/useAuth'
 import { useAuthNavigation } from './auth/useAuthNavigation'
+import { resolveReturnTo } from './auth/returnTo'
 import ExploreSidebar from './components/ExploreSidebar.vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuth()
 
-// 身份变化时的页面保护和导航
 const {
   canRenderRoute,
   routeViewKey,
 } = useAuthNavigation(route, router, auth)
+
+// 当前身份状态
+const authStatus = computed(() => auth.status.value)
+
+// 当前登录用户的显示名称
+const currentUserName = computed(() => {
+  const user = auth.user.value
+
+  return (
+    user?.display_name?.trim() ||
+    user?.email ||
+    '已登录用户'
+  )
+})
+
+// 防止退出按钮重复触发
+const logoutBusy = ref(false)
+
+// 生成安全的登录回跳地址
+const loginTo = computed<RouteLocationRaw>(() => {
+  if (route.name === 'login') {
+    return '/login'
+  }
+
+  const returnTo = resolveReturnTo(
+    route.name === 'auth-unavailable'
+      ? route.query.returnTo
+      : route.fullPath,
+  )
+
+  return {
+    path: '/login',
+    query: { returnTo },
+  }
+})
+
+// 用户主动退出
+async function handleLogout() {
+  if (logoutBusy.value) return
+
+  logoutBusy.value = true
+
+  try {
+    // 真正通知服务器撤销登录凭证
+    await auth.logoutAuth()
+  } catch {
+    // 退出失败时 useAuth 会保留 logout_pending。
+    // 不能假装退出成功，也不能自动清除服务端 Cookie。
+    // 页面会显示重试入口。
+  } finally {
+    logoutBusy.value = false
+  }
+}
 
 // 原有页面布局逻辑
 const usingSample = isSampleMode()
@@ -30,15 +83,6 @@ const isLibrary = computed(
 )
 const isDetail = computed(
   () => route.name === 'mentor-detail',
-)
-
-const loginTo = computed<RouteLocationRaw>(() =>
-  route.name === 'login'
-    ? '/login'
-    : {
-        path: '/login',
-        query: { returnTo: route.fullPath },
-      },
 )
 </script>
 
@@ -76,7 +120,56 @@ const loginTo = computed<RouteLocationRaw>(() =>
             提交资料
           </RouterLink>
 
-          <RouterLink :to="loginTo">
+          <!-- 已登录：显示用户身份与退出按钮 -->
+          <template v-if="authStatus === 'authenticated'">
+            <span class="nav-user" :title="currentUserName">
+              {{ currentUserName }}
+            </span>
+
+            <button
+              type="button"
+              class="nav-action"
+              :disabled="logoutBusy"
+              @click="handleLogout"
+            >
+              {{ logoutBusy ? '正在退出…' : '退出登录' }}
+            </button>
+          </template>
+
+          <!-- 退出尚未得到服务器确认 -->
+          <template v-else-if="authStatus === 'logout_pending'">
+            <span class="nav-warning">
+              退出尚未确认
+            </span>
+
+            <button
+              type="button"
+              class="nav-action"
+              :disabled="logoutBusy"
+              @click="handleLogout"
+            >
+              {{ logoutBusy ? '正在退出…' : '重试退出' }}
+            </button>
+          </template>
+
+          <!-- 首次加载：尚未确认身份 -->
+          <span
+            v-else-if="authStatus === 'initializing'"
+            class="nav-muted"
+          >
+            正在确认身份…
+          </span>
+
+          <!-- 认证服务暂时不可用 -->
+          <RouterLink
+            v-else-if="authStatus === 'unavailable'"
+            to="/auth-unavailable"
+          >
+            身份异常
+          </RouterLink>
+
+          <!-- 游客：显示登录入口 -->
+          <RouterLink v-else :to="loginTo">
             登录
           </RouterLink>
         </nav>
@@ -92,10 +185,21 @@ const loginTo = computed<RouteLocationRaw>(() =>
       不代表真实后端联调
     </div>
 
+    <!-- 退出失败时明确提示 -->
+    <div
+      v-if="
+        authStatus === 'logout_pending' &&
+        auth.errorMessage.value
+      "
+      class="auth-warning"
+      role="alert"
+    >
+      {{ auth.errorMessage.value }}
+    </div>
+
     <main>
       <ExploreSidebar v-if="isLibrary" />
 
-      <!-- 只有确认允许访问时才渲染页面 -->
       <RouterView
         v-if="canRenderRoute"
         v-slot="{ Component }"
@@ -106,7 +210,6 @@ const loginTo = computed<RouteLocationRaw>(() =>
         />
       </RouterView>
 
-      <!-- 身份未确认时隐藏受保护内容 -->
       <div
         v-else
         role="status"
@@ -133,5 +236,44 @@ const loginTo = computed<RouteLocationRaw>(() =>
   font-size: 12px;
   text-align: center;
   flex-shrink: 0;
+}
+
+.nav-user {
+  max-width: 160px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+
+.nav-action {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.nav-action:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.nav-warning {
+  color: #b45309;
+  font-size: 13px;
+}
+
+.nav-muted {
+  color: #777;
+  font-size: 13px;
+}
+
+.auth-warning {
+  padding: 10px 20px;
+  background: #fff3df;
+  color: #92400e;
+  text-align: center;
+  font-size: 13px;
 }
 </style>
