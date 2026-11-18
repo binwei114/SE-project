@@ -9,6 +9,7 @@ export class ApiError extends Error {
     message: string,
     public kind: ApiErrorKind = 'http',
     public code?: number,
+    public data?: unknown,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -45,7 +46,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     }
     const result = envelope as Envelope<T>
     if (!response.ok || result.code !== 0) {
-      throw new ApiError(response.status, result.message || `请求失败（${response.status}）`, response.ok ? 'business' : 'http', result.code)
+      throw new ApiError(response.status, result.message || `请求失败（${response.status}）`, response.ok ? 'business' : 'http', result.code, result.data)
     }
     return result.data
   } catch (error) {

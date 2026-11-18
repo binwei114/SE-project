@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { isSampleMode } from './api/mode'
 import ExploreSidebar from './components/ExploreSidebar.vue'
 const route = useRoute()
@@ -8,6 +8,9 @@ const usingSample = isSampleMode()
 const isChat = computed(() => route.name === 'chat')
 const isLibrary = computed(() => route.name === 'mentors')
 const isDetail = computed(() => route.name === 'mentor-detail')
+const loginTo = computed<RouteLocationRaw>(() => route.name === 'login'
+  ? '/login'
+  : { path: '/login', query: { returnTo: route.fullPath } })
 </script>
 
 <template>
@@ -19,7 +22,7 @@ const isDetail = computed(() => route.name === 'mentor-detail')
           <RouterLink to="/mentors" :class="{ 'router-link-exact-active': route.path.startsWith('/mentors') }">探索导师</RouterLink>
           <RouterLink to="/">对话</RouterLink>
           <RouterLink to="/submit">提交资料</RouterLink>
-          <span class="account-pending" title="校园账号功能将在后续迭代提供">账号</span>
+          <RouterLink :to="loginTo">登录</RouterLink>
         </nav>
       </div>
     </header>

@@ -41,3 +41,6 @@ export interface ChatResponse {
   references: ChatReference[]
   no_relevant_info: boolean
 }
+export interface AuthUser { id: string; email: string; display_name: string }
+export interface AuthIdentity { user: AuthUser; expires_at: string }
+export interface CodeSent { retry_after_seconds: number }

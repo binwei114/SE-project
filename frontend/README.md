@@ -12,7 +12,7 @@ npm run dev -- --host 127.0.0.1 --port 5175
 
 默认请求真实后端，Vite 将 `/api` 代理到 `127.0.0.1:8000`。跨站联调时在本机 `.env` 设置 `VITE_API_BASE_URL`；不在仓库保存真实配置。后端需使用独立集成分支并启动 PostgreSQL/pgvector，初始化与启动步骤见仓库根目录的 `docs/deliverables/phase2/issue-30/implementation.md`。
 
-路由：`/` 对话、`/mentors` 导师库、`/mentors/:id` 详情、`/submit` 提交、`/test/hello` 课程 demo。
+路由：`/` 对话、`/mentors` 导师库、`/mentors/:id` 详情、`/submit` 提交、`/login` 北大邮箱验证码登录、`/test/hello` 课程 demo。
 
 所有业务请求复用公共 JSON 入口。查询/提交等待 30 秒，聊天 120 秒；不自动重试，不在公共层弹窗；后端中文错误交页面展示。超时仅表示前端停止等待，不能据此判断服务端未执行。
 
