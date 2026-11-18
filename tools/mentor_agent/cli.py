@@ -104,6 +104,7 @@ def main(argv=None, *, sender=None) -> int:
     build = commands.add_parser('sample', help='从目录快照生成样本清单')
     build.add_argument('--entrances', required=True)
     build.add_argument('--output', required=True)
+    build.add_argument('--all', action='store_true')
 
     preview = commands.add_parser('preview', help='把批次结果渲染成 HTML 预览')
     preview.add_argument('--batch', required=True)
@@ -121,7 +122,8 @@ def main(argv=None, *, sender=None) -> int:
 
     if args.command == 'sample':
         with open(args.entrances, encoding='utf-8') as handle:
-            sample = sample_module.build(json.load(handle))
+            data = json.load(handle)
+            sample = sample_module.build_all(data) if args.all else sample_module.build(data)
         sample_module.write(sample, args.output)
         print('样本 %d 条 → %s' % (len(sample['people']), args.output))
         return 0

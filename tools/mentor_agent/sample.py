@@ -51,6 +51,27 @@ COVERAGE = (
 )
 
 
+def build_all(entrances: Dict[str, Any]) -> Dict[str, Any]:
+    """全量目录记录，顺序与目录快照一致，便于分批续跑。"""
+    people = []
+    for entry in entrances.get('entries', []):
+        people.append({
+            'sample_id': '%s/%s' % (entry['college_id'], entry['name']),
+            'entrance_id': entry['id'],
+            'name': entry['name'],
+            'college_id': entry['college_id'],
+            'unit': entry['unit'],
+            'entry_urls': list(entry.get('profile_urls', [])),
+            'directories': list(entry.get('directories', [])),
+        })
+    return {
+        'schema_version': 1,
+        'scope': '八院系全量目录记录（粗跑）；按目录记录计数，含跨院系重复',
+        'source': 'collection_output/entrances-complete/entrances.json',
+        'people': people,
+    }
+
+
 def build(entrances: Dict[str, Any]) -> Dict[str, Any]:
     index: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     for entry in entrances.get("entries", []):
@@ -102,11 +123,12 @@ def main(argv: Sequence[str] = None) -> int:
     parser = argparse.ArgumentParser(description="生成导师资料补全的 20 人样本清单")
     parser.add_argument("--entrances", required=True, help="目录入口快照 entrances.json")
     parser.add_argument("--output", required=True, help="样本清单输出路径")
+    parser.add_argument("--all", action="store_true", help="输出全量目录记录而不是 20 人验证集")
     args = parser.parse_args(argv)
 
     with open(args.entrances, encoding="utf-8") as handle:
         entrances = json.load(handle)
-    sample = build(entrances)
+    sample = build_all(entrances) if args.all else build(entrances)
     write(sample, args.output)
     print("样本 %d 条 → %s" % (len(sample["people"]), args.output))
     return 0

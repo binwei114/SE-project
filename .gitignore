@@ -9,3 +9,4 @@ __pycache__/
 /collection_output/
 /frontend/public/pilot/
 .playwright-browsers/
+.searxng/

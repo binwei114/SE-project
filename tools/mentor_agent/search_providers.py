@@ -96,7 +96,7 @@ class BochaProvider(SearchProvider):
     name = 'bocha'
 
     def __init__(self, api_key: str, *, endpoint: str = BOCHA_ENDPOINT, timeout: int = 30,
-                 poster=None, min_interval: float = 1.0,
+                 poster=None, min_interval: float = 0.2,
                  cache: Optional[Dict[str, List[Dict[str, Any]]]] = None,
                  cache_path: Optional[str] = None):
         if not api_key:
