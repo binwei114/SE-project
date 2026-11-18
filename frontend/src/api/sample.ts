@@ -1,8 +1,12 @@
+import { normalizeCampusEmail } from '../auth/email'
 import records from './sampleMentors.json'
 import type { ChatRequest, MentorDto } from './types'
 
 const mentors: MentorDto[] = records.map(item => ({ ...item, status: 'approved' }))
 let nextSubmissionId = Math.max(...mentors.map(item => item.id)) + 1
+const SAMPLE_CODE = '246810'
+const sampleCodes = new Map<string, { code: string; acceptedAt: number }>()
+const sampleUsers = new Map<string, string>()
 function response(data: unknown, status = 200, message = 'ok') {
   return new Response(JSON.stringify({ code: status < 400 ? 0 : status, message, data }), { status, headers: { 'Content-Type': 'application/json' } })
 }
@@ -38,6 +42,32 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
       references: matches.map(item => ({ mentor_id: item.id, mentor_name: item.name, field: 'research_directions', snippet: item.research_directions.join('、').slice(0, 200), url: `/mentors/${item.id}`, reason: '输入匹配该虚构条目的姓名、研究方向或标签' })),
       no_relevant_info: matches.length === 0,
     })
+  }
+  if (url.pathname === '/api/auth/email-code' && init.method === 'POST') {
+    const body = JSON.parse(String(init.body)) as { email?: unknown }
+    const email = typeof body.email === 'string' ? normalizeCampusEmail(body.email) : null
+    if (!email) return response({}, 400, '请输入有效的北大邮箱')
+    const now = Date.now()
+    const previous = sampleCodes.get(email)
+    if (previous && now - previous.acceptedAt < 60_000) {
+      return response({ retry_after_seconds: Math.ceil((60_000 - (now - previous.acceptedAt)) / 1000) }, 429, '请求过于频繁，请稍后重试')
+    }
+    sampleCodes.set(email, { code: SAMPLE_CODE, acceptedAt: now })
+    return response({ retry_after_seconds: 60 })
+  }
+  if (url.pathname === '/api/auth/login' && init.method === 'POST') {
+    const body = JSON.parse(String(init.body)) as { email?: unknown; code?: unknown }
+    const email = typeof body.email === 'string' ? normalizeCampusEmail(body.email) : null
+    const code = typeof body.code === 'string' ? body.code.trim() : ''
+    if (!email) return response({}, 400, '请输入有效的北大邮箱')
+    if (!/^[0-9]{6}$/.test(code)) return response({}, 400, '验证码须为6位数字')
+    const pending = sampleCodes.get(email)
+    if (!pending || pending.code !== code) return response({}, 400, '验证码错误或已失效')
+    sampleCodes.delete(email)
+    const id = sampleUsers.get(email) ?? crypto.randomUUID()
+    sampleUsers.set(email, id)
+    const suffix = email.split('@')[0]?.replace(/[^a-z0-9]/g, '').slice(-4) || 'user'
+    return response({ user: { id, email, display_name: `北大用户${suffix}` }, expires_at: new Date(Date.now() + 86_400_000).toISOString() })
   }
   return response({}, 404, '样例接口不存在')
 }
