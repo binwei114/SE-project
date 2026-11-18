@@ -30,6 +30,9 @@ def _config(args):
                        or local.get('SEARCH_URL')),
         'search_language': (os.environ.get('SEARCH_LANGUAGE') or local.get('SEARCH_LANGUAGE')
                             or 'zh-CN'),
+        'search_key': (getattr(args, 'search_key', None) or os.environ.get('SEARCH_API_KEY')
+                       or local.get('SEARCH_API_KEY')
+                       or os.environ.get('BOCHA_KEY') or local.get('BOCHA_KEY')),
     }
 
 
@@ -52,12 +55,26 @@ def _searcher_factory(args, sender=None):
     provider = config['provider']
     if provider == 'searxng' and not config['search_url']:
         raise ValueError('SEARCH_PROVIDER=searxng 时必须配置 SEARCH_URL 或传 --search-url')
+    if provider == 'bocha' and not config['search_key']:
+        raise ValueError('SEARCH_PROVIDER=bocha 时必须配置 BOCHA_KEY 或 SEARCH_API_KEY')
     if provider == 'qwen' and args.no_model:
         return None
 
+    if provider in ('searxng', 'bocha'):
+        # 这两种都是无状态的，整个批次共用一个实例才能共享查询缓存与节流；
+        # 缓存落盘后，分多次重跑（--retry-failed）不会重复消耗配额。
+        shared = search_providers.build(
+            provider, searxng_url=config['search_url'], api_key=config['search_key'],
+            language=config['search_language'],
+            cache_path=os.path.join(args.output, 'search_cache.json'))
+
+        def reuse(gateway):
+            return shared
+        return reuse
+
     def factory(gateway):
-        return search_providers.build(provider, searxng_url=config['search_url'],
-                                      gateway=gateway, language=config['search_language'])
+        return search_providers.build(provider, gateway=gateway,
+                                      language=config['search_language'])
     return factory
 
 
@@ -74,7 +91,9 @@ def main(argv=None, *, sender=None) -> int:
     run.add_argument('--budget', type=int, default=10, help='单人模型调用上限')
     run.add_argument('--model')
     run.add_argument('--delay', type=float, default=1.0)
-    run.add_argument('--search', choices=['searxng', 'qwen', 'none'], help='搜索供应商，默认读 SEARCH_PROVIDER')
+    run.add_argument('--search', choices=['bocha', 'searxng', 'qwen', 'none'],
+                     help='搜索供应商，默认读 SEARCH_PROVIDER')
+    run.add_argument('--search-key', help='博查等需要密钥的搜索服务')
     run.add_argument('--search-url', help='SearXNG 地址，例如 http://127.0.0.1:8080')
     run.add_argument('--no-model', action='store_true')
     run.add_argument('--no-openalex', action='store_true')
@@ -90,7 +109,8 @@ def main(argv=None, *, sender=None) -> int:
     probe.add_argument('--query', required=True)
     probe.add_argument('--limit', type=int, default=8)
     probe.add_argument('--env-file', default='.env')
-    probe.add_argument('--search', choices=['searxng', 'qwen', 'none'])
+    probe.add_argument('--search', choices=['bocha', 'searxng', 'qwen', 'none'])
+    probe.add_argument('--search-key')
     probe.add_argument('--search-url', '--search_url', dest='search_url')
 
     args = parser.parse_args(argv)
@@ -111,7 +131,8 @@ def main(argv=None, *, sender=None) -> int:
             gateway = Gateway(api_key=config['key'], base_url=config['url'],
                               model=config['model'], budget=Budget(1), sender=sender)
         provider = search_providers.build(config['provider'], searxng_url=config['search_url'],
-                                          gateway=gateway, language=config['search_language'])
+                                          gateway=gateway, language=config['search_language'],
+                                          api_key=config['search_key'])
         if provider is None:
             print('未配置搜索供应商')
             return 2

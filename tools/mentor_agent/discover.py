@@ -59,6 +59,13 @@ def homepage_links(entry_page: Dict[str, Any], entry_url: str) -> List[Dict[str,
     return found
 
 
+def _homepage_rank(url: str, item: Dict[str, Any]):
+    path = urlsplit(url).path
+    depth = path.count('/')
+    title_hit = 0 if item.get('prominence') == 'title' else 1
+    return (title_hit, depth, len(url))
+
+
 def discover(person: Dict[str, Any], entry_page: Optional[Dict[str, Any]], *, fetcher,
              searcher=None, gateway=None, known_emails: Sequence[str] = (),
              entry_url: Optional[str] = None, max_candidates: int = 4) -> Dict[str, Any]:
@@ -128,11 +135,18 @@ def discover(person: Dict[str, Any], entry_page: Optional[Dict[str, Any]], *, fe
         if len(urls) >= max_candidates * 2:
             break
 
+    verified: List[Dict[str, Any]] = []
     for url in urls[:max_candidates * 2]:
         if search.is_scholar(url):
             candidates.append({'url': url, 'reason': 'scholar_profile', 'basis': 'scholar_fallback'})
             continue
         found = try_url(url, basis='search_verified', tier='T3', official=False)
         if found:
-            return {'homepage': found, 'candidates': candidates, 'failures': failures}
+            verified.append(found)
+
+    if verified:
+        # 同一个人的多个页面里，"最像主页"的那个通常是路径最浅、姓名在标题里的那个：
+        # faculty.pku.edu.cn/xx/zh_CN/index.htm 比 .../kyxm/40973/content/xxx.htm 更合适。
+        best = min(verified, key=lambda item: _homepage_rank(item['url'], item))
+        return {'homepage': best, 'candidates': candidates, 'failures': failures}
     return {'homepage': None, 'candidates': candidates, 'failures': failures}

@@ -5,7 +5,8 @@
 
 已实现：
 
-- `SearxngProvider`：自建 SearXNG 的 JSON 接口（推荐，免费、可换引擎、可加 `site:` 限定）
+- `BochaProvider`：博查搜索 API，返回结构化 URL（首选，免费额度 1000 次）
+- `SearxngProvider`：自建 SearXNG 的 JSON 接口（免费，但免费引擎容易被限流）
 - `QwenProvider`：复用模型接口的 `enable_search`，只从回答正文里抠链接（保底，覆盖差）
 
 新增供应商只需继承 `SearchProvider` 并实现 `search()`，然后在 `build()` 里注册。
@@ -14,6 +15,9 @@
 from __future__ import annotations
 
 import json
+import re
+import threading
+import time
 from typing import Any, Dict, List, Optional, Sequence
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
@@ -25,6 +29,7 @@ from .gateway import Gateway
 from .search import extract_urls, normalize
 
 USER_AGENT = 'PKUMentorAgent/1.0 (local research; manual review)'
+BOCHA_ENDPOINT = 'https://api.bochaai.com/v1/web-search'
 
 # 这些站点不是"个人主页"，但页面上常出现人名，验证层会被名字骗过去，所以在结果层就挡掉。
 BLOCKED_HOSTS = (
@@ -32,6 +37,7 @@ BLOCKED_HOSTS = (
     'linkedin.com', 'wikipedia.org', 'sohu.com', '163.com', 'sina.com.cn', 'qq.com',
     'x-mol.com', 'researchgate.net', 'scholar.google.com', 'dblp.org', 'aminer.cn',
     'letpub.com.cn', 'jobs.ac.cn', 'cnki.net', 'wanfangdata.com.cn',
+    'news.pku.edu.cn', 'pku.edu.cn.xn--fiqs8s',
 )
 
 
@@ -56,6 +62,8 @@ def _is_blocked(url: str) -> bool:
     host = urlsplit(url).netloc.lower()
     if host.startswith('www.'):
         host = host[4:]
+    if re.match(r'^\d+\.\d+\.\d+\.\d+', host):
+        return True  # 裸 IP 不是个人主页，且常见于镜像站
     return any(host == blocked or host.endswith('.' + blocked) for blocked in BLOCKED_HOSTS)
 
 
@@ -78,13 +86,105 @@ def normalize_results(items: Sequence[Dict[str, Any]], limit: int = 10) -> List[
     return results
 
 
+class BochaProvider(SearchProvider):
+    """博查搜索 API：返回结构化 URL，是目前最可靠的一层。
+
+    请求体见 https://api.bochaai.com/v1/web-search；`summary` 打开时每条的 snippet 更完整，
+    便于后续用姓名/单位做二次判断，但验证仍以抓取到的页面为准。
+    """
+
+    name = 'bocha'
+
+    def __init__(self, api_key: str, *, endpoint: str = BOCHA_ENDPOINT, timeout: int = 30,
+                 poster=None, min_interval: float = 1.0,
+                 cache: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+                 cache_path: Optional[str] = None):
+        if not api_key:
+            raise ValueError('BOCHA_KEY (or SEARCH_API_KEY) is required for the bocha provider')
+        self.api_key = api_key
+        self.endpoint = endpoint
+        self.timeout = timeout
+        self._post = poster or self._http_post
+        self.min_interval = min_interval
+        self._lock = threading.Lock()
+        self._cache = cache if cache is not None else {}
+        self._cache_path = cache_path
+        if cache_path and not self._cache:
+            try:
+                with open(cache_path, encoding='utf-8') as handle:
+                    self._cache = json.load(handle)
+            except (OSError, ValueError):
+                self._cache = {}
+        self._last_call = 0.0
+
+    def _http_post(self, payload: Dict[str, Any]) -> bytes:
+        request = Request(self.endpoint, data=json.dumps(payload).encode(),
+                          headers={'Authorization': 'Bearer ' + self.api_key,
+                                   'Content-Type': 'application/json',
+                                   'User-Agent': USER_AGENT}, method='POST')
+        try:
+            with secure_open(request, timeout=self.timeout) as response:
+                return response.read(4 * 1024 * 1024)
+        except HTTPError as error:
+            raise SearchError('http_' + str(error.code)) from None
+        except (URLError, TimeoutError, OSError):
+            raise SearchError('network_error') from None
+
+    def search(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
+        with self._lock:
+            if query in self._cache:
+                return list(self._cache[query])[:limit]
+            wait = self.min_interval - (time.monotonic() - self._last_call)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_call = time.monotonic()
+            results = self._search(query, limit)
+            self._cache[query] = results
+            self._save()
+            return list(results)[:limit]
+
+    def _save(self) -> None:
+        if not self._cache_path:
+            return
+        try:
+            import os
+            import tempfile
+            directory = os.path.dirname(os.path.abspath(self._cache_path)) or '.'
+            handle = tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=directory, delete=False)
+            json.dump(self._cache, handle, ensure_ascii=False)
+            handle.close()
+            os.replace(handle.name, self._cache_path)
+        except OSError:
+            pass
+
+    def _search(self, query: str, limit: int) -> List[Dict[str, Any]]:
+        payload = {'query': query, 'count': max(1, min(limit, 50)), 'summary': True,
+                   'freshness': 'noLimit'}
+        raw = self._post(payload)
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            raise SearchError('invalid_json') from None
+        if not isinstance(data, dict):
+            raise SearchError('invalid_json')
+        if data.get('code') not in (200, '200', None):
+            raise SearchError('api_error_' + str(data.get('code')))
+        pages = ((data.get('data') or {}).get('webPages') or {}).get('value') or []
+        items = [{'url': page.get('url'), 'title': page.get('name'),
+                  'content': page.get('summary') or page.get('snippet'), 'engine': 'bocha'}
+                 for page in pages]
+        return normalize_results(items, limit)
+
+
 class SearxngProvider(SearchProvider):
     """SearXNG JSON 接口。需要实例开启 `search.formats: [html, json]`。"""
 
     name = 'searxng'
 
     def __init__(self, base_url: str, *, language: str = 'zh-CN', timeout: int = 20,
-                 getter=None, categories: str = 'general'):
+                 getter=None, categories: str = 'general', min_interval: float = 3.0,
+                 cache: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+                 cache_path: Optional[str] = None):
         if not base_url:
             raise ValueError('SEARCH_URL is required for the searxng provider')
         parts = urlsplit(base_url)
@@ -94,7 +194,19 @@ class SearxngProvider(SearchProvider):
         self.language = language
         self.timeout = timeout
         self.categories = categories
+        self.min_interval = min_interval
         self._get = getter or self._http_get
+        # 整个批次共用一份缓存与节流：引擎对高频查询会直接封禁，重复查询必须命中缓存。
+        self._lock = threading.Lock()
+        self._cache = cache if cache is not None else {}
+        self._cache_path = cache_path
+        if cache_path and not self._cache:
+            try:
+                with open(cache_path, encoding='utf-8') as handle:
+                    self._cache = json.load(handle)
+            except (OSError, ValueError):
+                self._cache = {}
+        self._last_call = 0.0
 
     def _http_get(self, url: str) -> bytes:
         request = Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
@@ -107,6 +219,33 @@ class SearxngProvider(SearchProvider):
             raise SearchError('network_error') from None
 
     def search(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
+        with self._lock:
+            if query in self._cache:
+                return list(self._cache[query])[:limit]
+            wait = self.min_interval - (time.monotonic() - self._last_call)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_call = time.monotonic()
+            results = self._search(query, limit)
+            self._cache[query] = results
+            self._save()
+            return list(results)[:limit]
+
+    def _save(self) -> None:
+        if not self._cache_path:
+            return
+        try:
+            import os
+            import tempfile
+            directory = os.path.dirname(os.path.abspath(self._cache_path)) or '.'
+            handle = tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=directory, delete=False)
+            json.dump(self._cache, handle, ensure_ascii=False)
+            handle.close()
+            os.replace(handle.name, self._cache_path)
+        except OSError:
+            pass
+
+    def _search(self, query: str, limit: int) -> List[Dict[str, Any]]:
         params = {'q': query, 'format': 'json', 'language': self.language,
                   'safesearch': '1', 'categories': self.categories}
         payload = self._get(self.base_url + '/search?' + urlencode(params))
@@ -119,7 +258,11 @@ class SearxngProvider(SearchProvider):
             raise SearchError('invalid_json') from None
         if not isinstance(data, dict):
             raise SearchError('invalid_json')
-        return normalize_results(data.get('results') or [], limit)
+        results = normalize_results(data.get('results') or [], limit)
+        if not results and data.get('unresponsive_engines'):
+            # 引擎被限流时返回空结果，这不是"没搜到"，必须区分开，否则会把人物误判为无资料。
+            raise SearchError('engines_suspended')
+        return results
 
 
 class QwenProvider(SearchProvider):
@@ -143,20 +286,24 @@ class QwenProvider(SearchProvider):
 
 
 def queries_for(name: str, unit: str) -> List[str]:
-    """查询计划：先用 `site:` 限定校内主页平台，再放宽到全网。
+    """查询计划固定两条，兼顾召回与引擎配额。
 
-    `group.pku.edu.cn` 是北大教师个人主页平台，字段覆盖度高于院系条目页；能命中就直接命中。
+    实测（SearXNG + 360search/google cse）：`site:pku.edu.cn` 能直接命中教师主页平台
+    （`faculty.pku.edu.cn` / `group.pku.edu.cn`），加单位名的通用查询召回更广。
+    查询越多，免费的搜索引擎越快被限流，所以只保留这两条并按查询字符串缓存。
     """
     return [
-        'site:group.pku.edu.cn "%s"' % name,
-        '"%s" 北京大学 %s 个人主页' % (name, unit),
-        '"%s" 北京大学 主页' % name,
+        '"%s" 北京大学 个人主页' % name,
+        'site:pku.edu.cn "%s"' % name,
     ]
 
 
 def build(kind: str, *, searxng_url: Optional[str] = None, gateway: Optional[Gateway] = None,
-          language: str = 'zh-CN', getter=None) -> Optional[SearchProvider]:
+          language: str = 'zh-CN', getter=None, api_key: Optional[str] = None,
+          poster=None, cache_path: Optional[str] = None) -> Optional[SearchProvider]:
     kind = (kind or 'none').lower()
+    if kind == 'bocha':
+        return BochaProvider(api_key or '', poster=poster, cache_path=cache_path)
     if kind == 'searxng':
         return SearxngProvider(searxng_url or '', language=language, getter=getter)
     if kind == 'qwen':

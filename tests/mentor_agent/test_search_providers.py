@@ -39,6 +39,7 @@ class SearxngTest(unittest.TestCase):
             {'url': 'https://baike.baidu.com/item/x', 'title': '百科'},
             {'url': 'https://scholar.google.com/citations?user=1', 'title': 'scholar'},
             {'url': 'https://cs.pku.edu.cn/x.htm', 'title': 'ok'},
+            {'url': 'http://115.27.245.35/info/1.htm', 'title': '镜像'},
         ]})
         provider = search_providers.SearxngProvider('http://127.0.0.1:8080', getter=getter)
         urls = [item['url'] for item in provider.search('q')]
@@ -73,6 +74,22 @@ class SearxngTest(unittest.TestCase):
         with self.assertRaises(search_providers.SearchError):
             provider.search('q')
 
+    def test_repeated_query_hits_cache(self):
+        getter = FakeGetter({'results': [{'url': 'https://x.org/a', 'title': 'A'}]})
+        provider = search_providers.SearxngProvider('http://127.0.0.1:8080', getter=getter,
+                                                    min_interval=0)
+        provider.search('same')
+        provider.search('same')
+        self.assertEqual(len(getter.urls), 1)
+
+    def test_suspended_engines_raise_instead_of_empty(self):
+        getter = FakeGetter({'results': [], 'unresponsive_engines': [['google cse', 'too many requests']]})
+        provider = search_providers.SearxngProvider('http://127.0.0.1:8080', getter=getter,
+                                                    min_interval=0)
+        with self.assertRaises(search_providers.SearchError) as context:
+            provider.search('q')
+        self.assertEqual(context.exception.status, 'engines_suspended')
+
     def test_missing_url_rejected_at_construction(self):
         with self.assertRaises(ValueError):
             search_providers.SearxngProvider('')
@@ -89,6 +106,61 @@ class FakeGateway:
         return self.text
 
 
+class FakePoster:
+    def __init__(self, payload=None, error=None):
+        self.payload = payload
+        self.error = error
+        self.calls = []
+
+    def __call__(self, body):
+        self.calls.append(body)
+        if self.error:
+            raise self.error
+        return json.dumps(self.payload).encode('utf-8')
+
+
+BOCHA_OK = {'code': 200, 'data': {'webPages': {'value': [
+    {'name': '黄雨 中文主页', 'url': 'http://group.pku.edu.cn/hy/zh_CN/index.htm',
+     'snippet': '北京大学', 'summary': '黄雨 研究员 软件与微电子学院'},
+    {'name': '百科', 'url': 'https://baike.baidu.com/item/x', 'snippet': 'x'},
+]}}}
+
+
+class BochaProviderTest(unittest.TestCase):
+    def test_parses_structured_results(self):
+        poster = FakePoster(BOCHA_OK)
+        provider = search_providers.BochaProvider('key', poster=poster, min_interval=0)
+        results = provider.search('q', limit=5)
+        self.assertEqual([item['url'] for item in results],
+                         ['http://group.pku.edu.cn/hy/zh_CN/index.htm'])
+        self.assertEqual(results[0]['title'], '黄雨 中文主页')
+        self.assertEqual(poster.calls[0]['count'], 5)
+
+    def test_api_error_code_raises(self):
+        provider = search_providers.BochaProvider(
+            'key', poster=FakePoster({'code': 403, 'msg': 'quota'}), min_interval=0)
+        with self.assertRaises(search_providers.SearchError) as context:
+            provider.search('q')
+        self.assertEqual(context.exception.status, 'api_error_403')
+
+    def test_invalid_json_raises(self):
+        provider = search_providers.BochaProvider(
+            'key', poster=lambda body: b'not json', min_interval=0)
+        with self.assertRaises(search_providers.SearchError):
+            provider.search('q')
+
+    def test_requires_key(self):
+        with self.assertRaises(ValueError):
+            search_providers.BochaProvider('')
+
+    def test_repeated_query_hits_cache(self):
+        poster = FakePoster(BOCHA_OK)
+        provider = search_providers.BochaProvider('key', poster=poster, min_interval=0)
+        provider.search('same')
+        provider.search('same')
+        self.assertEqual(len(poster.calls), 1)
+
+
 class QwenProviderTest(unittest.TestCase):
     def test_extracts_urls_from_answer_text(self):
         provider = search_providers.QwenProvider(FakeGateway('主页 https://net.pku.edu.cn/~bkg/'))
@@ -101,14 +173,15 @@ class QwenProviderTest(unittest.TestCase):
 
 
 class QueryPlanTest(unittest.TestCase):
-    def test_site_query_comes_first(self):
+    def test_plan_has_generic_and_site_query(self):
         queries = search_providers.queries_for('黄雨', '软件与微电子学院')
-        self.assertTrue(queries[0].startswith('site:group.pku.edu.cn'))
-        self.assertIn('黄雨', queries[0])
+        self.assertEqual(len(queries), 2)
+        self.assertIn('个人主页', queries[0])
+        self.assertTrue(queries[1].startswith('site:pku.edu.cn'))
 
-    def test_queries_include_name_and_unit(self):
+    def test_queries_include_name(self):
         queries = search_providers.queries_for('黄雨', '软件与微电子学院')
-        self.assertTrue(any('软件与微电子学院' in q for q in queries))
+        self.assertTrue(all('黄雨' in q for q in queries))
 
 
 class FakeSearcher:
@@ -138,11 +211,12 @@ class FakeFetcher:
 class DiscoveryWithSearcherTest(unittest.TestCase):
     def test_verified_search_result_becomes_homepage(self):
         entry = '<html><body><h1>黄雨</h1><p>软件与微电子学院</p></body></html>'
-        home = '<html><body><h1>黄雨</h1><p>北京大学 软件与微电子学院 hy@pku.edu.cn</p></body></html>'
+        home = ('<html><head><title>黄雨</title></head><body><h1>黄雨</h1>'
+                '<p>北京大学 软件与微电子学院 职称：研究员 研究领域：大数据 电子邮箱：hy@pku.edu.cn</p></body></html>')
         fetcher = FakeFetcher({'https://ss.pku.edu.cn/a.htm': entry,
                                'http://group.pku.edu.cn/hy/': home})
         entry_page = pages.read(fetcher, 'https://ss.pku.edu.cn/a.htm')
-        searcher = FakeSearcher({'site:group.pku.edu.cn':
+        searcher = FakeSearcher({'"黄雨"':
                                  [{'url': 'http://group.pku.edu.cn/hy/', 'title': '', 'snippet': ''}]})
         found = discover.discover({'name': '黄雨', 'unit': '软件与微电子学院'},
                                   entry_page, fetcher=fetcher, searcher=searcher,

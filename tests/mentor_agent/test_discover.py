@@ -34,7 +34,8 @@ class FakeGateway:
 
 ENTRY = ('<html><body><p>姓名：边凯归</p><p>研究方向：无线网络</p>'
          '<a href="https://net.pku.edu.cn/~bkg/">个人主页</a></body></html>')
-HOME = '<html><body><h1>边凯归</h1><p>北京大学计算机学院 无线网络</p></body></html>'
+HOME = ('<html><head><title>边凯归</title></head><body><h1>边凯归</h1>'
+        '<p>北京大学计算机学院 职称：长聘副教授 研究领域：无线网络 bkg@pku.edu.cn</p></body></html>')
 
 PERSON = {'name': '边凯归', 'unit': '计算机学院'}
 
@@ -48,7 +49,8 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(result['reason'], 'name_absent')
 
     def test_search_source_needs_two_evidences(self):
-        page = '<html><body><h1>边凯归</h1><p>计算机学院</p></body></html>'
+        page = ('<html><head><title>边凯归</title></head><body><h1>边凯归</h1>'
+                '<p>计算机学院 职称：副教授 研究领域：网络</p></body></html>')
         fetcher = FakeFetcher({'https://x.org/a': page})
         result = verify.verify_candidate('https://x.org/a', name='边凯归', unit='计算机学院',
                                          fetcher=fetcher)
@@ -61,6 +63,15 @@ class VerifyTest(unittest.TestCase):
         result = verify.verify_candidate('https://x.org/a', name='边凯归', unit='计算机学院',
                                          fetcher=fetcher, official_link=True)
         self.assertTrue(result['ok'])
+
+    def test_directory_page_is_rejected_as_homepage(self):
+        page = ('<html><head><title>师资队伍 - 北京大学软件与微电子学院</title></head>'
+                '<body><h1>师资队伍</h1><p>柳军飞 北京大学 软件与微电子学院</p></body></html>')
+        fetcher = FakeFetcher({'https://ss.pku.edu.cn/sztd/index.htm': page})
+        result = verify.verify_candidate('https://ss.pku.edu.cn/sztd/index.htm', name='柳军飞',
+                                         unit='软件与微电子学院', fetcher=fetcher)
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['reason'], 'directory_page')
 
     def test_fetch_error_is_reported_not_swallowed(self):
         result = verify.verify_candidate('https://x.org/missing', name='边凯归', unit='计算机学院',
