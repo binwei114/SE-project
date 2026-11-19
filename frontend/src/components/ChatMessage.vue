@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ChatReference } from '../api/chat'
-import { assistantProfile, currentUser } from '../data/profile'
+import { useAccountDisplay } from '../auth/accountDisplay'
+import { assistantProfile } from '../data/profile'
 import { renderMarkdown } from '../utils/markdown'
 
 const props = defineProps<{
@@ -21,15 +22,9 @@ const emit = defineEmits<{
 
 const renderedAnswer = computed(() => props.role === 'assistant' ? renderMarkdown(props.content) : '')
 
-const portrait =
-  props.role === 'user'
-    ? currentUser.avatar
-    : assistantProfile.avatar
-
-const portraitAlt =
-  props.role === 'user'
-    ? currentUser.name
-    : assistantProfile.name
+// 用户侧身份来自认证状态，不再使用阶段一写死的原型身份
+const { name: userName, initial: userInitial } = useAccountDisplay()
+const userLabel = computed(() => userName.value || '已登录用户')
 </script>
 
 <template>
@@ -39,10 +34,19 @@ const portraitAlt =
     :aria-busy="loading ? 'true' : 'false'"
   >
     <img
+      v-if="role === 'assistant'"
       class="portrait"
-      :src="portrait"
-      :alt="portraitAlt"
+      :src="assistantProfile.avatar"
+      :alt="assistantProfile.name"
     />
+    <span
+      v-else
+      class="portrait portrait-initial"
+      role="img"
+      :aria-label="userLabel"
+    >
+      {{ userInitial }}
+    </span>
 
     <div class="stack">
       <div
@@ -166,6 +170,15 @@ const portraitAlt =
   border-radius: 8px;
   object-fit: cover;
   background: #fff;
+}
+
+.portrait-initial {
+  display: grid;
+  place-items: center;
+  background: var(--color-primary, #94070a);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .stack {

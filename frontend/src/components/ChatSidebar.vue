@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { currentUser } from '../data/profile'
+import { useAccountDisplay } from '../auth/accountDisplay'
+
+const { name, initial, maskedEmail } = useAccountDisplay()
 
 defineProps<{
   open: boolean
@@ -63,16 +65,16 @@ function createNewChat() {
 
     <div class="account">
       <span class="initial-avatar">
-        {{ currentUser.name.slice(0, 1) }}
+        {{ initial }}
       </span>
 
       <div class="account-text">
         <div class="account-name">
-          {{ currentUser.name }}
+          {{ name }}
         </div>
 
         <div class="account-role">
-          示例账号
+          {{ maskedEmail }}
         </div>
       </div>
     </div>
