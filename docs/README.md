@@ -35,7 +35,7 @@
 | `docs/spec/backend_architecture.md` | 活文档 | 后端分层、RAG 流程、选型与部署；§7 数据层实现；§8 认证模块 | v0.6 冻结（2026-10-30；2026-10-29 组内确认）；2026-11-01 追加 §7、2026-11-14 追加 §8（未改版本号，待评审） |
 | `docs/spec/ORM.md` | 活文档 | SQLAlchemy ORM 模型、约束命名、会话/事务、迁移与种子约定（P2-02） | v1.0（2026-11-01，新建） |
 | `docs/spec/db_usage.md` | 活文档 | 数据层使用手册：已实现方法、业务查询范式、向量/embedding 用法、踩坑与待补接口（P2-02） | v1.0（2026-11-01，新建） |
-| `docs/spec/frontend_architecture.md` | 活文档 | 页面、交互、目录、接口与状态约定 | v0.5（2026-10-30 冻结 v0.4；2026-11-18 升版补登录页，记录见 `docs/process/phase3/2026-11-18-frontend-arch-v0.5-f1-login.md`；提交页做、审核页不做） |
+| `docs/spec/frontend_architecture.md` | 活文档 | 页面、交互、目录、接口与状态约定 | v0.6（2026-10-30 冻结 v0.4；2026-11-18 升版补登录页、2026-11-19 升版补 P3-F2 登录态与守卫，记录见 `docs/process/phase3/2026-11-18-frontend-arch-v0.5-f1-login.md` 与 `docs/process/phase3/2026-11-19-frontend-arch-v0.6-f2-auth.md`；提交页做、审核页不做） |
 | `docs/spec/phase1/chat.md` | 归档 | 第一阶段对话窗口切片、C1–C7 | v0.3（归档，仅追溯；会话口径已被 v1.2 取代） |
 
 ## 3. `docs/spec/phase3/` 第三阶段产物
