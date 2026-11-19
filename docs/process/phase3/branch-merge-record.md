@@ -224,3 +224,102 @@ F2 前端登录态与协调、B1/B2 后端行为本身的验收、真实环境�
 均不在本 PR 范围。**合并 ≠ 验收**：正式判定以 `docs/process/phase3/acceptance.md` 为准。
 
 ---
+## §4 PR #92 P3-F2 前端认证状态管理与路由保护（feat/p3-f2-auth-guard → main）
+
+### 4.1 基本信息
+
+- 范围：40 文件、+6068/−59——`useAuth.ts`（五状态机、`authRound` 轮次、initialize/logout/
+  revalidate/acceptVerifiedLogin/invalidateAuthFromProtected401）、`protectedRequest.ts`（受保护
+  请求 401 协调与旧账号响应隔离）、`authMutationLock.ts`（Web Locks 串行，降级实例内队列）、
+  `authSyncChannel.ts`/`authSyncLifecycle.ts`（BroadcastChannel + focus/可见性重验证）、
+  `useAuthNavigation.ts`（路由级导航、503 保留组件与草稿）、`router/authGuard.ts`、
+  `router/index.ts`（`/` 与 `/submit` 加守卫，新增 `/auth-unavailable`）、
+  `views/AuthUnavailableView.vue`、`views/LoginView.vue`（接入认证锁与跨标签页通知）、
+  `api/chat.ts`/`api/mentors.ts`（受保护接线）、`api/sample.ts`（样例 me/logout/身份）、
+  `api/types.ts`、`views/SubmitView.vue`（提交取消与卸载清理）、`vitest.config.ts`、
+  15 个 vitest spec、`tests/login.spec.ts` 3 用例。
+  diff 另含 F1 全套文件（分支基点在 #90 合并之前），F1 部分已见 §3，本节不重复。
+- 被审版本：merge commit `5f2d034`（父 main `fe54598` × 分支 `1f0a094`，gh 复核父子一致）。
+- 合并提交：`5f2d034`（2026-11-18 16:26，merge commit；合并人 mhxy520279）。
+- **流程事实：本 PR 在 GitHub 上 reviews=0 / comments=0 即被合并，合并先于审查。**
+  2026-11-18 由 Q1（温昊麟）完成合并后补审与门槛复测，结论 APPROVE_WITH_COMMENTS；
+  详细报告为 Q1 工作区草稿 `docs/tmp/phase3/pr92-review-report.md`、
+  `docs/tmp/phase3/pr92-test-report-draft.md`（未随本记录入库）。
+- 审查方式：以 `auth_contract.md` §5.2/§5.3 为权威逐条对齐（R1–R12）+ 文档一致性（D1–D4）
+  + 安全红线 + 合并后门槛复测（G1–G4）+ 合并后 main 冒烟（S1–S2）；GitHub 留痕以 issue
+  comment 补记（已合并 PR 不能发 review）。
+- 决策记录（2026-11-18，温昊麟确认四项）：「未评审即合并」如实记录并留 PR 评论；
+  frontend_architecture.md 由 Q1 起草 v0.6 升版（照 `d45f13a` 模式，独立 docs PR）；
+  issue #82 留待 A7 正式验收后关闭；G 全绿前不宣布 11/19 演示版本。
+  2026-11-19 追加决策：F-1（e2e 缺后端基座）**暂不处理**，注明为遗留事项，
+  由 Q1 在第三阶段整体测试与验收时统一补齐。
+
+### 4.2 审查结论（APPROVE_WITH_COMMENTS，Q1）
+
+- R1–R11 全部 PASS：五状态机语义（`initializing` 受保护页不闪现；`unavailable` 保留组件实例
+  但页面 `inert`+`aria-hidden`，与"不显示前一账号资料"语义相容）、轮次隔离（旧轮次成功/401
+  不写入新账号，等待期间换号抛 AbortError）、公开页 `/me` 401 不跳登录（guard 公开页不等待）、
+  登录串行 + `logout_pending` 拒绝新登录、退出语义（服务端确认才 guest、失败保持
+  `logout_pending` 可重试、旧凭证重放 401）、跨标签页（通知不传凭证、Web Locks 兜底）、
+  回跳（全部调用点复用 `resolveReturnTo`，无第二套解析）、请求层边界（chat/submit 走
+  `protectedRequest`，GET 导师保持公开）、清理责任（`useChatSession().startNew()` +
+  卸载取消 + `routeViewKey` 含 authRound 使换号丢弃旧草稿）、展示与文案、样例模式
+  （`sampleIdentity` 模块级内存，刷新即重置为预期语义）。
+- 1 项 HIGH（F-1，A9）：既有 24 条 Playwright 业务用例在无后端时因守卫初始化请求
+  `/api/auth/me` 全部 30s 超时（`ECONNREFUSED`），**恰好全部停在登录页**，构成
+  acceptance A9 禁止的"停留在登录页掩盖回归"形态。**2026-11-19 Q1 决策：暂不处理**，
+  如实注明为遗留事项，由 Q1 在第三阶段整体测试与验收时统一补齐 e2e 后端基座；
+  补齐前 A9 记"未执行/有依据的例外"，不记通过。
+- 2 项 WARNING：① `tests/unit/auth-state.spec.ts` 4 个退出用例失败，已用探针确证为
+  **测试代码时序缺陷**（同步断言/调用异步副作用；两处补 `await Promise.resolve()` 让位后
+  12/12 全过），**非产品缺陷**——PR 描述"Vitest：119 项测试通过"不成立，真实复跑
+  115 passed / 4 failed；② 跨标签页浏览器兼容范围未落文档（契约附录 B.2 要求记录），
+  随 v0.6 补登。
+- 红线全 PASS：无密钥/Token 入库；`rg` 扫描前端源码与测试均无 `localStorage`/
+  `sessionStorage`/`document.cookie`/`setItem`/`getItem`，无 `X-Admin-Token`/`ADMIN_TOKEN`
+  引用；BroadcastChannel 只发 `{type:'auth-changed'}`，不含凭证；样例模式仅离线演示、
+  不自动降级；无新增管理员 UI。
+
+### 4.3 合并后门槛复测证据（Q1 复跑，2026-11-18）
+
+| 项 | 结果 |
+|---|---|
+| G1 type-check / build | PASS（0 错误）/ PASS（✓ built in 6.23s） |
+| G1 vitest | **115 passed / 4 failed**（19 文件 119 用例；4 失败全部位于 `auth-state.spec.ts`，探针确证为测试时序缺陷） |
+| G1 e2e（webServer 仅前端、无后端） | **24 条既有业务用例全部失败**（各 30s 超时；`POST /api/auth/me` ECONNREFUSED）→ F-1 |
+| G2 样例模式 e2e | **5/5**：样例登录→守卫直达 `/`→顶栏显示名、429 冷却与改邮箱清理、游客导 `/login?returnTo=/`、公开页直达、刷新后样例身份重置 |
+| G3 真实后端联调（ASGI 全链路） | **17/17**：游客 `/me` 401；发码 200；立即重发 429（`retry_after_seconds=60`）；错码 400（文案逐字）；登录 200 + `Set-Cookie`（HttpOnly / Path=/api / SameSite=lax / Max-Age=86400）、正文无 token；登录后 `/me` 本人；登录后 `POST /api/chat` 非 401；游客 `POST /api/chat` 401；退出 200 + 清 Cookie（Max-Age=0）；退出后旧凭证重放 401；A→B 换号后 `/me` 为 B、旧凭证 A 重放 401；非法 Origin 403；无 Origin 403 |
+| G4 红线扫描 + 合并复核 | 扫描 0 命中；`5f2d034` 父提交 = `fe54598` × `1f0a094` |
+
+环境：Node v22.21.1 / npm 11.17.0；Edge headless（`PW_CHANNEL=msedge`）；
+Docker `se_pg_p2_02`（pgvector/pgvector:pg16，127.0.0.1:55433，trust）干净库
+`mentor_db_f2_g3`，迁移 `20261101_0001 → 20261114_0002` 至 head；后端 console 邮件模式
+（隔离开发，仅测试路径）+ 显式来源白名单（5173/5178/8000）+ 测试 HMAC key（进程内生成、
+不落盘）；集成树经 `gh api` 全量拉取至临时工作树；留证均脱敏（不含验证码原值、Cookie 值、
+完整邮箱）。
+
+### 4.4 合并后 main 冒烟（S1–S2，2026-11-18）
+
+- S1：集成树 `npm run build` 通过（G1 已覆盖，等价）。
+- S2：G2（5/5）与 G3（17/17）关键序列均在集成树（`5f2d034`）上执行，结果与分支一致。
+- 本地 main 落后 origin 两个合并（#92/#93）且 git 直连 github.com 不通，以
+  `5f2d034` 集成树等价"合并后 main 树"；网络恢复后以本地 main `git pull --ff-only`
+  复跑 G1 快速子集复核一致。
+
+### 4.5 遗留事项（记录在此，后续跟踪）
+
+| # | 事项 | 后续方向 |
+|---|---|---|
+| L1 | F-1：既有 e2e 无后端时全部停在登录页（A9 禁止形态） | **2026-11-19 Q1 决策：暂不处理**；由 Q1 在第三阶段整体测试与验收时统一补齐 e2e 后端基座（推荐真实后端方案）；补齐前 A9 记未执行/例外 |
+| L2 | F-2：`auth-state.spec.ts` 4 个退出用例为测试时序缺陷 | backlog：作者修（补微任务让位或轮询断言），不改产品语义 |
+| L3 | F-3：跨标签页浏览器兼容范围未落文档 | 随 `frontend_architecture.md` v0.6 补登 |
+| L4 | `frontend_architecture.md` F2 随动（契约 §6） | Q1 起草 v0.6 升版 + 升版记录 + README 状态列同步，独立 docs PR |
+| L5 | issue #82 维持 OPEN | 决策 3：留待 A7 正式验收后关闭 |
+| L6 | #93（docs 归档）同样未审即合并 | 独立补审小计划（文档审） |
+| L7 | main 无分支保护 | 建议 11/19 后由 owner 开保护（至少 1 review + 禁止 force push） |
+
+### 4.6 未覆盖声明
+
+目标环境（阿里云部署后）实机回归、A2 真实邮件收件证据、A3 后端 Cookie/清理证据、
+F-1 补齐后的 e2e 全量回归，均不在本次合并后补审范围，由对应任务与验收执行记录负责。
+**合并 ≠ 验收**：正式判定以 `docs/process/phase3/acceptance.md` 执行记录为准。
