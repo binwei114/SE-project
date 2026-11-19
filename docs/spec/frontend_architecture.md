@@ -1,5 +1,6 @@
 # 前端架构说明
 
+> 版本：v0.6（2026-11-19：P3-F2 登录态与守卫补登——§2 页面表与 §2.1 状态表更新、新增 §2.5 登录态/路由守卫/401 协调与跨标签页方案（含浏览器兼容范围）、§2.4 补 F2 接入点、§3 目录、§4 约定、§5 测试基线更新；实现依据 PR #92。升版记录：`docs/process/phase3/2026-11-19-frontend-arch-v0.6-f2-auth.md`）
 > 版本：v0.5（2026-11-18：P3-F1 登录页补登——§2 页面表与新增 §2.4 登录页行为、§2.1 状态表加 `/login`、§3 目录增 `src/auth`、§4 接口约定更新；登录态/路由守卫/401 协调属 P3-F2，随其交付补登。升版记录：`docs/process/phase3/2026-11-18-frontend-arch-v0.5-f1-login.md`）
 > 版本：v0.4（2026-10-30：按第二阶段执行基线更新——提交页做、审核页不做、统一 JSON、会话键后端签发；补页面—接口—状态表；提交页先按 §2.3 字段—状态说明实现，视觉稿后补）
 > 依据：`docs/spec/api.md` v1.4、`docs/process/phase2/2026-10-30-decisions.md`、`docs/spec/phase3/auth_contract.md` §5（登录页行为唯一权威，本文不复制其规则）。
@@ -23,18 +24,20 @@
 | 提交条目 | `/submit` | 做 | 手动录入/粘贴来源链接、必填校验、提交后显示待审状态 |
 | 管理审核 | `/admin/review` | **不做页面** | 审核只做 API，用脚本/curl 演示 |
 | 收藏与对比 | `/compare` | 迭代二 | 收藏列表、并排对比 2–3 位导师 |
-| 登录/注册 | `/login` | 做（P3-F1 页面） | 北大邮箱验证码登录：发送验证码、6 位码登录、冷却倒计时、安全回跳；登录态与路由守卫 P3-F2 待补 |
+| 登录 | `/login` | 做（P3-F1 页面 + P3-F2 守卫） | 北大邮箱验证码登录：发送验证码、6 位码登录、冷却倒计时、安全回跳；登录态/守卫/401 协调/退出见 §2.5 |
+| 身份异常与恢复 | `/auth-unavailable` | 做（P3-F2） | 认证服务不可用或退出未确认的恢复页：重试退出/重新确认身份，成功后按 returnTo 回跳 |
 | 课程 demo | `/test/hello` | 保留 | 第一阶段要求 |
 
 ### 2.1 页面—接口—状态表
 
 | 页面 | 主要接口 | 加载态 | 空态 | 错误态 |
 |---|---|---|---|---|
-| `/` 对话 | `POST /api/chat` | 等待回答时显示“正在检索知识库…”；禁用重复发送 | 无消息时显示引导问题 | 400 输入超长、410 会话失效、429 频控、500 服务异常；410 自动开新会话 |
+| `/` 对话 | `POST /api/chat` | 等待回答时显示“正在检索知识库…”；禁用重复发送 | 无消息时显示引导问题 | 400 输入超长、410 会话失效、429 频控、500 服务异常；410 自动开新会话；未登录被导 `/login?returnTo=当前路径`；认证服务不可用时进 `/auth-unavailable`（已登录则锁定页面、保留草稿） |
 | `/mentors` | `GET /api/mentors` | 列表 skeleton | 无匹配显示“没有符合条件的导师” | 网络错误/500 显示重试 |
 | `/mentors/:id` | `GET /api/mentors/{id}` | 详情 skeleton | — | 404 显示“条目不存在或未公开” |
-| `/submit` | `POST /api/mentors` | 提交中禁用按钮 | — | 400 字段错误逐项提示；429 提示稍后再试；503 提示服务不可用 |
+| `/submit` | `POST /api/mentors` | 提交中禁用按钮 | — | 400 字段错误逐项提示；429 提示稍后再试；503 提示服务不可用；未登录被导 `/login`；认证服务不可用时进 `/auth-unavailable` |
 | `/login` | `POST /api/auth/email-code`、`POST /api/auth/login` | 发送中/验证中禁用按钮，冷却倒计时 | — | 400 邮箱/码格式与码错误（直显后端文案）；429 限流进入冷却（秒数取 `data.retry_after_seconds`）；503 含"已受理但发送失败"按等待秒数冷却 |
+| `/auth-unavailable` | （重确认时调用 `GET /api/auth/me`、`POST /api/auth/logout`） | 重试中禁用按钮 | — | 网络/服务故障显示重试；退出未确认显示“重试退出”；状态与文案见 §2.5 |
 
 ### 2.2 对话页行为
 
@@ -64,16 +67,33 @@
 - 登录成功仅当响应邮箱等于本次提交的规范化邮箱才导航，不匹配提示"先退出当前账号"；成功后不另调 `/me`（契约 §5.1 允许）；
 - 样例模式（`npm run dev:sample`）明示固定验证码 246810，仅限离线样例与组件测试；真实请求失败不自动降级为样例。
 
+- 登录动作经 `withAuthMutationLock` 串行（锁覆盖请求、邮箱核对与身份接管全程），等待锁期间用户修改邮箱可取消本次登录；
+- 登录成功经服务端确认后 `publishAuthChange()` 通知同源其他标签页重新 `/me`；`logout_pending` 状态在表单入口与锁内双重拦截新登录。
+
+### 2.5 登录态、路由守卫与 401 协调（P3-F2）
+
+> 行为唯一权威仍为 `docs/spec/phase3/auth_contract.md` §5.1–5.3 与 U05–U07，本节只列实现锚点，不复制其规则。
+
+- 统一状态机（`src/auth/useAuth.ts`，模块级共享、对外只读）：`initializing`（/me 未完成）/ `authenticated` / `guest`（明确无有效登录）/ `unavailable`（网络或服务故障，不伪装游客）/ `logout_pending`（退出未确认）；身份轮次 `authRound` 标识每一轮身份，旧轮次的成功、401、403、410 均不写入新账号状态。
+- 路由守卫（`src/router/authGuard.ts`，`router/index.ts` 注册全局 `beforeEach`）：`/` 与 `/submit` 标 `meta.requiresAuth`；受保护页先 `await` 初始化再分流——已登录放行、游客 `replace /login?returnTo=当前路径`、不可用或退出未确认 `replace /auth-unavailable?returnTo=…`；公开页不等待初始化（后台触发 `/me`），公开页探测 401 不跳登录。
+- 受保护请求（`src/auth/protectedRequest.ts`）：仅 `authenticated` 可发请求；仅“当前轮次的 HTTP 401”触发身份失效并合并为一次清理/导航；旧账号迟到的成功响应抛 AbortError；403 只提示不跳登录；410 保留对话失效语义、不清除有效登录态；登录/退出/发码//me 不走该封装。
+- 退出（`useAuth.logoutAuth`）：服务端确认才进入 `guest`；失败保持 `logout_pending`、清理页面账号数据并允许重试，绝不假称成功；退出/失效/换号均调用 `useChatSession().startNew()`，受保护页组件以含 `authRound` 的路由 key 重建，旧账号聊天与未提交草稿随组件销毁丢弃。
+- 临时故障（503/断网）期间：已登录用户的受保护页面实例与草稿保留，页面以 `inert`+`aria-hidden` 锁定并提示“身份服务暂时无法确认”，恢复后重验证为同一账号即解锁（`useAuthNavigation.ts` + `App.vue`）。
+- 跨标签页：`authMutationLock.ts` 用 Web Locks 对登录/退出等改 Cookie 操作同源串行（锁覆盖至响应处理完成；不支持时降级为实例内 Promise 队列）；`authSyncChannel.ts` 用 BroadcastChannel 只发事件类型（不含任何凭证/身份资料），接收方一律重新 `/me` 实测；窗口 `focus` 与 `visibilitychange` 亦触发重验证（`authSyncLifecycle.ts`）。
+- 浏览器兼容范围：Web Locks 需 Chrome 69+ / Edge 79+ / Safari 15.4+ / Firefox 96+；BroadcastChannel 需 Chrome 54+ / Edge 79+ / Safari 15.4+ / Firefox 38+。不满足时自动降级（实例内队列 + focus/可见性兜底），协调语义与安全行为不变；课程演示与验收目标浏览器（Edge/Chrome 最新版）均满足。
+- 样例模式：`sampleIdentity` 为模块级内存态，刷新即重置回游客（样例语义，页面可解释）；真实模式失败不自动降级为样例。
+- 回跳：守卫、页面内导航、恢复页与顶栏登录入口全部复用 `src/auth/returnTo.ts`，不另写回跳算法。
+
 ## 3. 目录结构
 
 ```text
 frontend/
 ├── src/
 │   ├── api/          # 接口封装（对齐 docs/spec/api.md）
-│   ├── auth/         # 认证调用入口：email.ts 邮箱规范化/掩码、index.ts 发送与登录、returnTo.ts 统一回跳解析器（身份状态/守卫归 P3-F2，同模块扩展）
-│   ├── views/        # ChatView、HelloView、SubmitView 等
+│   ├── auth/         # 统一认证层：useAuth.ts 状态机与轮次、index.ts 四接口调用、email.ts 规范化/掩码、returnTo.ts 统一回跳、protectedRequest.ts 受保护请求、authMutationLock.ts/authSyncChannel.ts/authSyncLifecycle.ts 跨标签协调、useAuthNavigation.ts 导航
+│   ├── views/        # ChatView、HelloView、SubmitView、LoginView、AuthUnavailableView 等
 │   ├── components/   # ChatWindow、ChatMessage、ChatComposer 等
-│   ├── router/       # 路由
+│   ├── router/       # 路由（index.ts 注册全局守卫；authGuard.ts 守卫判断）
 │   ├── stores/       # Pinia 状态（本期可先不引入复杂 store）
 │   └── App.vue
 ├── mentors/          # 现有导师库/详情页（暂不迁移）
@@ -90,14 +110,16 @@ frontend/
 - 不在前端保存对话历史；只保留当前页面内存态；
 - 审核页不实现，前端路由不注册 `/admin/review`；
 - 收藏/对比不实现，`/compare` 不注册；
-- `/login` 已注册为公开路由（P3-F1，无守卫；路由守卫/401 协调随 P3-F2 补）；认证请求携带同源 `credentials`；
-- `ApiError` 携带可选 `data`（保留 `data.retry_after_seconds`）；公共 `request.ts` 只做传输/解析/超时/取消，不导入路由、不跳页、不维护 auth 状态。
+- `/login` 与 `/auth-unavailable` 为公开路由；`/` 与 `/submit` 受保护（`meta.requiresAuth`），全局守卫见 §2.5；认证请求携带同源 `credentials`；
+- `ApiError` 携带可选 `data`（保留 `data.retry_after_seconds`）；公共 `request.ts` 只做传输/解析/超时/取消，不导入路由、不跳页、不维护 auth 状态；
+- 受保护业务请求统一经 `protectedRequest`（仅 `authenticated` 可发、当前轮次 401 协调、旧轮次响应隔离）；chat POST 与 mentors POST 受保护，GET 导师保持公开；
+- 退出/失效/换号清理对话与草稿；403 只提示不跳登录、410 保留对话失效语义且不清有效登录态（§2.5）；
 
 ## 5. 测试
 
 - `npm run type-check` 必须通过；
-- `npm run test`（vitest，含 `tests/unit/auth.spec.ts`）与 `npm run test:e2e`（playwright，含 `tests/login.spec.ts`）为回归基线，改动后全量通过；
-- 手工验收：对话单轮/多轮、无结果、410 重开、导师库筛选、详情 404、提交成功/字段错误/429、登录页发送/登录/冷却/失败恢复/回跳。
+- `npm run test`（vitest，含 auth 系列 15 个 spec：状态机/守卫/锁/通道/恢复/样例等）与 `npm run test:e2e`（playwright，含 `tests/login.spec.ts`）为回归基线，改动后全量通过；既有业务 e2e 需可用后端基座（A9 遗留，第三阶段验收期补齐，见分支合并记录 §4 L1）；
+- 手工验收：对话单轮/多轮、无结果、410 重开、导师库筛选、详情 404、提交成功/字段错误/429、登录页发送/登录/冷却/失败恢复/回跳；登录后守卫直达、游客导登录带合法 returnTo、退出与重试、换号清理、双标签同步（验收期人工）。
 
 ## 6. UI 视觉约定
 
