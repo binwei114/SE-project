@@ -112,6 +112,10 @@ def main(argv=None, *, sender=None) -> int:
     build.add_argument('--output', required=True)
     build.add_argument('--all', action='store_true')
 
+    directory = commands.add_parser('directory', help='把批次结果渲染成可搜索的导师名录')
+    directory.add_argument('--batch', required=True)
+    directory.add_argument('--output')
+
     preview = commands.add_parser('preview', help='把批次结果渲染成 HTML 预览')
     preview.add_argument('--batch', required=True)
     preview.add_argument('--output')
@@ -132,6 +136,11 @@ def main(argv=None, *, sender=None) -> int:
             sample = sample_module.build_all(data) if args.all else sample_module.build(data)
         sample_module.write(sample, args.output)
         print('样本 %d 条 → %s' % (len(sample['people']), args.output))
+        return 0
+
+    if args.command == 'directory':
+        from . import directory as directory_module
+        print('已生成 %s' % directory_module.render(args.batch, args.output))
         return 0
 
     if args.command == 'preview':
