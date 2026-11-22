@@ -1,6 +1,6 @@
 # 后端架构说明
 
-> 版本：v0.6（2026-10-30：部署环境改为 PAI-DSW x86_64 非特权容器，确定用户态源码编译 PostgreSQL 16 + pgvector；补审核/会话/embedding 模块；Top-K 改为召回 10/展示 3；2026-10-29 组内确认 embedding 1024 维 + OpenAI 兼容、频控用内存计数）
+> 版本：v0.6（2026-10-30：部署环境改为 PAI-DSW x86_64 非特权容器，确定用户态源码编译 PostgreSQL 16 + pgvector；补审核/会话/embedding 模块；Top-K 改为召回 10/展示 3；2026-10-29 组内确认 embedding 1024 维 + OpenAI 兼容、频控用内存计数）；2026-11-01 追加 §7、2026-11-14 追加 §8、2026-11-22 追加 §9（会话历史读取，P4-10），均未改版本号，待评审
 > 历史：v0.5（2026-10-29 更新遗留项）；v0.4（2026-10-28 数据库选型结论）；v0.3（第二阶段 RAG 细化）；v0.2（第一阶段选型结论）。
 > 2026-11-01 追加：§2 目录树按落地文件补齐 `app/db/` 与 `migrations/`，新增 §7「数据层实现」。**仅记录实现，不改动 §1–§6 的既有结论**；待组内评审后再决定是否升版本号。
 
@@ -34,6 +34,7 @@ backend/
 │   │   └── errors.py        # 统一信封与异常处理
 │   ├── routers/
 │   │   ├── health.py        # /test/hello
+│   │   ├── auth.py       	 # /api/auth
 │   │   ├── mentors.py       # GET/POST /api/mentors
 │   │   ├── review.py        # /api/review/**（本期只做 API）
 │   │   └── chat.py          # POST /api/chat
@@ -120,7 +121,7 @@ backend/
 - `POST /api/chat`：单轮/多轮、410、无结果、`reason`、降级；
 - 统一信封与错误码。
 
-> 已落地：`backend/tests/`（pytest）覆盖 `POST /api/chat` 的会话创建/续用、410、输入错误、429 与 503；其余接口随接线补。2026-11-02 起 `python -m pytest tests` 可在 `backend/` 下直接运行（数据库不可用时自动 skip）。
+> 已落地：`backend/tests/`（pytest）覆盖 `POST /api/chat` 的会话创建/续用、410、输入错误、429 与 503；其余接口随接线补。2026-11-02 起 `python -m pytest tests` 可在 `backend/` 下直接运行（数据库不可用时自动 skip）。2026-11-22 新增 `test_chat_history.py` 覆盖会话历史读取（排序/分页/归属/TTL/只读/续聊）。
 
 ## 6. 与前端/契约的对应
 
@@ -251,4 +252,39 @@ from app.routers.auth import (
 - 清理接入既有维护周期（`start_cleanup_task`，任务创建后立即执行一次）：过期 `sending` → `failed`；验证码/登录记录过期 24 小时后删除（先清 `latest_code_id` 引用）；计数窗口结束后 1 小时以上删除；邮箱协调行 24 小时无受理且无可用码删除；不删除用户；
 - 启动时 `log_auth_readiness()` 只记录不含秘密的配置问题，并按能力关闭（SMTP / 验证码 key / 限流 key / 来源白名单 / 管理员凭证）；
 - 手工清理：`python -m app.db.maintenance`。
+
+## 9. 会话历史读取（2026-11-22 追加，P4-10）
+
+> 对外契约：`docs/spec/api.md` §3.1（v1.5 草案）；设计与证据：`docs/spec/phase4/P4-10-会话历史读取.md`、`docs/progress/phase4/2026-11-22-p4-10-evidence.md`。本节只记录实现落位，**不改动 §1–§8 的结论**。
+
+### 9.1 模块落位
+
+```text
+app/
+├── routers/chat.py           # GET /api/chat/sessions、GET /api/chat/sessions/{session_id}
+│                            # 分页校验（page/page_size）、ISO 时间、403/410 映射、503 信封
+└── services/conversation.py # SessionInfo / SessionSummary / HistoryMessage
+                             # list_sessions() / get_session_messages()
+                             # _require_active_owner()：归属 → TTL（只读）
+```
+
+- 路由仍**不写 SQL**，`sessions` / `messages` 的读写只经 `conversation.py`；
+- 历史读取独立于 `load_context()`：后者只取送入模型的上下文（有 `limit` 与后续截断），前者按 `id` 升序分页返回完整消息与 `citations`。
+
+### 9.2 行为约定
+
+| 项 | 实现口径 |
+|---|---|
+| 列表过滤 | `sessions.user_id = 当前用户 AND expires_at > now()`；他人、历史匿名（`user_id IS NULL`）、本人过期均不返回 |
+| 列表排序 | `last_active_at DESC, session_id DESC`（最近活动优先，ID 兜底保证分页稳定） |
+| 列表分页 | `page`（默认 1，<1 → 400）、`page_size`（默认 20，1–100，越界 → 400）；`total` 为有效会话总数 |
+| 列表附属字段 | `message_count`（聚合计数）与 `last_message`（按 `id` 取最后一条，去空白后截断 100 字） |
+| 详情校验顺序 | 身份 401 → 分页 400 → 归属 403（先于 TTL）→ 本人过期/不存在/非法 ID 410 |
+| 详情消息 | `ORDER BY id ASC` 分页；`citations` 为落库 `references` 原样；`total` 为消息总数，翻页可取全量 |
+| 只读语义 | 不 `commit`、不改 `last_active_at` / `expires_at`；不触发 RAG；读取后 `POST /api/chat` 仍可续聊 |
+| 失败降级 | 数据库不可用 → 503 信封（`知识库暂时不可用，请稍后再试`），不返回部分数据 |
+
+### 9.3 测试
+
+`backend/tests/test_chat_history.py`（12 例）：排序与稳定兜底、分页不重不漏、列表字段与 100 字预览、他人/匿名 403、不存在/非法/过期 410、TTL 边界、消息顺序与 `citations`、长会话翻页取全量、分页参数 400、读取不续期、读取后既有 `POST /api/chat` 续聊。
 

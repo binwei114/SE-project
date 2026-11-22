@@ -1,6 +1,6 @@
 # 对话服务（`conversation.py`）与 chat 路由编排约定
 
-> 版本：v1.1（2026-11-01 草案；2026-11-02 追加 §12「实现落地记录」）
+> 版本：v1.2（2026-11-01 草案；2026-11-02 追加 §12「实现落地记录」；2026-11-22 追加 §13「会话历史读取（P4-10）」）
 > 定位：规定 `backend/app/services/conversation.py` 与 `backend/app/routers/chat.py` 的**接口与调用方式**——会话创建/续期/读取、消息追加、上下文截断，以及 `POST /api/chat` 的编排顺序、事务提交点、错误码与降级口径。
 > 边界：**HTTP 契约以 `docs/spec/api.md`（v1.2 冻结）§3 为准**，本文只把契约落成实现约定，不新增对外字段、不改错误码；数据层用法见 `docs/spec/db_usage.md`；表结构见 `docs/spec/phase2/database_schema.md`。
 > 本文只写约定，不含实现改动。
@@ -9,7 +9,9 @@
 
 **本文明确**：会话生命周期 API、上下文截断算法、`POST /api/chat` 的 11 步编排、5 个事务提交点、错误码映射、降级矩阵、并发与日志口径、依赖的配置项。
 
-**本文不做**：会话列表/读取/删除接口（本期不提供）、SSE 流式（不做）、用户体系与鉴权（迭代三）、收藏对比（迭代二）、`query_rewriter`/`reranker` 的算法细节（见 `backend_RAG开发计划.md`）。
+**本文不做**：会话删除/重命名/搜索/导出接口、旧匿名会话认领（不做）、SSE 流式（不做）、收藏对比（迭代二）、`query_rewriter`/`reranker` 的算法细节（见 `backend_RAG开发计划.md`）。
+
+> 2026-11-22 增补（P4-10）：会话**列表与读取**已实现，见 §13；§1 原“列表/读取不提供”的表述不再适用。
 
 ## 2. 现状与差距
 
@@ -261,7 +263,7 @@ class ChatEnvelope(BaseModel):
 
 ## 9. 与前端约定
 
-1. 前端**不生成** `session_id`：首次请求不带，之后原样回传响应里的值（存内存即可，刷新即新会话）；
+1. 前端**不生成** `session_id`：首次请求不带，之后原样回传响应里的值（存内存即可）；刷新后可通过 §13 历史接口找回有效会话；
 2. 收到 `410`：清掉本地 `session_id`，提示"会话已失效"，下次提问自动新建；
 3. 收到 `429`：按 `message` 文案提示，客户端退避重试；
 4. **不得**发送 `history` 等字段（服务端忽略且不报错），多轮完全由服务端维护。
@@ -384,5 +386,39 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 2. 同 `session_id` 并发不保证顺序（未引入 advisory lock），前端应串行；
 3. token 估算按字符数（中文 1 字≈1 token，英文高估），且**至少保留最新 1 轮**，可能略超 `CONTEXT_MAX_TOKENS`；
 4. RAG 未接入：不产生 `references`、不触发检索与生成（见 §12.2）；
-5. 本期不提供会话读取/列表/删除接口，也不做 SSE 流式；
+5. P2-06 时点不提供会话读取/列表/删除接口，也不做 SSE 流式；P4-10（2026-11-22）已补列表与读取（见 §13），删除仍不提供；
 6. `tests/` 依赖真实 PostgreSQL；CI 环境需先准备库或接受 skip。
+
+## 13. 会话历史读取（2026-11-22 增补，P4-10）
+
+> 对外契约：`docs/spec/api.md` §3.1（v1.5 草案）；架构落位：`docs/spec/backend_architecture.md` §9；测试证据：`docs/progress/phase4/2026-11-22-p4-10-evidence.md`。
+
+### 13.1 新增服务方法（`conversation.py`）
+
+| 方法 | 行为 | 校验/异常 |
+|---|---|---|
+| `list_sessions(session, user_id, page=1, page_size=20)` | 本人有效会话，`last_active_at DESC, session_id DESC` 分页；附 `message_count` 与 `last_message`（≤100 字） | 只读；不续期；返回 `(items, total)` |
+| `get_session_messages(session, session_id, user_id, page=1, page_size=20)` | 消息按 `id ASC` 分页，含完整 `content` / `citations` | `_require_active_owner`：id 非法/不存在 → `SessionExpired`；他人/匿名 → `SessionForbidden`；本人过期 → `SessionExpired` |
+
+- 历史读取**不复用** `load_context()`：后者按 `CONTEXT_MAX_TURNS * 2 * 5` 取最新消息再交给 `truncate_context()`，不含分页、不含完整历史；
+- 只读语义：不 `commit`、不更新 `last_active_at` / `expires_at`；有效期用数据库时钟 `expires_at > now()` 判定；
+- 新增数据结构：`SessionInfo` / `SessionSummary` / `HistoryMessage`（不绑定 ORM 对象，便于单测）。
+
+### 13.2 路由与错误映射
+
+`GET /api/chat/sessions`、`GET /api/chat/sessions/{session_id}` 位于 `routers/chat.py`：
+
+- 依赖 `require_identity`（未登录 401）；GET 不执行 `require_trusted_origin`（来源校验只用于 POST）；
+- 分页校验在服务调用前完成：`page < 1` 或 `page_size ∉ [1,100]` → 400；
+- `SessionForbidden` → 403 `无权访问该对话`；`SessionExpired` → 410 `会话已失效，请开启新会话`；数据库异常 → 503 信封；
+- 拒绝路径不读上下文、不写任何表；成功路径也不 `commit`（纯读取）。
+
+### 13.3 前端约定补充
+
+- 刷新后先 `GET /api/chat/sessions` 拉取本人有效会话；选中后 `GET /api/chat/sessions/{session_id}` 恢复消息（按 `id` 升序，翻页取全量）；
+- 继续提问仍用 `POST /api/chat` 回传同一 `session_id`；历史接口不替前端续期，续期由 POST 触发；
+- 收到详情 410：从列表移除该会话并提示已失效；收到 403：清空本地选择，不复用该 ID。
+
+### 13.4 测试
+
+`tests/test_chat_history.py`（12 例）：排序与稳定兜底、分页不重不漏、列表字段与 100 字预览、他人/匿名 403、不存在/非法/过期 410、TTL 边界、消息顺序与 `citations`、长会话翻页取全量、分页参数 400、读取不续期、读取后既有 `POST /api/chat` 续聊。命令与结果见证据文档。

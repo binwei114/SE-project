@@ -1,11 +1,12 @@
 # 接口文档
 
-> 版本：v1.4（2026-11-18：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；本版在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态）
-> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为当前实现依据。
-> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话，以及文末冻结记录（v1.2 冻结；v1.3 对 §0 的改动、v1.4 对 §0–§3 的 P3-B2 业务接线改动均经评审升版）。
+> 版本：v1.5 草案（2026-11-22：第三阶段 P4-10 会话历史读取。v1.4（2026-11-18）为 P3-B2 业务接线；v1.2 为 2026-10-30 冻结基线；本版在 v1.4 基础上于 §3 追加会话列表与详情读取，并同步 §3 会话口径与附录 A）
+> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为当前已评审实现依据；v1.5 随 P4-10 PR 评审。
+> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话（含 v1.5 追加的 §3.1 会话历史），以及文末冻结记录（v1.2 冻结；v1.3 对 §0、v1.4 对 §0–§3、v1.5 对 §3 的改动均须评审升版）。
 > 第 4 节用户与认证：v1.2 时仅声明范围（未冻结），随 v1.3 写入实现契约（2026-11-14 PR #88 落地）；第 5 节收藏与对比仍为范围声明，随迭代二补充。
 > 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
 > v1.4 变更（2026-11-18，P3-B2 业务接线，经评审升版）：§0 权限矩阵更新 AI 对话/提交/审核三行、§0 审核开关改为 Cookie + `X-Admin-Token` 双凭证鉴权、§1/§2/§3 补服务端提交者与会话归属规则、§4 实现状态更新。契约权威来源 `docs/spec/phase3/auth_contract.md`。
+> v1.5 变更（2026-11-22，P4-10 会话历史，随 PR 评审）：§3 新增 `GET /api/chat/sessions` 与 `GET /api/chat/sessions/{session_id}`（列表字段、排序、分页、消息分页、只读不续期、403/410 口径），并更新 §3 中“本期不提供会话列表/读取接口”的表述与附录 A 对照表。设计与测试证据见 `docs/spec/phase4/P4-10-会话历史读取.md`、`docs/progress/phase4/2026-11-22-p4-10-evidence.md`。
 
 ## 0. 通用约定
 
@@ -29,6 +30,7 @@
 |---|---|---|---|
 | 浏览/筛选/详情 | `GET /api/mentors`、`GET /api/mentors/{id}` | 公开 | 公开 |
 | AI 对话 | `POST /api/chat` | **有效登录**（401）；仅创建/继续本人对话（他人/旧匿名会话 403，自己的失效会话 410） | 登录用户 |
+| 对话历史 | `GET /api/chat/sessions`、`GET /api/chat/sessions/{id}` | **有效登录**（401）；仅本人有效会话；他人/旧匿名 403，本人失效 410；只读不续期 | 登录用户 |
 | 提交条目 | `POST /api/mentors` | **有效登录**（401）+ 宽松频控；服务端记录提交者 | 登录用户 |
 | 审核 | `/api/review/**` | **有效登录 Cookie + `X-Admin-Token` 双凭证**（游客 401；仅 Cookie 403） | 管理员 |
 | 收藏/对比 | 第 5 节 | 本期不实现 | 迭代二 |
@@ -409,6 +411,8 @@ withdrawn → pending
 | 方法 | 路径 | 描述 | 权限 |
 |---|---|---|---|
 | POST | `/api/chat` | 发送用户消息，返回 AI 回答及知识库出处 | 公开（游客可用） |
+| GET | `/api/chat/sessions` | 列出本人有效会话（最近活动倒序、分页） | 有效登录（401） |
+| GET | `/api/chat/sessions/{session_id}` | 读取本人有效会话的消息（`id` 升序、分页） | 有效登录（401）；他人/旧匿名 403；本人失效 410 |
 
 请求：
 
@@ -428,7 +432,7 @@ withdrawn → pending
   - 归属/失效拒绝路径不读取上下文、不续期、不追加消息、不调用 RAG（无业务副作用）；
   - `session_id` 不是身份凭证，不得据此放行任何受限操作。
 - `history` 等其他字段：**不支持**，收到即忽略，不报错；多轮上下文由服务端按 `session_id` 维护。
-- 本期不提供会话列表/读取/删除接口；刷新页面即开新会话。
+- v1.5 起提供会话列表与详情读取（见 §3.1），前端刷新后可找回有效对话；删除、重命名、搜索、导出与旧匿名会话认领仍不提供。
 
 响应（HTTP 200）：
 
@@ -476,6 +480,115 @@ withdrawn → pending
 ```json
 { "code": 429, "message": "请求过于频繁，请稍后再试", "data": {} }
 ```
+
+### 3.1 会话历史（v1.5 追加）
+
+> 目标：用户刷新页面后可找回本人有效对话，并继续用 `POST /api/chat` 续聊。
+> 两个接口均为**只读**：不续期、不更新 `last_active_at` / `expires_at`、不触发 RAG、不写 `messages`；来源校验只针对 POST，GET 不校验 `Origin`。
+
+#### 3.1.1 `GET /api/chat/sessions`
+
+查询参数：
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `page` | 整数 | 1 | 页码，从 1 开始；小于 1 返回 400 |
+| `page_size` | 整数 | 20 | 每页条数，1–100；越界返回 400 |
+
+匹配与排序：
+
+- 只返回 `user_id = 当前用户 AND expires_at > now()` 的会话；他人会话、历史匿名会话（`user_id IS NULL`）、本人过期会话均不出现；
+- 排序：`last_active_at` 倒序；相同时按 `session_id` 倒序兜底，保证分页稳定。
+
+响应（HTTP 200）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "items": [
+      {
+        "session_id": "b7c3...",
+        "created_at": "2026-11-22T03:00:00Z",
+        "last_active_at": "2026-11-22T03:05:00Z",
+        "expires_at": "2026-11-29T03:05:00Z",
+        "message_count": 6,
+        "last_message": "根据知识库，体系结构方向有两位导师……"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 20
+  }
+}
+```
+
+- `total`：本人有效会话总数（不是当前页条数）；
+- `message_count`：该会话消息总数；
+- `last_message`：最后一条消息正文去首尾空白后截断至 100 字（超出直接截断，不加省略号）；无消息时为空字符串；不返回 `citations`；
+- 无会话：`items: []`、`total: 0`，HTTP 200；
+- 未登录：401；分页参数越界：400；数据库不可用：503；错误体均为信封。
+
+#### 3.1.2 `GET /api/chat/sessions/{session_id}`
+
+- 路径参数 `session_id`：后端签发的 UUID 字符串。
+- 查询参数同 3.1.1。
+
+校验顺序（拒绝路径无任何写入）：
+
+1. 未登录 → 401 `登录已失效，请重新登录`；
+2. `page` / `page_size` 越界 → 400；
+3. 归属与有效期（归属先于 TTL）：
+   - 他人或旧匿名会话（`user_id IS NULL`）→ 403 `无权访问该对话`，即使已过期也先 403；
+   - 会话不存在、`session_id` 非法、或本人会话 `expires_at <= now()` → 410 `会话已失效，请开启新会话`。
+
+响应（HTTP 200）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "session_id": "b7c3...",
+    "created_at": "2026-11-22T03:00:00Z",
+    "last_active_at": "2026-11-22T03:05:00Z",
+    "expires_at": "2026-11-29T03:05:00Z",
+    "items": [
+      {
+        "id": 101,
+        "role": "user",
+        "content": "我想做体系结构方向的研究",
+        "citations": [],
+        "created_at": "2026-11-22T03:04:00Z"
+      },
+      {
+        "id": 102,
+        "role": "assistant",
+        "content": "根据知识库，体系结构方向有两位导师……",
+        "citations": [
+          {
+            "mentor_id": 12,
+            "mentor_name": "秦朗",
+            "field": "research_directions",
+            "snippet": "研究方向：计算机体系结构与工程",
+            "url": "/mentors/12",
+            "reason": "研究方向与提问一致"
+          }
+        ],
+        "created_at": "2026-11-22T03:05:00Z"
+      }
+    ],
+    "total": 2,
+    "page": 1,
+    "page_size": 20
+  }
+}
+```
+
+- `items` 按消息 `id` 升序；`citations` 为该条 assistant 消息落库的 `references` 原样（无引用时为 `[]`）；
+- `total` 为该会话消息总数；翻页直到 `page * page_size >= total` 即可取回全部历史，超出末页返回空 `items`；
+- 读取**不续期**：重复调用不改变 `expires_at` / `last_active_at`；随后 `POST /api/chat` 带同一 `session_id` 仍可续聊（写路径照常续期）。
 
 ## 4. 用户与认证（F5）
 
@@ -583,6 +696,7 @@ withdrawn → pending
 - v1.2（2026-10-30）：按 `2026-10-30-decisions.md` 收口审核、提交、会话、公开过滤、JSON、Top-K、示例数据与部署相关口径；本版为第二阶段执行基线。
 - v1.3（2026-11-16）：§0 补"失败 `data` 为空"的认证例外表述、权限矩阵追加认证四接口行、§4 由范围声明转为已实现契约；评审升版记录见 `2026-11-16-schema-uplift-and-unfreeze.md`。
 - v1.4（2026-11-18）：P3-B2 业务接线；§0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态；评审升版记录见 `2026-11-18-api-md-v1.4-b2-wiring.md`（Q1 代拟，随 PR #91）。
+- v1.5（2026-11-22，草案）：P4-10 会话历史读取；§3 追加 §3.1（`GET /api/chat/sessions`、`GET /api/chat/sessions/{session_id}`、字段/排序/分页/只读与 403/410 口径），更新 §3“本期不提供会话列表/读取接口”表述与附录 A；设计与证据见 `docs/spec/phase4/P4-10-会话历史读取.md`、`docs/progress/phase4/2026-11-22-p4-10-evidence.md`。**待组内评审确认后生效（评审记录随 PR 补）。**
 - v1.2 组内确认（2026-10-29 生效；三方签字后补，确认记录另存）：
   - [ ] 前端负责人（王愉博、汪奕成）
   - [ ] 后端负责人（杨须濡、王尧）
@@ -607,6 +721,8 @@ withdrawn → pending
 | `reject` / `withdraw` | 改状态 + `review_records`；withdraw 另删 `mentor_embeddings` 行 | `PgVectorStore.delete` |
 | `restore` | `withdrawn → pending`，`embedding_status='not_applicable'` | — |
 | `POST /api/chat` | 读/续期 `sessions`、追加 `messages`；检索 `mentor_embeddings JOIN mentors ... status='approved'` | `app/data/vector_store.py::PgVectorStore.search` |
+| `GET /api/chat/sessions` | `sessions WHERE user_id=$1 AND expires_at>now()` 排序/分页 + `messages` 条数与最后一条 | `conversation.list_sessions` |
+| `GET /api/chat/sessions/{id}` | 归属与 TTL 校验后 `messages WHERE session_id=$1 ORDER BY id` 分页 | `conversation.get_session_messages` |
 
 ### A.2 与契约相关的实现约定（不新增对外字段）
 
