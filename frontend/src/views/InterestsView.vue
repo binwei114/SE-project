@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useInterestProfile } from '../composables/useInterestProfile'
 import { researchDirections } from '../data/mentorSubmission'
 
-const { tags, loading, saving, error, load, save } = useInterestProfile()
+const { tags, loading, saving, error, accountChanged, load, save } = useInterestProfile()
 const draft = ref<string[]>([])
 const feedback = ref('')
 
@@ -16,6 +16,10 @@ const changed = computed(() => tags.value !== null && (
   !tags.value.every(tag => draft.value.includes(tag))
 ))
 
+function reloadPage() {
+  window.location.reload()
+}
+
 async function persist(nextTags: string[], message: string) {
   feedback.value = ''
   if (await save(nextTags)) feedback.value = message
@@ -25,11 +29,12 @@ async function persist(nextTags: string[], message: string) {
 <template>
   <section class="interests-page" aria-labelledby="interests-heading">
     <h1 id="interests-heading">我的兴趣</h1>
-    <p>选择你感兴趣的研究方向。保存后，其他对话也能使用这些兴趣。</p>
+    <p>选择感兴趣的研究方向，保存到你的账号。</p>
 
     <p v-if="loading" role="status">正在读取兴趣…</p>
     <p v-if="error" role="alert">{{ error }}</p>
-    <button v-if="tags === null && error && !loading" type="button" @click="load">
+    <button v-if="accountChanged" type="button" @click="reloadPage">重新进入页面</button>
+    <button v-else-if="tags === null && error && !loading" type="button" @click="load">
       重试读取
     </button>
 

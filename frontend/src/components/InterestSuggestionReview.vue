@@ -1,20 +1,24 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useInterestProfile } from '../composables/useInterestProfile'
 
 const props = defineProps<{ suggestions: string[] }>()
 const emit = defineEmits<{ close: [] }>()
 
-const { tags, loading, saving, error, load, save } = useInterestProfile()
+const { tags, loading, saving, error, accountChanged, load, save } = useInterestProfile()
 const selected = ref<string[]>([])
 const confirmed = ref(false)
 
 const available = computed(() => props.suggestions.filter(tag => !tags.value?.includes(tag)))
 const finalTags = computed(() => [...new Set([...(tags.value ?? []), ...selected.value])])
 
+watch(available, candidates => {
+  selected.value = selected.value.filter(tag => candidates.includes(tag))
+})
+
 async function confirm() {
   if (!selected.value.length || confirmed.value) return
-  confirmed.value = await save(finalTags.value)
+  confirmed.value = await save(finalTags.value, { verifySnapshot: true })
 }
 </script>
 
@@ -22,7 +26,7 @@ async function confirm() {
   <section class="suggestion-review" aria-label="确认候选兴趣">
     <p v-if="loading" role="status">正在读取已保存的兴趣…</p>
     <p v-if="error" role="alert">{{ error }}</p>
-    <button v-if="tags === null && error && !loading" type="button" @click="load">
+    <button v-if="!accountChanged && tags === null && error && !loading" type="button" @click="load">
       重试读取
     </button>
 

@@ -40,3 +40,35 @@ npm run test:e2e -- tests/interests.spec.ts
 ## AI 协作记录
 
 AI 根据已确认契约实现接口、迁移和界面，补充回归用例并复跑当前环境允许的检查。人工评审关注来源校验依赖顺序、迁移父版本、账号隔离和测试环境复跑结果。若 #100 先合并，送审前将本迁移接到实际 `main` head。若 #109 先合并，按主分支文档版本调整本次增量的版本号。
+
+## 2026-11-23 审查复验
+
+| 检查 | 结果 |
+|---|---|
+| 前端构建及测试 | `npm run build` 成功，`npm test` 为 22 个文件、144 项通过。新增覆盖候选快照失效后的再次确认、读取与保存重试、挂载期间换号、401 登录回跳及样例双账号隔离。 |
+| 缓存策略 | 使用本机已缓存的 `python-dotenv`，单独运行 `pytest --noconftest -q tests/test_private_cache_control.py`，6 项通过。 |
+| 迁移与 ORM 离线核对 | Alembic 版本图唯一 head 为 `20261123_0004`，父版本为 `20261123_0003`。SQLAlchemy 按项目命名规则编译 `UserInterest`，外键名为 `fk_user_interests_user_id`。Alembic 生成的升级 SQL 将已有外键重命名为该名称，回退 SQL 恢复原名。 |
+| 真实 PostgreSQL 16 + pgvector、双账号与迁移往返 | **未验证**。以下命令在加载依赖时退出，尚未连接到数据库，也未进入 pytest 的数据库夹具跳过流程。本机 Docker 套接字访问被拒绝。 |
+| Playwright | 清单识别 3 项。实际启动因 `listen EPERM: operation not permitted 127.0.0.1:5178` 退出，浏览器验证仍待执行。 |
+
+数据库验证实际输出（节选）为
+
+```text
+$ python3 -m alembic upgrade head
+No module named alembic
+$ python3 -m pytest -q tests/test_interests.py tests/test_interest_migration.py
+ImportError while loading conftest
+ModuleNotFoundError: No module named 'asyncpg'
+```
+
+在已安装后端依赖的环境中，用独立 PostgreSQL 16 + pgvector 数据库配置 `DATABASE_URL` 与 `TEST_DATABASE_URL` 后复跑
+
+```bash
+cd backend
+python -m alembic heads
+python -m alembic upgrade head
+python -m alembic current
+python -m pytest -q -rs tests/test_interests.py tests/test_interest_migration.py tests/test_private_cache_control.py
+```
+
+迁移用例在临时 schema 中验证既有账号的空兴趣、真实数组默认值、外键级联删除和迁移往返。双账号用例验证拒绝跨账号的快照以及保留较新写入。数据库不可用时查看 pytest 的 skip 原因，确认上述用例实际执行后再记录验收结果。

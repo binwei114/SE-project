@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createApp, nextTick, type App } from 'vue'
+import { createApp, effectScope, nextTick, type App } from 'vue'
 import { requestInterests } from '../../src/api/interests'
-import { acceptVerifiedLogin } from '../../src/auth/useAuth'
+import { acceptVerifiedLogin, useAuth } from '../../src/auth/useAuth'
+import { useAuthNavigation } from '../../src/auth/useAuthNavigation'
 import { useChatSession } from '../../src/composables/useChatSession'
 import InterestSuggestionReview from '../../src/components/InterestSuggestionReview.vue'
 import InterestsView from '../../src/views/InterestsView.vue'
@@ -21,8 +22,14 @@ function signIn(user: string) {
   })
 }
 
-function response(tags: string[]) {
-  return new Response(JSON.stringify({ code: 0, message: 'ok', data: { tags } }))
+function response(tags: string[], etag = '"profile"') {
+  return new Response(JSON.stringify({ code: 0, message: 'ok', data: { tags } }), {
+    headers: { ETag: etag },
+  })
+}
+
+function failure(status: number, message: string) {
+  return new Response(JSON.stringify({ code: status, message, data: {} }), { status })
 }
 
 function button(label: string) {
@@ -114,6 +121,89 @@ test('候选勾选仅更新预览，显式确认才保存，失败后可重试',
   await vi.waitFor(() => expect(root.textContent).toContain('已保存选中的兴趣。'))
   expect(fetch.mock.calls.slice(1).map(([, init]) => JSON.parse(init.body)))
     .toEqual([{ tags: [FIRST, SECOND] }, { tags: [FIRST, SECOND] }])
+})
+
+test('候选确认遇到另一窗口的更新时先展示新快照，再等待用户确认', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(response([FIRST], '"old"'))
+    .mockResolvedValueOnce(failure(412, '兴趣已在其他窗口变更，请重新确认'))
+    .mockResolvedValueOnce(response([THIRD], '"current"'))
+    .mockResolvedValueOnce(response([THIRD, SECOND], '"saved"'))
+  vi.stubGlobal('fetch', fetch)
+  mount(InterestSuggestionReview, { suggestions: [SECOND] })
+
+  await vi.waitFor(() => expect(option(SECOND).checked).toBe(false))
+  option(SECOND).click()
+  await nextTick()
+  button('确认保存').click()
+  await vi.waitFor(() => expect(root.textContent).toContain(
+    `保存后的兴趣：${THIRD}、${SECOND}`,
+  ))
+  expect(root.textContent).toContain('兴趣已在其他窗口变更，请重新确认')
+  expect(fetch).toHaveBeenCalledTimes(3)
+  expect(fetch.mock.calls[1][1].headers.get('If-Match')).toBe('"old"')
+
+  button('确认保存').click()
+  await vi.waitFor(() => expect(root.textContent).toContain('已保存选中的兴趣。'))
+  expect(fetch.mock.calls[3][1].headers.get('If-Match')).toBe('"current"')
+  expect(JSON.parse(fetch.mock.calls[3][1].body)).toEqual({ tags: [THIRD, SECOND] })
+})
+
+test('兴趣页可重试读取，保存失败后保留草稿并可重试', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(failure(503, '读取失败'))
+    .mockResolvedValueOnce(response([FIRST]))
+    .mockResolvedValueOnce(failure(503, '保存失败'))
+    .mockResolvedValueOnce(response([FIRST, SECOND]))
+  vi.stubGlobal('fetch', fetch)
+  mount(InterestsView)
+
+  await vi.waitFor(() => expect(root.textContent).toContain('读取失败'))
+  button('重试读取').click()
+  await vi.waitFor(() => expect(option(FIRST).checked).toBe(true))
+
+  option(SECOND).click()
+  await nextTick()
+  button('保存兴趣').click()
+  await vi.waitFor(() => expect(root.textContent).toContain('保存失败'))
+  expect(option(SECOND).checked).toBe(true)
+  button('保存兴趣').click()
+  await vi.waitFor(() => expect(root.textContent).toContain('兴趣已保存'))
+  expect(fetch.mock.calls.slice(2).map(([, init]) => JSON.parse(init.body)))
+    .toEqual([{ tags: [FIRST, SECOND] }, { tags: [FIRST, SECOND] }])
+})
+
+test('兴趣页 GET 401 使当前身份失效并保留登录回跳路径', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(failure(401, '登录失效')))
+  const router = { replace: vi.fn().mockResolvedValue(undefined) }
+  const auth = useAuth()
+  const scope = effectScope()
+  scope.run(() => useAuthNavigation({
+    name: 'interests', fullPath: '/interests', meta: { requiresAuth: true }, query: {},
+  }, router, auth))
+  try {
+    mount(InterestsView)
+    await vi.waitFor(() => {
+      expect(auth.status.value).toBe('guest')
+      expect(router.replace).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'login',
+        query: { returnTo: '/interests' },
+      }))
+    })
+  } finally {
+    scope.stop()
+  }
+})
+
+test('兴趣页仍挂载时换号会退出旧画像并提示重新进入', async () => {
+  let resolveOld!: (result: Response) => void
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { resolveOld = resolve })))
+  mount(InterestsView)
+  signIn('interests-b')
+  resolveOld(response([FIRST]))
+  await vi.waitFor(() => expect(root.textContent).toContain('账号已切换，请重新进入页面'))
+  expect(button('重新进入页面').disabled).toBe(false)
+  expect(root.querySelector('form')).toBeNull()
 })
 
 test('换号后旧画像响应不能交给新账号', async () => {

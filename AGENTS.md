@@ -64,7 +64,7 @@ SE-project/
 - 功能设计：`docs/spec/phase1/chat.md`（AI 对话窗口框架版，阶段一归档）
 - 第二阶段边界分析：`docs/spec/phase2/AI模块用户需求边界与分析.md`（v1.1）、`docs/spec/phase2/导师库模块用户需求边界与分析.md`（v1.1）
 - 第二阶段 OOA/OOD 模型：`docs/spec/phase2/analysis_models.md`（v1.0）、`docs/spec/整体模块与数据关系模型.md`（v1.2，2026-11-16 上移至 spec/）
-- 数据表/DDL：`docs/spec/database_schema.md`（v1.1，2026-11-16 上移至 spec/ 并追加认证五表；§1–§6 为 v1.0 冻结基线）
+- 数据表/DDL：`docs/spec/database_schema.md`（v1.2，§8 追加账号兴趣表，§7 为认证五表，§1–§6 为 v1.0 冻结基线）
 - 迭代一 RAG 方案：`docs/spec/phase2/backend_RAG开发计划.md`（v1.1）
 - 第二阶段决策/冻结：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase2/2026-10-30-freeze.md`
 - 项目指南：`docs/baseline/项目开发指南.md`、`docs/baseline/AI辅助开发指南.md`

@@ -4,9 +4,10 @@ const FIRST = '人工智能'
 const SECOND = '计算机体系结构与工程'
 const THIRD = '人机交互'
 
-async function fulfill(route: Route, data: unknown, status = 200, message = 'ok') {
+async function fulfill(route: Route, data: unknown, status = 200, message = 'ok', etag?: string) {
   await route.fulfill({
     status,
+    headers: etag ? { ETag: etag } : undefined,
     json: { code: status === 200 ? 0 : status, message, data },
   })
 }
@@ -16,6 +17,7 @@ async function mockProfile(page: Page, options: { authenticated: boolean, initia
   let tags = [...(options.initial ?? [])]
   const writes: string[][] = []
   let rejected = false
+  const etag = () => '"' + encodeURIComponent(JSON.stringify(tags)) + '"'
   const identity = {
     user: { id: 'profile-test', email: 'profile@stu.pku.edu.cn', display_name: '测试用户' },
     expires_at: new Date(Date.now() + 86_400_000).toISOString(),
@@ -30,16 +32,21 @@ async function mockProfile(page: Page, options: { authenticated: boolean, initia
   })
   await page.route('**/api/me/interests', async route => {
     if (route.request().method() === 'PUT') {
+      const expected = route.request().headers()['if-match']
+      if (expected && expected !== etag()) {
+        return fulfill(route, {}, 412, '兴趣已在其他窗口变更，请重新确认')
+      }
       const input = route.request().postDataJSON() as { tags: string[] }
       writes.push(input.tags)
       if (rejected) return fulfill(route, {}, 503, '服务暂时不可用，请稍后重试')
       tags = [...input.tags]
     }
-    await fulfill(route, { tags })
+    await fulfill(route, { tags }, 200, 'ok', etag())
   })
 
   return {
     writes,
+    replaceFromAnotherWindow: (value: string[]) => { tags = value },
     reject: (value: boolean) => { rejected = value },
   }
 }
@@ -112,4 +119,32 @@ test('收到候选、打开和取消不写入，确认前预览且保存失败�
   await expect(page.getByRole('checkbox', { name: FIRST, exact: true })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: SECOND, exact: true })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: THIRD, exact: true })).not.toBeChecked()
+})
+
+
+test('候选快照过期后显示新画像，再确认才保存', async ({ page }) => {
+  const { writes, replaceFromAnotherWindow } = await mockProfile(page, {
+    authenticated: true,
+    initial: [FIRST],
+  })
+  await page.route('**/api/chat', route => fulfill(route, {
+    session_id: 'stale-profile',
+    reply: '测试用回答。',
+    references: [],
+    no_relevant_info: false,
+    interest_suggestions: [SECOND],
+  }))
+  await page.goto('/')
+  await page.getByRole('button', { name: '帮我寻找导师' }).click()
+  await page.getByRole('button', { name: '查看候选兴趣' }).click()
+  const review = page.getByRole('region', { name: '确认候选兴趣' })
+  await review.getByRole('checkbox', { name: SECOND }).check()
+  replaceFromAnotherWindow([THIRD])
+  await review.getByRole('button', { name: '确认保存' }).click()
+  await expect(review.getByRole('alert')).toHaveText('兴趣已在其他窗口变更，请重新确认')
+  await expect(review.getByText(`保存后的兴趣：${THIRD}、${SECOND}`)).toBeVisible()
+  expect(writes).toEqual([])
+  await review.getByRole('button', { name: '确认保存' }).click()
+  await expect(review.getByText('已保存选中的兴趣。')).toBeVisible()
+  expect(writes).toEqual([[THIRD, SECOND]])
 })

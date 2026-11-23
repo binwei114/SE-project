@@ -75,3 +75,36 @@ def test_replace_validation_and_account_isolation(client, auth_env):
     assert_tags(client.put(PATH, json={"tags": []}, headers=write_a), [])
     assert_tags(client.get(PATH, headers=a), [])
     assert_tags(client.get(PATH, headers=b), [FIRST])
+
+
+@pytest.mark.parametrize("tags", [[FIRST] * 15, [" " * 47 + FIRST]])
+def test_interest_payload_bounds_are_private_validation_errors(client, auth_env, tags):
+    auth = account_cookie(client)
+    assert_error(client.put(PATH, json={"tags": tags}, headers=auth | ORIGIN_HEADERS), 422)
+    assert_tags(client.get(PATH, headers=auth), [])
+    limit = [" " * 46 + FIRST] * 14
+    assert_tags(client.put(PATH, json={"tags": limit}, headers=auth | ORIGIN_HEADERS), [FIRST])
+
+
+def test_if_match_preserves_newer_interests_and_binds_snapshot_to_account(client, auth_env):
+    a = account_cookie(client)
+    b = account_cookie(client)
+    empty_a = client.get(PATH, headers=a)
+    empty_b = client.get(PATH, headers=b)
+    tag_a, tag_b = empty_a.headers["etag"], empty_b.headers["etag"]
+    assert tag_a != tag_b
+
+    assert_error(client.put(PATH, json={"tags": [FIRST]}, headers=a | ORIGIN_HEADERS | {
+        "If-Match": tag_b,
+    }), 412)
+
+    updated = client.put(PATH, json={"tags": [FIRST]}, headers=a | ORIGIN_HEADERS | {
+        "If-Match": tag_a,
+    })
+    assert_tags(updated, [FIRST])
+    assert updated.headers["etag"] != tag_a
+    assert_error(client.put(PATH, json={"tags": [SECOND]}, headers=a | ORIGIN_HEADERS | {
+        "If-Match": tag_a,
+    }), 412)
+    assert_tags(client.get(PATH, headers=a), [FIRST])
+    assert_tags(client.get(PATH, headers=b), [])
