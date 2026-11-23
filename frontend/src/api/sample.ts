@@ -1,4 +1,5 @@
 import { normalizeCampusEmail } from '../auth/email'
+import { researchDirections } from '../data/mentorSubmission'
 import records from './sampleMentors.json'
 import type { AuthIdentity, ChatRequest, MentorDto } from './types'
 
@@ -7,6 +8,7 @@ let nextSubmissionId = Math.max(...mentors.map(item => item.id)) + 1
 const SAMPLE_CODE = '246810'
 const sampleCodes = new Map<string, { code: string; acceptedAt: number }>()
 const sampleUsers = new Map<string, string>()
+const sampleInterests = new Map<string, string[]>()
 // 仅供离线样例演示使用，不是真实登录凭证
 let sampleIdentity: AuthIdentity | null = null
 function response(data: unknown, status = 200, message = 'ok') {
@@ -36,6 +38,29 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
   ) {
     sampleIdentity = null
     return response({})
+  }
+
+  if (url.pathname === '/api/me/interests') {
+    const userId = sampleIdentity?.user.id
+    if (!userId) return response({}, 401, '登录已失效，请重新登录')
+    if ((init.method ?? 'GET') === 'GET') {
+      return response({ tags: sampleInterests.get(userId) ?? [] })
+    }
+    if (init.method === 'PUT') {
+      const input: unknown = JSON.parse(String(init.body))
+      if (
+        !input || typeof input !== 'object' || Object.keys(input).length !== 1 ||
+        !('tags' in input) || !Array.isArray(input.tags) ||
+        !input.tags.every(tag => typeof tag === 'string')
+      ) return response({}, 422, '请求参数不合法')
+
+      const tags = [...new Set(input.tags.map((tag: string) => tag.trim()))]
+      if (tags.some(tag => !researchDirections.includes(tag))) {
+        return response({}, 400, 'tags 包含未收录的研究方向')
+      }
+      sampleInterests.set(userId, tags)
+      return response({ tags })
+    }
   }
 
   if (url.pathname === '/api/mentors' && (init.method ?? 'GET') === 'GET') {

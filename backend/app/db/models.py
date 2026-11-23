@@ -257,6 +257,19 @@ class User(Base):
     )
 
 
+class UserInterest(Base):
+    """Confirmed research directions for one account."""
+
+    __tablename__ = "user_interests"
+
+    user_id: Mapped[UUID] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    tags: Mapped[List[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
+    )
+
+
 class AuthSession(Base):
     """登录记录：只存凭证摘要，支持固定到期与服务端撤销（契约 U02–U05/A.2.1）。"""
 

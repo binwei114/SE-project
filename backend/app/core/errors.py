@@ -62,7 +62,9 @@ def _validation_message(errors: list[dict]) -> str:
 
 def _auth_headers(path: str) -> dict:
     """认证响应与携带本人身份的响应禁止缓存（契约 §3.1）。"""
-    return {"Cache-Control": "no-store"} if path.startswith("/api/auth") else {}
+    if path.startswith("/api/auth") or path == "/api/me/interests":
+        return {"Cache-Control": "no-store"}
+    return {}
 
 
 def register_exception_handlers(app: FastAPI) -> None:
