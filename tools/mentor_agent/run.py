@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import urlsplit
 
-from tools.mentor_collector.extract import page_text, profile_fields
+from tools.mentor_collector.extract import clean_content, page_text, profile_fields
 from tools.mentor_collector.fetch import FetchError, Fetcher
 from tools.mentor_collector.images import restore_images
 
-from . import acceptance, deep, discover, fields, gate, merge, overrides, papers, report, search_providers
+from . import acceptance, deep, discover, fields, gate, merge, overrides, pages, papers, report
 from . import result as result_mod
-from .gateway import Budget, BudgetExhausted, Gateway
+from .gateway import BudgetExhausted
 
 CST = timezone(timedelta(hours=8))
 
@@ -36,23 +36,28 @@ class SharedFetcher:
         self._jitter = jitter
         self._locks: Dict[str, threading.Lock] = {}
         self._guard = threading.Lock()
-        self._penalty = 0.0
+        self._penalties: Dict[str, float] = {}
 
     def __call__(self, url):
         host = urlsplit(url).netloc
         with self._guard:
             lock = self._locks.setdefault(host, threading.Lock())
+            penalty = self._penalties.get(host, 0.0)
         with lock:
-            if self._penalty:
-                time.sleep(min(self._penalty, 5.0))
+            if penalty >= 0.05:
+                time.sleep(min(penalty, 5.0))
             if self._jitter:
                 time.sleep(random.uniform(0, self._jitter))
             try:
-                return self._fetcher(url)
-            except FetchError as error:
-                if str(error.status) in ('http_429', 'access_denied'):
+                response = self._fetcher(url)
+                if penalty:
                     with self._guard:
-                        self._penalty = min(self._penalty + 0.5, 5.0)
+                        self._penalties[host] = penalty * 0.5 if penalty >= 0.1 else 0.0
+                return response
+            except FetchError as error:
+                if str(error.status) == 'http_429':
+                    with self._guard:
+                        self._penalties[host] = min(self._penalties.get(host, 0.0) + 0.5, 5.0)
                 raise
 
 
@@ -77,22 +82,27 @@ def _dedupe(items: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def _extract(person: Dict[str, Any], page: Dict[str, Any], ctx, gateway, fill_only: bool = False) -> None:
-    if page.get('soup') is not None:
-        base = {'url': page['url'], 'collected_at': ctx.now}
-        base = restore_images(page['soup'], base, fetcher=ctx.fetcher, output=ctx.output,
+    base = {'url': page['url'], 'collected_at': ctx.now}
+    soup = page.get('soup')
+    text = page['text']
+    if soup is not None:
+        soup = clean_content(soup)
+        base = restore_images(soup, base, fetcher=ctx.fetcher, output=ctx.output,
                               model=gateway, failures=person['failures'])
-        fields_map, proofs = profile_fields(page['soup'], base)
-        # 图片里的邮箱是在 restore_images 里被替换成文字的，必须重新取文本，
-        # 否则用的还是替换前的 page['text']，图片邮箱会整个丢掉。
-        refreshed = page_text(page['soup'])
-        fields.apply(person, fields_map, proofs, fill_only=fill_only,
-                     text=refreshed, url=page['url'], collected_at=ctx.now)
-    fields.contacts(person, page['text'], page['url'], ctx.now)
+        text = page_text(soup)
+        if page.get('ocr_text'):
+            text += '\n' + page['ocr_text']
+    fields_map, proofs = profile_fields(soup, base, name=person['name'], plain_text=text)
+    fields.apply(person, fields_map, proofs, fill_only=fill_only,
+                 text=text, url=page['url'], collected_at=ctx.now)
+    fields.contacts(person, text, page['url'], ctx.now, fill_only=fill_only)
     if page.get('basis') and page['basis'] != 'static':
         result_mod.trace(person, 'access_ladder', page['basis'])
 
 
-def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
+def process_one(sample: Dict[str, Any], ctx, *, record_key=None) -> Dict[str, Any]:
+    from .refine import refine_from_pages
+
     person = result_mod.new_person(sample)
     person['status'] = 'running'
     gateway = ctx.make_gateway() if ctx.make_gateway else None
@@ -101,15 +111,24 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
     exhausted = False
 
     try:
-        if person['entry_url']:
+        directory_link = person['entry_url']
+        if directory_link:
             try:
-                entry_page = deep.deep_read(person['entry_url'], fetcher=ctx.fetcher, gateway=gateway)
+                entry_page = deep.deep_read(directory_link, fetcher=ctx.fetcher, gateway=gateway)
                 result_mod.trace(person, 'entry_page', entry_page['url'])
             except FetchError as error:
-                result_mod.failure(person, person['entry_url'], error.status)
+                result_mod.failure(person, directory_link, error.status)
                 result_mod.trace(person, 'entry_page_failed', error.status)
 
-        person['gate'] = gate.evaluate(entry_page['text'] if entry_page else None, person['entry_url'])
+            final_url = entry_page['url'] if entry_page else directory_link
+            if pages.classify_url(final_url) == 'official_entry':
+                person['entry_url'] = final_url
+                person['entry_basis'] = 'directory_link'
+            else:
+                person['entry_url'] = None
+
+        person['gate'] = gate.evaluate(entry_page['text'] if entry_page else None,
+                                       entry_page['url'] if entry_page else person['entry_url'])
         if person['gate']['status'] == 'reject':
             person['status'] = 'skipped'
             return person
@@ -119,29 +138,40 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
 
         found = discover.discover(
             person, entry_page, fetcher=ctx.fetcher, searcher=searcher, gateway=gateway,
-            known_emails=_emails(person), entry_url=person['entry_url'],
+            known_emails=_emails(person), entry_url=person['entry_url'] or (directory_link if entry_page else None),
             max_candidates=ctx.max_candidates, english=ctx.english)
-        if found['homepage']:
-            home = found['homepage']
-            person['homepage'] = {'url': home['url'], 'basis': home['basis'],
-                                  'tier': home['tier'], 'evidence': [home['evidence']]}
-            home_page = home.get('page')
-        else:
-            home_page = None
         person['homepage_candidates'] = found['candidates']
         person['failures'].extend(found['failures'])
+        if not person['entry_url'] and found.get('discovered_entry'):
+            entry = found['discovered_entry']
+            person['entry_url'], person['entry_basis'] = entry['url'], entry['basis']
+            entry_page = entry.get('page')
+            if entry_page:
+                person['gate'] = gate.evaluate(entry_page['text'], person['entry_url'])
+                if person['gate']['status'] == 'reject':
+                    person['status'] = 'skipped'
+                    return person
+                _extract(person, entry_page, ctx, gateway)
 
-        # 没有条目页的人（如软微 167 条）只能从个人主页补字段，已有字段不覆盖。
-        if home_page is not None and _needs_more(person):
+        home = found['homepage']
+        home_page = home.get('page') if home else None
+        if home:
+            person['homepage'] = {'url': home['url'], 'basis': home['basis'],
+                                  'tier': home['tier'], 'evidence': [home['evidence']]}
+        if home_page and home_page is not entry_page:
+            if person['gate']['status'] == 'unknown':
+                person['gate'] = gate.evaluate(home_page['text'], home_page['url'])
+                if person['gate']['status'] == 'reject':
+                    person['status'] = 'skipped'
+                    return person
             _extract(person, home_page, ctx, gateway, fill_only=True)
-            result_mod.trace(person, 'homepage_fields', person['homepage']['url'])
+            result_mod.trace(person, 'homepage_fields', home_page['url'])
 
-        collected: List[Dict[str, Any]] = []
-        if entry_page:
-            collected.extend(papers.from_page(entry_page))
-        if home_page:
-            collected.extend(papers.from_page(home_page))
-        person['papers_from_homepage'] = _dedupe(collected)
+        fields.apply_title_hint(person)
+        person['papers_from_homepage'] = _dedupe([
+            paper for page in (home_page, entry_page) if page for paper in papers.from_page(page)
+        ])
+        refine_from_pages(person, (entry_page, home_page), gateway)
 
         index_papers: List[Dict[str, Any]] = []
         if ctx.openalex:
@@ -173,7 +203,8 @@ def process_one(sample: Dict[str, Any], ctx) -> Dict[str, Any]:
             if not any(f.get('error_type') == 'budget_exhausted' for f in person['failures']):
                 result_mod.failure(person, None, 'budget_exhausted')
 
-    overrides.attach(person, ctx.overrides_dir, ctx.override_state)
+    overrides.attach(person, ctx.overrides_dir, ctx.override_state,
+                     key=record_key)
 
     if person['status'] == 'running':
         blocking = [f for f in person['failures'] if not str(f.get('error_type', '')).startswith('openalex_')]
@@ -197,11 +228,6 @@ def _scope(person: Dict[str, Any]) -> Optional[str]:
     if index:
         parts.append('OpenAlex 按被引补全 %d 篇' % index)
     return '；'.join(parts) + '；不代表完整发表记录'
-
-
-def _needs_more(person: Dict[str, Any]) -> bool:
-    return not (person['title']['value'] and person['research_directions']['values']
-                and person['email']['value'])
 
 
 def _has_content(person: Dict[str, Any]) -> bool:
@@ -254,14 +280,22 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
     if limit:
         samples = samples[:limit]
 
-    def task(sample):
-        path = people_dir / (result_mod.slug(sample['sample_id']) + '.json')
-        override_path = overrides.path_for(ctx.overrides_dir, sample['sample_id'])
-        if resume and path.exists():
+    identities = [result_mod.new_person(sample) for sample in samples]
+    tasks = dict(zip(result_mod.record_keys(identities), zip(samples, identities)))
+
+    def task(item):
+        key, (sample, identity) = item
+        path = result_mod.person_path(people_dir, key)
+        cached = result_mod.cached_path(people_dir, identity, key)
+        override_path = overrides.path_for(ctx.overrides_dir, key)
+        if not override_path.exists():
+            override_path = overrides.path_for(ctx.overrides_dir, result_mod.raw_sample_id(identity))
+        if resume and cached.exists():
             try:
-                previous = result_mod.load(str(path))
+                previous = result_mod.load(cached)
+                result_mod.normalize_identity(previous, sample)
                 stale_override = (override_path.exists()
-                                  and override_path.stat().st_mtime > path.stat().st_mtime)
+                                  and override_path.stat().st_mtime > cached.stat().st_mtime)
                 status = previous.get('status')
                 finished = status in ('done', 'manual', 'skipped', 'empty') and not stale_override
                 if retry_network:
@@ -275,12 +309,12 @@ def run_batch(manifest: Dict[str, Any], output: str, *, budget: int = 10, worker
                     return previous
             except Exception:
                 pass
-        person = process_one(sample, ctx)
-        result_mod.save(person, str(path))
+        person = process_one(sample, ctx, record_key=key)
+        result_mod.save(person, cached if cached.exists() else path)
         return person
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        people = list(pool.map(task, samples))
+        people = list(pool.map(task, tasks.items()))
 
     state_path.write_text(json.dumps(ctx.override_state, ensure_ascii=False, indent=2) + '\n',
                           encoding='utf-8')

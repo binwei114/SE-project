@@ -7,21 +7,31 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List, Sequence
+from urllib.parse import urlsplit
+
+from .result import record_keys
+from .search import normalize
 
 
 def _strong_links(person: Dict[str, Any]) -> set:
     links = set()
-    homepage = (person.get('homepage') or {}).get('url')
-    if homepage:
-        links.add('homepage:' + homepage)
+    for url in (person.get('entry_url'), (person.get('homepage') or {}).get('url')):
+        normalized = normalize(url or '')
+        if normalized:
+            parts = urlsplit(normalized)
+            default = 443 if parts.scheme == 'https' else 80
+            port = f':{parts.port}' if parts.port not in (None, default) else ''
+            query = '?' + parts.query if parts.query else ''
+            links.add('url:' + parts.hostname.rstrip('.') + port + parts.path.rstrip('/') + query)
     email = (person.get('email') or {}).get('value')
-    if email:
-        links.add('email:' + email.lower())
+    if email and email.strip():
+        links.add('email:' + email.strip().lower())
     return links
 
 
 def merge(people: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     parent = list(range(len(people)))
+    keys = record_keys(people)
 
     def find(i: int) -> int:
         while parent[i] != i:
@@ -50,13 +60,13 @@ def merge(people: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
                     union(left, right)
                     merged_evidence.append({
                         'name': name,
-                        'members': [people[left]['sample_id'], people[right]['sample_id']],
+                        'members': [keys[left], keys[right]],
                         'evidence': sorted(shared),
                     })
 
     groups: Dict[int, List[str]] = {}
-    for index, person in enumerate(people):
-        groups.setdefault(find(index), []).append(person['sample_id'])
+    for index, key in enumerate(keys):
+        groups.setdefault(find(index), []).append(key)
 
     duplicates = [g for g in groups.values() if len(g) > 1]
     return {

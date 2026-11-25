@@ -44,8 +44,15 @@ def extract_urls(text: str, limit: int = 3) -> List[str]:
 
 def normalize(url: str) -> str:
     url = url.strip().rstrip(TRIM)
-    parts = urlsplit(url)
-    if parts.scheme not in ('http', 'https') or not parts.hostname:
+    if not url or len(url) > 2083 or any(char.isspace() or ord(char) < 32 for char in url):
+        return ''
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return ''
+    if (parts.scheme not in ('http', 'https') or not parts.hostname
+            or port == 0 or any(char in parts.hostname for char in '%\\<>"')):
         return ''
     if parts.username or parts.password:
         return ''

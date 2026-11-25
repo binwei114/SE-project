@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence
 
 from tools.mentor_collector.fetch import FetchError
+from tools.mentor_collector.names import CJK_SPACES
 
 from bs4 import BeautifulSoup
 
@@ -31,10 +32,10 @@ def _prominence(page: Dict[str, Any], name: str):
     if soup is None:
         return None
     title = soup.title.get_text(' ', strip=True) if soup.title else ''
-    if name in title:
+    if name.casefold() in CJK_SPACES.sub('', title).casefold():
         return 'title'
     for heading in soup.find_all(['h1', 'h2']):
-        if name in heading.get_text(' ', strip=True):
+        if name.casefold() in CJK_SPACES.sub('', heading.get_text(' ', strip=True)).casefold():
             return 'heading'
     return None
 
@@ -52,11 +53,16 @@ def profile_markers(page: Dict[str, Any]) -> int:
     return sum(1 for marker in PROFILE_MARKERS if marker in text)
 
 
-def _is_directory(page: Dict[str, Any]) -> bool:
+def _is_directory(page: Dict[str, Any], name: str) -> bool:
     soup = page.get('soup')
     title = ''
     if soup is not None and soup.title is not None:
         title = soup.title.get_text(' ', strip=True)
+    title_head = title
+    for delimiter in (' - ', '-', '—', '|', '｜'):
+        title_head = title_head.partition(delimiter)[0]
+    if name.casefold() in CJK_SPACES.sub('', title_head).casefold():
+        return False
     for word in DIRECTORY_WORDS:
         if word.lower() in title.lower():
             return True
@@ -74,10 +80,10 @@ def verify_candidate(url: str, *, name: str, unit: str, fetcher,
     text = page['text']
     compact = ''.join(text.split())
     evidences: List[str] = []
-    if name not in compact and name not in text:
+    if ''.join(name.split()).casefold() not in compact.casefold():
         return {'ok': False, 'url': page['url'], 'reason': 'name_absent', 'evidences': [], 'page': page}
     if not official_link:
-        if _is_directory(page):
+        if _is_directory(page, name):
             return {'ok': False, 'url': page['url'], 'reason': 'directory_page',
                     'evidences': [], 'page': page}
         prominence = _prominence(page, name)

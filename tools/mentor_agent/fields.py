@@ -10,7 +10,13 @@ GENERIC_MAILBOXES = frozenset((
     'webmaster', 'postmaster', 'admin', 'administrator', 'root', 'noreply', 'no-reply',
     'support', 'service', 'sysadmin', 'hostmaster', 'abuse', 'mailer-daemon',
 ))
-EMAIL = re.compile(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}')
+AT = r'@|[ \t]*(?:\[at\]|\(at\)|\{at\})[ \t]*|[ \t]+at[ \t]+'
+DOT = r'\.|[ \t]*(?:\[dot\]|\(dot\)|\{dot\})[ \t]*|[ \t]+dot[ \t]+'
+DOMAIN_PART = r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'
+EMAIL = re.compile(
+    rf'(?P<local>[a-z0-9_.+-]+)(?:{AT})(?P<domain>{DOMAIN_PART}'
+    rf'(?:(?:{DOT}){DOMAIN_PART})*(?:{DOT})[a-z]{{2,}})(?![a-z0-9-]|(?:{DOT})[a-z0-9-])', re.I)
+DOT_RE = re.compile(DOT, re.I)
 LABEL = re.compile(r'(?:电子邮箱|电子邮件|邮箱|e-?mail)\s*[:：]?\s*$', re.I)
 
 
@@ -18,17 +24,17 @@ def find_email(text: str):
     """挑一个"像是本人"的邮箱：先排除管理员信箱，再优先取标签后面的那个。"""
     if not text:
         return None, None
+    fallback = (None, None)
     for match in EMAIL.finditer(text):
-        if match.group().split('@')[0].lower() in GENERIC_MAILBOXES:
+        if match['local'].lower() in GENERIC_MAILBOXES:
             continue
-        prefix = text[max(0, match.start() - 24):match.start()]
-        if LABEL.search(prefix):
-            return match.group(), prefix.strip() + match.group()
-    for match in EMAIL.finditer(text):
-        if match.group().split('@')[0].lower() in GENERIC_MAILBOXES:
-            continue
-        return match.group(), match.group()
-    return None, None
+        email = match['local'] + '@' + DOT_RE.sub('.', match['domain'])
+        candidate = (email, match.group())
+        if LABEL.search(text[max(0, match.start() - 24):match.start()]):
+            return candidate
+        if fallback[0] is None:
+            fallback = candidate
+    return fallback
 
 
 PHONE = re.compile(r'(?:办公电话|联系电话|电话|Tel|Phone)\s*[：:]\s*([0-9+\-()（）转ext.\s]{6,40})', re.I)
@@ -58,21 +64,13 @@ def _has(result: Dict[str, Any], field: str) -> bool:
 def apply(result: Dict[str, Any], fields: Dict[str, Any], proofs: Dict[str, List[Dict[str, Any]]],
           fill_only: bool = False, text: str = None, url: str = None,
           collected_at: str = None) -> None:
-    title = _clean(fields.get('title'))
-    if title and not (fill_only and _has(result, 'title')):
-        result['title'] = {'value': title, 'evidence': _norm_proofs(proofs.get('title') or [])}
-
-    directions = [d for d in (fields.get('research_directions') or []) if _clean(d)]
-    if directions and not (fill_only and _has(result, 'research_directions')):
-        result['research_directions'] = {
-            'values': directions,
-            'evidence': _norm_proofs(proofs.get('research_directions') or []),
-        }
-
-    description = _clean(fields.get('description'))
-    if description and not (fill_only and _has(result, 'description')):
-        result['description'] = {'value': description,
-                                 'evidence': _norm_proofs(proofs.get('description') or [])}
+    for field in ('title', 'major', 'employer_unit', 'description',
+                  'research_directions', 'topics'):
+        value = fields.get(field)
+        key = 'values' if field in ('research_directions', 'topics') else 'value'
+        value = [v for v in (_clean(v) for v in (value or [])) if v] if key == 'values' else _clean(value)
+        if value and not (fill_only and _has(result, field)):
+            result[field] = {key: value, 'evidence': _norm_proofs(proofs.get(field) or [])}
 
     picked, snippet = find_email(text) if text else (None, None)
     email = picked or _clean(fields.get('email'))
@@ -81,13 +79,16 @@ def apply(result: Dict[str, Any], fields: Dict[str, Any], proofs: Dict[str, List
     if email and not (fill_only and _has(result, 'email')):
         evidence = _norm_proofs(proofs.get('email') or [])
         if picked and url:
-            evidence = [{'url': url, 'snippet': snippet or picked,
-                         'collected_at': collected_at, 'method': 'rule'}]
+            base = next((item for item in evidence if item.get('snippet') == snippet), {})
+            evidence = [dict(base, url=url, snippet=snippet,
+                             collected_at=collected_at, method=base.get('method', 'rule'))]
         result['email'] = {'value': email, 'status': 'needs_review', 'evidence': evidence}
 
 
-def contacts(result: Dict[str, Any], text: str, url: str, collected_at: str) -> None:
+def contacts(result: Dict[str, Any], text: str, url: str, collected_at: str, *, fill_only=False) -> None:
     for field, pattern in (('phone', PHONE), ('office', OFFICE)):
+        if fill_only and _has(result, field):
+            continue
         match = pattern.search(text or '')
         if not match:
             continue
@@ -100,3 +101,15 @@ def contacts(result: Dict[str, Any], text: str, url: str, collected_at: str) -> 
             'evidence': [{'url': url, 'snippet': match.group(0).strip(),
                           'collected_at': collected_at, 'method': 'rule'}],
         }
+
+
+def apply_title_hint(person):
+    if not person.get('title_hint') or (_has(person, 'title') and person['title'].get('evidence')):
+        return
+    evidence = person.get('title_hint_evidence')
+    if not evidence:
+        directory = next((item for item in person.get('directories') or [] if item.get('url')), None)
+        if directory:
+            evidence = dict(directory, snippet=person.get('raw_name') or person['name'])
+    if evidence and evidence.get('url'):
+        person['title'] = {'value': person['title_hint'], 'evidence': _norm_proofs([evidence])}

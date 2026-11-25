@@ -196,7 +196,8 @@ def collect(manifest, output, *, collector, fetcher, limit=20, previous=None, mo
                           'email': None, 'directories': [source],
                           'evidence': {'name': [dict(evidence if name_node else directory_evidence, snippet=name)],
                                        'affiliations': [dict(directory_evidence, snippet=source['unit'])]}}
-                fields, proofs = profile_fields(profile_soup, evidence, source.get('field_selectors'))
+                fields, proofs = profile_fields(profile_soup, evidence, source.get('field_selectors'),
+                                                department_as_major=False)
                 person.update(fields)
                 person['email_status'] = 'needs_review' if evidence['recognition'] else 'unverified' if person['email'] else 'not_provided'
                 person['evidence'].update(proofs)
@@ -223,7 +224,8 @@ def collect(manifest, output, *, collector, fetcher, limit=20, previous=None, mo
                             node.decompose()
                         home_evidence = restore_images(home_soup, home_evidence, fetcher=fetcher, output=output, model=model, failures=failures, selector=source.get('image_selector'), transcriptions=source.get('image_transcriptions'))
                         profile_pages.append((home_soup, home_evidence))
-                        home_fields, home_proofs = profile_fields(home_soup, home_evidence, source.get('field_selectors'))
+                        home_fields, home_proofs = profile_fields(home_soup, home_evidence, source.get('field_selectors'),
+                                                        department_as_major=False)
                         _merge(person, dict(home_fields, evidence=home_proofs, homepage_url=home_url))
                         person['admissions'].extend(admissions(page_text(home_soup), home_url, home_evidence))
                         person['papers'].extend(papers(home_soup, home_evidence, source.get('paper_selector', '.publications li, #publications li, .papers li, #papers li')))

@@ -1,10 +1,11 @@
-"""命令行入口：批次补全、样本生成、搜索探测三个子命令。"""
+"""命令行入口：样本、补全、细化、导出与检查。"""
 
 from __future__ import annotations
 
 import argparse
 import json
 import os
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
@@ -82,30 +83,55 @@ def main(argv=None, *, sender=None) -> int:
     parser = argparse.ArgumentParser(description='导师资料补全 agent；输出须独立人工复核')
     commands = parser.add_subparsers(dest='command', required=True)
 
-    run = commands.add_parser('run', help='对样本清单执行补全')
+    run_options = argparse.ArgumentParser(add_help=False)
+    run_options.add_argument('--env-file', default='.env')
+    run_options.add_argument('--limit', type=int)
+    run_options.add_argument('--workers', type=int, default=4)
+    run_options.add_argument('--budget', type=int, default=10, help='单人模型调用上限')
+    run_options.add_argument('--model')
+    run_options.add_argument('--delay', type=float, default=1.0)
+    run_options.add_argument('--fetch-timeout', type=float, default=25.0, help='单次请求超时（秒）')
+    run_options.add_argument('--fetch-retries', type=int, default=1, help='失败重试次数')
+    run_options.add_argument('--max-candidates', type=int, default=4, help='每人最多验证的主页候选数')
+    run_options.add_argument('--no-english', action='store_true', help='中文搜不到时不尝试英文名')
+    run_options.add_argument('--search', choices=['bocha', 'searxng', 'qwen', 'none'],
+                     help='搜索供应商，默认读 SEARCH_PROVIDER')
+    run_options.add_argument('--search-key', help='博查等需要密钥的搜索服务')
+    run_options.add_argument('--search-url', help='SearXNG 地址，例如 http://127.0.0.1:8080')
+    run_options.add_argument('--no-model', action='store_true')
+    run_options.add_argument('--no-openalex', action='store_true')
+    run_options.add_argument('--no-resume', action='store_true')
+    run_options.add_argument('--retry-failed', action='store_true', help='只重跑 manual/empty 的人')
+    run_options.add_argument('--retry-network', action='store_true',
+                     help='只重跑有网络/访问类失败的人（换网络后使用）')
+    run_options.add_argument('--browser', action='store_true')
+
+    run = commands.add_parser('run', parents=[run_options], help='对样本清单执行补全')
     run.add_argument('--samples', default='tools/mentor_agent/samples.enrichment.json')
     run.add_argument('--output', default='collection_output/enrichment-20')
-    run.add_argument('--env-file', default='.env')
-    run.add_argument('--limit', type=int)
-    run.add_argument('--workers', type=int, default=4)
-    run.add_argument('--budget', type=int, default=10, help='单人模型调用上限')
-    run.add_argument('--model')
-    run.add_argument('--delay', type=float, default=1.0)
-    run.add_argument('--fetch-timeout', type=float, default=25.0, help='单次请求超时（秒）')
-    run.add_argument('--fetch-retries', type=int, default=1, help='失败重试次数')
-    run.add_argument('--max-candidates', type=int, default=4, help='每人最多验证的主页候选数')
-    run.add_argument('--no-english', action='store_true', help='中文搜不到时不尝试英文名')
-    run.add_argument('--search', choices=['bocha', 'searxng', 'qwen', 'none'],
-                     help='搜索供应商，默认读 SEARCH_PROVIDER')
-    run.add_argument('--search-key', help='博查等需要密钥的搜索服务')
-    run.add_argument('--search-url', help='SearXNG 地址，例如 http://127.0.0.1:8080')
-    run.add_argument('--no-model', action='store_true')
-    run.add_argument('--no-openalex', action='store_true')
-    run.add_argument('--no-resume', action='store_true')
-    run.add_argument('--retry-failed', action='store_true', help='只重跑 manual/empty 的人')
-    run.add_argument('--retry-network', action='store_true',
-                     help='只重跑有网络/访问类失败的人（换网络后使用）')
-    run.add_argument('--browser', action='store_true')
+
+    pipeline = commands.add_parser('pipeline', parents=[run_options], help='生成全量样本、补全并导出')
+    pipeline.add_argument('--entrances', required=True)
+    pipeline.add_argument('--output', required=True, help='批次输出目录')
+    pipeline.add_argument('--batch-id', required=True)
+
+    refine = commands.add_parser('refine', help='重新读取已知页面并细化批次')
+    refine.add_argument('--batch', required=True)
+    refine.add_argument('--entrances')
+    refine.add_argument('--output')
+    refine.add_argument('--use-llm', action='store_true')
+    refine.add_argument('--no-fetch', action='store_true')
+    refine.add_argument('--workers', type=int, default=8)
+    refine.add_argument('--delay', type=float, default=0.2)
+    refine.add_argument('--fetch-timeout', type=float, default=15.0)
+    refine.add_argument('--env-file', default='.env')
+    refine.add_argument('--budget', type=int, default=5)
+
+    export = commands.add_parser('export', help='导出可导入的导师批次清单')
+    export.add_argument('--batch', required=True)
+    export.add_argument('--batch-id', required=True)
+    export.add_argument('--output', required=True, help='清单 JSON 路径')
+    export.add_argument('--entrances')
 
     build = commands.add_parser('sample', help='从目录快照生成样本清单')
     build.add_argument('--entrances', required=True)
@@ -129,6 +155,21 @@ def main(argv=None, *, sender=None) -> int:
     probe.add_argument('--search-url', '--search_url', dest='search_url')
 
     args = parser.parse_args(argv)
+
+    if args.command == 'export':
+        from .export_batch import export_batch
+        data = export_batch(args.batch, args.batch_id, args.output, args.entrances)
+        print('已导出 %d 位导师 → %s' % (data['summary']['ready_count'], args.output))
+        return 0
+
+    if args.command == 'refine':
+        from .refine import refine_batch
+        factory = _gateway_factory(args, sender) if args.use_llm and not args.no_fetch else None
+        fetcher = None if args.no_fetch else Fetcher(delay=args.delay, timeout=args.fetch_timeout, retries=1)
+        index = refine_batch(args.batch, args.entrances, args.output, fetch_missing=not args.no_fetch,
+                             use_llm=args.use_llm, workers=args.workers, fetcher=fetcher, make_gateway=factory)
+        print('已细化 %d 条 → %s' % (index['sample_count'], args.output or args.batch))
+        return 0
 
     if args.command == 'sample':
         with open(args.entrances, encoding='utf-8') as handle:
@@ -176,8 +217,13 @@ def main(argv=None, *, sender=None) -> int:
             print('- %s  %s' % (item['url'], item['title'][:60]))
         return 0
 
-    with open(args.samples, encoding='utf-8') as handle:
-        manifest = json.load(handle)
+    if args.command == 'pipeline':
+        with open(args.entrances, encoding='utf-8') as handle:
+            manifest = sample_module.build_all(json.load(handle))
+        sample_module.write(manifest, Path(args.output) / 'samples.json')
+    else:
+        with open(args.samples, encoding='utf-8') as handle:
+            manifest = json.load(handle)
     gateway_factory = None if args.no_model else _gateway_factory(args, sender)
     searcher_factory = _searcher_factory(args, sender)
     fetcher = Fetcher(delay=args.delay, timeout=args.fetch_timeout,
@@ -191,4 +237,9 @@ def main(argv=None, *, sender=None) -> int:
                       retry_network=args.retry_network, english=not args.no_english)
     print('完成 %d 条：%s' % (index['sample_count'], index['status_counts']))
     print('报告：%s/report.md' % args.output)
+    if args.command == 'pipeline':
+        from .export_batch import export_batch
+        target = Path(args.output) / 'manifest.json'
+        data = export_batch(args.output, args.batch_id, target, args.entrances)
+        print('已导出 %d 位导师 → %s' % (data['summary']['ready_count'], target))
     return 0

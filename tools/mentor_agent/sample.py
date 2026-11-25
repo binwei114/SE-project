@@ -17,6 +17,8 @@ import json
 import os
 from typing import Any, Dict, List, Sequence, Tuple
 
+from tools.mentor_collector.names import clean_person_name
+
 ADMISSION_WORDS = ('硕士', '博士', '招生', '客座', '实践', '兼职', '双聘')
 
 
@@ -67,20 +69,50 @@ COVERAGE = (
 )
 
 
+def _sample(entry):
+    raw_name = entry.get('raw_name') or entry['name']
+    name, title_hint = clean_person_name(raw_name)
+    directories = list(entry.get('directories') or [])
+    person = {
+        'sample_id': f"{entry['college_id']}/{name}",
+        'entrance_id': entry['id'],
+        'name': name,
+        'raw_name': raw_name,
+        'title_hint': entry.get('title_hint') or title_hint,
+        'college_id': entry['college_id'],
+        'unit': entry['unit'],
+        'entry_urls': list(entry.get('profile_urls') or []),
+        'directories': directories,
+        'unit_role': unit_role(directories),
+    }
+    if entry.get('title_hint_evidence'):
+        person['title_hint_evidence'] = entry['title_hint_evidence']
+    if raw_name != name:
+        person['raw_sample_id'] = f"{entry['college_id']}/{raw_name}"
+    return person
+
+
 def build_all(entrances: Dict[str, Any]) -> Dict[str, Any]:
     """全量目录记录，顺序与目录快照一致，便于分批续跑。"""
-    people = []
-    for entry in entrances.get('entries', []):
-        people.append({
-            'sample_id': '%s/%s' % (entry['college_id'], entry['name']),
-            'entrance_id': entry['id'],
-            'name': entry['name'],
-            'college_id': entry['college_id'],
-            'unit': entry['unit'],
-            'entry_urls': list(entry.get('profile_urls', [])),
-            'directories': list(entry.get('directories', [])),
-            'unit_role': unit_role(entry.get('directories')),
-        })
+    people = [_sample(entry) for entry in entrances.get('entries', [])]
+    linked = {}
+    for person in people:
+        if person['entry_urls']:
+            linked.setdefault(person['name'], []).append(person)
+    for person in people:
+        if person['entry_urls']:
+            continue
+        matches = [other for other in linked.get(person['name'], [])
+                   if other['college_id'] != person['college_id']]
+        by_college = {}
+        for other in matches:
+            by_college.setdefault(other['college_id'], set()).update(other['entry_urls'])
+        unique_url_sets = {frozenset(urls) for urls in by_college.values()}
+        if len(unique_url_sets) == 1:
+            person['cross_entry_urls'] = list(dict.fromkeys(url for other in matches
+                                                           for url in other['entry_urls']))
+            employer = next((other for other in matches if other['unit_role'] == 'employer'), matches[0])
+            person['cross_employer_unit'] = employer['unit']
     return {
         'schema_version': 1,
         'scope': '八院系全量目录记录（粗跑）；按目录记录计数，含跨院系重复',
@@ -92,7 +124,8 @@ def build_all(entrances: Dict[str, Any]) -> Dict[str, Any]:
 def build(entrances: Dict[str, Any]) -> Dict[str, Any]:
     index: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
     for entry in entrances.get("entries", []):
-        index.setdefault((entry["college_id"], entry["name"]), []).append(entry)
+        person = _sample(entry)
+        index.setdefault((person["college_id"], person["name"]), []).append(person)
 
     people = []
     missing = []
@@ -100,19 +133,7 @@ def build(entrances: Dict[str, Any]) -> Dict[str, Any]:
         matches = index.get((college_id, name), [])
         if not matches:
             missing.append("%s/%s" % (college_id, name))
-            continue
-        for entry in matches:
-            people.append(
-                {
-                    "sample_id": "%s/%s" % (college_id, name),
-                    "entrance_id": entry["id"],
-                    "name": entry["name"],
-                    "college_id": entry["college_id"],
-                    "unit": entry["unit"],
-                    "entry_urls": list(entry.get("profile_urls", [])),
-                    "directories": list(entry.get("directories", [])),
-                }
-            )
+        people.extend(matches)
     if missing:
         raise SystemExit("目录快照中找不到以下样本：%s" % "、".join(missing))
     if len(people) != len(CURATED):

@@ -60,3 +60,19 @@ class EntranceTests(unittest.TestCase):
                 'category_path':[],'person_selector':'.person','allow_empty':True,'empty_follow_selector':'.letter'}]},Path(directory),fetcher=fetch)
             self.assertEqual(len(result['entries']),1)
             self.assertEqual(result['coverage'][0]['directory_pages'],2)
+
+    def test_cleaned_names_share_entry_and_retain_title_evidence(self):
+        html = '<a class="person" href="/one">张 超.</a><a class="person" href="/two">张超 研究员</a>'
+        source = {'college_id': 'test', 'unit': '测试学院', 'url': 'https://unit.test/list',
+                  'category_path': [], 'person_selector': 'a.person'}
+
+        def fetch(url):
+            return {'url': url, 'body': html.encode()}
+
+        with tempfile.TemporaryDirectory() as directory:
+            entries = discover({'sources': [source]}, directory, fetcher=fetch)['entries']
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]['name'], '张超')
+        self.assertEqual(entries[0]['title_hint'], '研究员')
+        self.assertEqual(entries[0]['title_hint_evidence']['snippet'], '张超 研究员')
+        self.assertEqual(entries[0]['profile_urls'], ['https://unit.test/one', 'https://unit.test/two'])

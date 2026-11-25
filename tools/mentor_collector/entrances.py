@@ -10,6 +10,7 @@ from urllib.parse import urldefrag, urljoin, urlsplit
 from bs4 import BeautifulSoup
 
 from .fetch import Fetcher
+from .names import clean_person_name
 
 
 def _public(url):
@@ -52,7 +53,8 @@ def discover(manifest, output, *, fetcher=None):
                         name_node = node.select_one(source['name_selector']) if source.get('name_selector') else node
                         if name_node is None:
                             continue
-                        name = ' '.join(name_node.get_text(' ', strip=True).split())
+                        raw_name = ' '.join(name_node.get_text(' ', strip=True).split())
+                        name, title_hint = clean_person_name(raw_name)
                         if not name:
                             continue
                         anchor = node.select_one(source['link_selector']) if source.get('link_selector') else node
@@ -63,6 +65,13 @@ def discover(manifest, output, *, fetcher=None):
                         entry = entries.setdefault(key, {'id': hashlib.sha256('|'.join(key).encode()).hexdigest()[:20],
                             'name': name, 'college_id': source['college_id'], 'unit': source['unit'],
                             'profile_urls': [], 'directories': []})
+                        if raw_name != name:
+                            entry.setdefault('raw_name', raw_name)
+                        if title_hint:
+                            entry.setdefault('title_hint', title_hint)
+                            entry.setdefault('title_hint_evidence', {
+                                'url': final_url, 'snippet': raw_name, 'artifact': artifact,
+                            })
                         if profile and profile not in entry['profile_urls']:
                             entry['profile_urls'].append(profile)
                         directory = {'url': final_url, 'category_path': path, 'artifact': artifact}

@@ -102,13 +102,16 @@ def apply(person: Dict[str, Any], override: Dict[str, Any]) -> List[str]:
     return applied
 
 
-def attach(person: Dict[str, Any], directory, state: Optional[Dict[str, str]] = None) -> List[str]:
+def attach(person: Dict[str, Any], directory, state: Optional[Dict[str, str]] = None,
+           *, key: Optional[str] = None) -> List[str]:
     """应用人工结论；`state` 保存上次应用时的机器指纹，用于提示机器结果已变化。"""
-    override = load(directory, person['sample_id'])
+    key = key or person['sample_id']
+    override = load(directory, key)
+    if override is None and person.get('raw_sample_id'):
+        override = load(directory, person['raw_sample_id'])
     if override is None:
         return []
     before = fingerprint(person)
-    key = person['sample_id']
     if state is not None and key in state and state[key] != before:
         person['override_stale'] = True
     applied = apply(person, override)

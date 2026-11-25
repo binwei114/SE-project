@@ -8,71 +8,85 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin
 from urllib.request import Request
 
 from bs4 import BeautifulSoup
 
+from tools.mentor_collector.extract import SECTION_HEADING, clean_content
 from tools.mentor_collector.http import secure_open
 
-PAPER_HEADING = re.compile(r'论文|发表|论著|Publications?|Selected\s+Papers?|Papers?', re.I)
+PAPER_HEADING = re.compile(r'论文|发表|论著|代表作|Publications?|Selected\s+Papers?|Papers?|Journal Articles?|Conference Papers?', re.I)
 HOLLOW = re.compile(r'^(更多|more|详情|查看|下载|pdf|link|链接|首页|上一页|下一页)$', re.I)
+YEAR = re.compile(r'(?<!\d)(19\d{2}|20\d{2})(?!\d)')
+DOI_URL = re.compile(r'https?://doi\.org/[^\s<>"，；。]+', re.I)
+CITATION = re.compile(
+    r'[.。]|\b(?:doi|journal|conference|proceedings|transactions|vol(?:ume)?|pp)\b|'
+    r'期刊|学报|会议|[（(](?:19|20)\d{2}[）)]|\d+\s*[:：]\s*\d+[-–]\d+', re.I)
+PAPER_COUNT = re.compile(r'(?:发表|出版|共计|papers? published).*?\d+\s*(?:余|多)?\s*(?:篇|部)|'
+                         r'\d+\s+(?:peer-reviewed\s+)?(?:papers|publications)\b', re.I)
 OPENALEX = 'https://api.openalex.org'
+HEADINGS = ('h1', 'h2', 'h3', 'h4', 'h5', 'h6')
+HEADING_NODES = HEADINGS + ('strong', 'b', 'p', 'div')
+ITEMS = ('li', 'tr', 'p')
 
 
 def _is_heading(node) -> bool:
-    if node.name not in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'b'):
+    if node.name not in HEADING_NODES:
         return False
-    text = node.get_text(' ', strip=True)
-    return 0 < len(text) <= 30 and bool(PAPER_HEADING.search(text))
+    text = node.get_text(' ', strip=True).rstrip('：:')
+    return (0 < len(text) <= 30 and bool(PAPER_HEADING.search(text))
+            and not YEAR.search(text) and not PAPER_COUNT.search(text)
+            and node.find('a') is None)
 
 
 def heading(soup: Optional[BeautifulSoup]):
-    if soup is None:
-        return None
-    for node in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'b', 'p', 'div']):
-        if node.name in ('p', 'div'):
-            # 段落式小标题：整段文字很短且命中标题词
-            text = node.get_text(' ', strip=True)
-            if 0 < len(text) <= 14 and PAPER_HEADING.search(text) and node.find('a') is None:
-                return node
-            continue
-        if _is_heading(node):
-            return node
+    if soup is not None:
+        return next((node for node in soup.find_all(HEADING_NODES) if _is_heading(node)), None)
     return None
 
 
 def from_page(page: Dict[str, Any], limit: int = 80) -> List[Dict[str, Any]]:
-    """从已有页面里抽取论文条目，保留标题、年份与原文链接；缺失不补造。"""
-    soup = page.get('soup')
-    if soup is None:
+    """Extract linked papers and recognizable citations from bibliography sections."""
+    if page.get('soup') is None or limit <= 0:
         return []
-    node = heading(soup)
-    if node is None:
-        return []
-    items: List[Dict[str, Any]] = []
-    seen = set()
-    for item in node.find_all_next(['li', 'tr', 'p']):
-        if item.name in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6') and len(item.get_text(strip=True)) < 30:
-            break
-        text = item.get_text(' ', strip=True)
-        if not text or len(text) < 8:
+    soup = clean_content(page['soup'])
+    items, seen = [], set()
+    active = False
+    for node in soup.find_all(HEADING_NODES + ITEMS):
+        if _is_heading(node):
+            active = True
             continue
-        link = item.find('a', href=True)
-        title = (link.get_text(' ', strip=True) if link else text) or ''
-        if not title or len(title) < 8 or HOLLOW.match(title):
+        text = node.get_text(' ', strip=True)
+        if node.name in HEADINGS and re.fullmatch(r'(?:19|20)\d{2}(?:年)?', text):
             continue
-        year = re.search(r'\b(19\d{2}|20\d{2})\b', text)
-        url = urljoin(page['url'], link['href']) if link else None
-        # 必须有链接或年份之一：期刊/会议列表、"论文专著"这类小标题下的普通条目不能当论文。
-        if not link and not year:
+        if node.name in HEADINGS or (node.name in HEADING_NODES and SECTION_HEADING.fullmatch(text.rstrip('：:'))):
+            active = False
             continue
-        if len(title) > 200:
+        if not active or node.name not in ITEMS:
             continue
-        if not link and text.count('，') + text.count(',') >= 3:
+        if node.name == 'p' and node.find_parent(('li', 'tr')):
             continue
-        key = title.lower()
+        if node.name == 'li' and node.find('li'):
+            continue
+        link = node.find('a', href=True)
+        year = YEAR.search(text)
+        if link:
+            title = link.get_text(' ', strip=True)
+            if len(title) < 8 or len(title) > 200 or HOLLOW.fullmatch(title):
+                continue
+            url = urljoin(page['url'], link['href'])
+        else:
+            # Short Chinese title + parenthesized year remains a supported citation format.
+            short_citation = bool(re.fullmatch(r'[\u4e00-\u9fff]{8,}[（(](?:19|20)\d{2}[）)]', text))
+            if (not year or not (20 <= len(text) <= 350 or short_citation)
+                    or PAPER_COUNT.search(text) or not CITATION.search(text)):
+                continue
+            title = text
+            doi = DOI_URL.search(text)
+            url = doi.group().rstrip('.,;)]}') if doi else None
+        key = ' '.join(title.casefold().split())
         if key in seen:
             continue
         seen.add(key)
@@ -81,9 +95,9 @@ def from_page(page: Dict[str, Any], limit: int = 80) -> List[Dict[str, Any]]:
             'year': int(year.group()) if year else None,
             'url': url,
             'source_url': page['url'],
-            'evidence': {'url': page['url'], 'snippet': text[:300], 'method': 'rule'},
+            'evidence': {'url': page['url'], 'snippet': text, 'method': 'rule'},
         })
-        if len(items) >= limit:
+        if len(items) == limit:
             break
     return items
 
