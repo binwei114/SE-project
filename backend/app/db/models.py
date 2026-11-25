@@ -371,3 +371,16 @@ __all__ = [
     "AuthEmailState",
     "AuthRateCounter",
 ]
+
+
+class MentorFavorite(Base):
+    """每个账号对同一导师最多保留一条收藏。"""
+
+    __tablename__ = "mentor_favorites"
+
+    user_id: Mapped[UUID] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    mentor_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("mentors.id", ondelete="CASCADE"), primary_key=True
+    )

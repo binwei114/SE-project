@@ -17,6 +17,7 @@ from app.db.maintenance import cleanup_expired_sessions, start_cleanup_task
 from app.routers import health_router, ops_router, mentors_router, chat_router
 from app.routers.auth import log_auth_readiness
 from app.routers.auth import router as auth_router
+from app.routers.favorites import router as favorites_router
 from app.routers.review import router as review_router
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,7 @@ def create_app() -> FastAPI:
     app.include_router(chat_router)
     app.include_router(review_router)
     app.include_router(auth_router)
+    app.include_router(favorites_router)
 
     # 部署整合（P2-12）：设置 FRONTEND_DIST_DIR 指向前端 npm run build 产物后，
     # 页面与 /api 同源由本进程一并伺服；未设置（本地开发/纯 API）时保持原行为。
