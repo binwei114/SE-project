@@ -601,3 +601,34 @@ def test_stream_storage_failure_terminates_without_assistant(user_client, db_ops
     rows = _rows(user_client, error["session_id"])
     assert [r["role"] for r in rows] == ["user"]  # 落库失败不假称成功
     db_ops.cleanup(user_client, error["session_id"])
+
+
+def test_stream_unexpected_failure_emits_internal_error(
+    user_client, db_ops, mock_stream, monkeypatch
+):
+    """未知异常（非已知失败路径）也必须显式终止：`error(internal_error)`，不落库。"""
+    mentor = _approved_mentor(user_client)
+    _patch_retrieval(monkeypatch, _fake_retrieval(mentor))
+
+    original_check = chat_module._visible_reference_ids
+    calls = {"count": 0}
+
+    async def flaky_check(session, references):
+        calls["count"] += 1
+        if calls["count"] >= 2:  # 第二次调用 = 生成结束后的终检
+            raise RuntimeError("意外故障（测试注入）")
+        return await original_check(session, references)
+
+    monkeypatch.setattr(chat_module, "_visible_reference_ids", flaky_check)
+
+    events = _stream_events(_post_stream(user_client, "你好"))
+
+    names = [name for name, _ in events]
+    assert "delta" in names
+    assert "done" not in names
+    error = [data for name, data in events if name == "error"][-1]
+    assert error["code"] == "internal_error"
+
+    rows = _rows(user_client, error["session_id"])
+    assert [r["role"] for r in rows] == ["user"]
+    db_ops.cleanup(user_client, error["session_id"])

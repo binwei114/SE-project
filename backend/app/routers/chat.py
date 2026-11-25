@@ -468,6 +468,7 @@ STREAM_ERR_VISIBILITY: _StreamErrorSpec = (
     "引用的导师条目已下架，请重新提问",
 )
 STREAM_ERR_STORAGE: _StreamErrorSpec = ("storage_failed", DB_UNAVAILABLE_MESSAGE)
+STREAM_ERR_INTERNAL: _StreamErrorSpec = ("internal_error", "服务器内部错误，请稍后再试")
 
 
 def _sse_event(event: str, data: dict) -> str:
@@ -787,7 +788,33 @@ async def chat_stream(
     raw_session_id = (payload.session_id or "").strip()
     plan = await _prepare_stream(message, raw_session_id, identity)
     return StreamingResponse(
-        _event_stream(plan, request),
+        _safe_event_stream(plan, request),
         media_type=STREAM_MEDIA_TYPE,
         headers=STREAM_RESPONSE_HEADERS,
     )
+
+
+async def _safe_event_stream(
+    plan: StreamPlan, request: Request
+) -> AsyncIterator[str]:
+    """`_event_stream` 的兜底包装：未预期异常转为 `error(internal_error)`。
+
+    已知失败路径（生成/可见性/落库）在 `_event_stream` 内各自发对应 `error`；
+    这里只兜“没料到的异常”——开流后无法再改 HTTP 状态码，静默断流会让
+    客户端把半截当作网络抖动，必须显式发 `error` 终止（api.md §3.2）。
+    `asyncio.CancelledError`（客户端断开）是 BaseException，不会被吞。
+    """
+    stream = _event_stream(plan, request)
+    try:
+        async for frame in stream:
+            yield frame
+    except Exception as exc:  # noqa: BLE001 - 未知失败必须显式终止，不无声断流
+        logger.warning(
+            "chat.stream.internal_error session_id=%s error=%s",
+            plan.session_id,
+            exc,
+        )
+        try:
+            yield _sse_event("error", _stream_error(plan, STREAM_ERR_INTERNAL))
+        except Exception:  # noqa: BLE001 - 连接已断时发不出 error 属预期
+            pass

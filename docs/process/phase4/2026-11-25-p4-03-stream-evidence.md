@@ -1,6 +1,6 @@
 # P4-03 流式最终生成 · 变更与验证证据
 
-> 日期：2026-11-25　分支：`feature/P4-03-chat-stream`（基于 main `c2f30bc`）
+> 日期：2026-11-25　分支：`feature/P4-03-chat-stream`（基于 main `c2f30bc`）　对应 Issue：#98
 > 任务：`POST /api/chat` 之外新增 `POST /api/chat/stream`，最终答案正文 SSE 逐步发送，保留 RAG、账号归属与引用能力。
 > 契约：`docs/spec/api.md` v1.5 §3.2；架构：`docs/spec/backend_architecture.md` §9。
 
@@ -38,16 +38,16 @@ initdb 对中文路径的限制），监听 `127.0.0.1:55432`；测试库 `mento
 
 | 命令 | 结果 |
 |---|---|
-| `python -m pytest tests/test_chat_stream.py -q` | **19 passed**（含 13 个数据库集成用例） |
-| `python -m pytest tests -q` | **171 passed, 0 failed**（全量回归，`_run_rag` 拆分无回归） |
+| `python -m pytest tests/test_chat_stream.py -q` | **20 passed**（含 14 个数据库集成用例） |
+| `python -m pytest tests -q` | **172 passed, 0 failed**（全量回归，`_run_rag` 拆分无回归） |
 | `python -m py_compile app/routers/chat.py app/services/llm.py app/services/generator.py` | 通过 |
 | `from app.main import app` + openapi 路径检查 | `/api/chat`、`/api/chat/stream` 均注册 |
 
-19 例覆盖：SSE 帧编码与任意字节分片重组（含中文多字节）、Mock 分片、LLM 流式解析/非 200/
+20 例覆盖：SSE 帧编码与任意字节分片重组（含中文多字节）、Mock 分片、LLM 流式解析/非 200/
 首 token 后不重试；开流前 401/403/400/410/越权 403、正常完成（delta 拼接=历史正文=引用一致）、
 `done` 时 assistant 已可读、无候选固定文案、首 token 前失败降级 Mock、已输出后失败
 `generation_failed` 且不落库、客户端断开不落库、生成中下架 `visibility_changed` 不落库、
-落库失败 `storage_failed` 不假称成功。
+落库失败 `storage_failed` 不假称成功、未知异常 `internal_error` 显式终止不无声断流。
 
 复跑本地临时库（进程被清理后）：
 
