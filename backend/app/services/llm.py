@@ -9,7 +9,7 @@
   默认 1），4xx 不重试。
 - **严格 JSON**：`parse_json_payload()` 容忍 ```json 围栏、思考标签与前后缀说明文字，
   只提取第一个配平的 JSON 对象/数组；失败抛 `LLMError`，由上层按冻结规则降级。
-- 生成层沿用第一阶段 `generator.py`（同步实现）；P4-04 起本模块新增
+- 生成层沿用第一阶段 `generator.py`（同步实现）；P4-03 起本模块新增
   `stream_chat_completion()`（OpenAI 兼容流式），供 `POST /api/chat/stream` 使用。
 """
 
@@ -117,7 +117,7 @@ async def stream_chat_completion(
     temperature: float = 0.2,
     max_tokens: int | None = None,
 ) -> AsyncIterator[str]:
-    """流式调用 chat/completions，逐段产出正文增量；失败抛 `LLMError`（P4-04）。
+    """流式调用 chat/completions，逐段产出正文增量；失败抛 `LLMError`（P4-03）。
 
     - 只透传 `choices[0].delta.content`；`reasoning_content` 等推理字段不外发
       （推理过程输出不在本期范围）；

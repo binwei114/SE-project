@@ -1,6 +1,6 @@
-"""P4-04 流式接口验证脚本：证明「生成结束前正文已逐段到达」。
+"""P4-03 流式接口验证脚本：证明「生成结束前正文已逐段到达」。
 
-用途（见 docs/process/phase4/2026-11-25-p4-04-stream-evidence.md）：
+用途（见 docs/process/phase4/2026-11-25-p4-03-stream-evidence.md）：
 
     # 目标环境（先在浏览器完成登录，复制认证 Cookie 值）
     python scripts/verify_chat_stream.py \

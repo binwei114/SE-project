@@ -1,4 +1,4 @@
-"""`POST /api/chat/stream` 测试（P4-04：SSE 帧分片、完成、失败、断开、越权、落库顺序）。
+"""`POST /api/chat/stream` 测试（P4-03：SSE 帧分片、完成、失败、断开、越权、落库顺序）。
 
 分层：
 

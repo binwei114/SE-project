@@ -252,7 +252,7 @@ from app.routers.auth import (
 - 启动时 `log_auth_readiness()` 只记录不含秘密的配置问题，并按能力关闭（SMTP / 验证码 key / 限流 key / 来源白名单 / 管理员凭证）；
 - 手工清理：`python -m app.db.maintenance`。
 
-## 9. 流式最终生成（2026-11-25 追加，P4-04）
+## 9. 流式最终生成（2026-11-25 追加，P4-03）
 
 `POST /api/chat/stream`（契约见 `api.md` §3.2）把最终答案正文按 SSE 逐段发给浏览器。
 检索、重排、鉴权、会话写入全部复用既有实现；本节补充流式路径的事务与部署链路约定。
@@ -315,6 +315,6 @@ location /api/chat/stream {
 
 - 本项目部署形态（PAI-DSW 非特权容器，无 Docker/无 sudo）如未加反代层，则由 uvicorn 直接对外，
   自身不做响应缓冲；若后续加 nginx/网关，按上表配置；
-- 验证方法与目标环境结论见 `docs/process/phase4/2026-11-25-p4-04-stream-evidence.md`
+- 验证方法与目标环境结论见 `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md`
   （目标环境复跑命令：`python scripts/verify_chat_stream.py --base-url <部署地址>`）。
 

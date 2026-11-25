@@ -1,6 +1,6 @@
-# P4-04 流式最终生成 · 变更与验证证据
+# P4-03 流式最终生成 · 变更与验证证据
 
-> 日期：2026-11-25　分支：`feature/P4-04-chat-stream`（基于 main `c2f30bc`）
+> 日期：2026-11-25　分支：`feature/P4-03-chat-stream`（基于 main `c2f30bc`）
 > 任务：`POST /api/chat` 之外新增 `POST /api/chat/stream`，最终答案正文 SSE 逐步发送，保留 RAG、账号归属与引用能力。
 > 契约：`docs/spec/api.md` v1.5 §3.2；架构：`docs/spec/backend_architecture.md` §9。
 

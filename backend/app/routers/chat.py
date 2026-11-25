@@ -160,7 +160,7 @@ async def _keyword_candidates(
 class RagRetrieval:
     """RAG 管线 ⑦–⑨ 的检索结果（只读；生成层 ⑩ 的输入）。
 
-    P4-04 拆出本结构：`POST /api/chat/stream` 需要先把检索做完并释放数据库
+    P4-03 拆出本结构：`POST /api/chat/stream` 需要先把检索做完并释放数据库
     事务，再去流式生成；`POST /api/chat` 继续复用同一段检索代码。
     """
 
@@ -438,7 +438,7 @@ async def chat(
 
 
 # ---------------------------------------------------------------------------
-# P4-04：流式最终生成 `POST /api/chat/stream`
+# P4-03：流式最终生成 `POST /api/chat/stream`
 #
 # 协议（`api.md` §3.2）：`meta → delta* → done`；任何失败发 `error` 后终止。
 # 开流前（鉴权/参数/会话/检索）失败仍按 JSON 信封返回 HTTP 状态码；开流后
@@ -773,7 +773,7 @@ async def chat_stream(
     _origin: None = Depends(require_trusted_origin),
     _rate_limit: None = Depends(chat_rate_limit),
 ) -> StreamingResponse:
-    """发送用户消息，正文以 SSE 逐段返回（P4-04；请求体与 `/api/chat` 一致）。
+    """发送用户消息，正文以 SSE 逐段返回（P4-03；请求体与 `/api/chat` 一致）。
 
     鉴权顺序与 `/api/chat` 相同：身份（401）→ 来源（403）→ 频控（429）→
     参数（400/422）→ 会话（403/410）→ 检索（503）。这些失败发生在开流前，

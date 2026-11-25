@@ -25,7 +25,7 @@ def build_generation_messages(query: str, references: List[Mentor]) -> List[dict
     """组装生成层 prompt（阻塞生成与流式生成共用，保证两条路径上下文一致）。
 
     上下文与 system 规则与历史 `LLMGenerator.generate()` 内联版本逐字一致，
-    抽出是为了 `POST /api/chat/stream` 复用同一份拼装逻辑（P4-04）。
+    抽出是为了 `POST /api/chat/stream` 复用同一份拼装逻辑（P4-03）。
     """
     context_lines = [f"用户问题：{query}", "知识库中相关的导师信息如下："]
     for i, mentor in enumerate(references, 1):
