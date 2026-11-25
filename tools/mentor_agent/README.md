@@ -1,23 +1,33 @@
-# 导师资料补全 agent
+# 导师资料补全与批次导出工具
 
-按 `docs/prd/mentor_enrichment.md` 实现。输入是目录记录（姓名 + 学院 + 官网条目），
-输出是每人的候选资料、字段级证据与复核报告。只写本地批次目录，不连数据库、不改演示库。
+输入是院系官网目录记录（姓名 + 学院 + 官网条目），输出是每人的候选资料、字段级证据、复核报告及符合后端入库契约的受控批次清单（`manifest.json`）。只写本地批次目录，入库由后端 `python -m app.db.import_batch` 执行。
 
 ## 运行
 
 ```sh
-# 生成 20 人验证集样本（一次性）
-.venv/bin/python -m tools.mentor_agent.sample \
+# 方式一：一键端到端流水线（全量样本生成 → 抓取补全 → 跨院归并与标准方向导出）
+.venv/bin/python -m tools.mentor_agent pipeline \
   --entrances collection_output/entrances-complete/entrances.json \
-  --output tools/mentor_agent/samples.enrichment.json
+  --output collection_output/p4-l1-batch \
+  --batch-id p4-l1-20261125 \
+  --workers 16 --search bocha --no-openalex
 
-# 跑批次；中断后重跑会自动跳过已完成的人
-.venv/bin/python -m tools.mentor_agent run \
-  --output collection_output/enrichment-20 \
-  --workers 4 --budget 10
+# 方式二：对已有批次做两阶段细化（拆分官网条目/个人主页 + 增强 DOM 抽取 + 可选受限模型补抽）并导出
+.venv/bin/python -m tools.mentor_agent refine \
+  --batch collection_output/enrichment-all \
+  --entrances collection_output/entrances-complete/entrances.json \
+  --output collection_output/p4-l1-refined \
+  --use-llm --workers 24 --delay 0.12 --fetch-timeout 10
 
-# 只重跑上次失败或空白的人
-.venv/bin/python -m tools.mentor_agent run --output collection_output/enrichment-20 --retry-failed
+.venv/bin/python -m tools.mentor_agent export \
+  --batch collection_output/p4-l1-refined \
+  --batch-id p4-l1-20261125 \
+  --entrances collection_output/entrances-complete/entrances.json \
+  --output collection_output/p4-l1-refined/manifest.json
+
+# 生成可视化复核页与可搜索名录页
+.venv/bin/python -m tools.mentor_agent preview --batch collection_output/p4-l1-refined
+.venv/bin/python -m tools.mentor_agent directory --batch collection_output/p4-l1-refined
 ```
 
 真实配置从根目录 `.env` 的 `API_KEY`、`QWEN_URL` 读取；可选 `QWEN_MODEL`，默认

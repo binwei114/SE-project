@@ -115,6 +115,10 @@
 | `docs/process/phase3/branch-merge-record.md` | 第三阶段分支合并记录（§1 = PR #88 B1 后端认证） | 只增不改；2026-11-15 #88 合并建立 |
 | `docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md` | 数据模型文档上移与版本升级记录（schema v1.1 / 整体模型 v1.2 / api.md v1.3） | v1.0（2026-11-16，只增不改） |
 | `docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md` | api.md 升版记录（v1.3 → v1.4，P3-B2 业务接线；Q1 代拟，随 PR #91） | v1.0（2026-11-18，只增不改） |
+| `docs/process/phase3/2026-11-19-mentor-enrichment.md` | Issue #85 本地导师信息采集与资料补全工具阶段报告 | v1.0（2026-11-19，只增不改） |
+| `docs/process/phase4/2026-11-25-p4-l1-mentor-batch-import.md` | P4-L1（Issue #85）首批真实导师两阶段细化、481 人受控入库、1024 维向量索引与回滚验收记录 | v1.0（2026-11-25，只增不改） |
+| `docs/adr/0001-zero-ddl-controlled-batch-import.md` | ADR：零 DDL 受控批次直导与审核审计状态机对齐 | 已采纳（2026-11-25） |
+| `docs/adr/0002-evidenced-hybrid-mentor-extraction.md` | ADR：本地抓取、DOM 规则优先与原文子串强校验的混合细化抽取 | 已采纳（2026-11-25） |
 
 ## 8. `docs/logs/` 开发日志
 
