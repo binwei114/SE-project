@@ -92,14 +92,15 @@ FIELD_LABELS = {
     'research_directions': r'主要研究方向|研究方向|研究领域|研究兴趣|Research Interests?|Research Areas?',
     'description': r'个人简介|个人简历|简介|Biography|About Me',
     'topics': r'主要科研项目|主持科研项目|主要基金项目|科研项目|研究课题|课题|Research Projects?|Research Topics?',
+    'academic_services': r'(?:主要)?学术(?:任职|兼职|服务)|社会兼职|程序委员会|组织委员会|(?:Academic|Professional)\s+Services?',
+    'courses': r'讲授课程|主讲课程|开设课程|教学工作|Courses?(?:\s+Taught)?|Teaching',
 }
-SECTIONS = ('description', 'research_directions', 'topics')
+SECTIONS = ('description', 'research_directions', 'topics', 'academic_services', 'courses')
 OTHER_SECTIONS = (r'获奖(?:情况|记录)?|主要荣誉与获奖|荣誉(?:奖励|称号)?|教育(?:背景|经历)|科研/教育经历|工作经历|联系方式|'
                   r'办公电话|联系电话|办公地点|办公地址|电子邮箱|电子邮件|电话|邮箱|分工|课题组网站|课题组主页|实验室网站|'
-                  r'讲授课程|教学工作|研究成果(?:概况)?|程序委员会|组织委员会|(?:主要)?学术(?:任职|兼职|服务)|社会兼职|'
+                  r'研究成果(?:概况)?|'
                   r'招生(?:信息)?|学术(?:成果|论文)|论文|发表(?:论文)?|论著|代表作|代表性(?:学术论著|科研论文|论文|成果)|'
-                  r'Honou?rs|Awards|Education|Experience|Contact|Publications?|Selected (?:Papers?|Publications?)|'
-                  r'(?:Academic|Professional) Services?')
+                  r'Honou?rs|Awards|Education|Experience|Contact|Publications?|Selected (?:Papers?|Publications?)')
 SECTION_HEADING = re.compile(
     '|'.join(f'(?P<{field}>{FIELD_LABELS[field]})' for field in SECTIONS)
     + f'|(?P<other>{OTHER_SECTIONS})', re.I)
@@ -112,10 +113,10 @@ PRAISE = re.compile(r'著名|顶尖|享誉(?:国内外|国际|全球|世界|海�
                     r'深受学生(?:的)?(?:喜爱|欢迎|爱戴)?|广受好评|领军人物|\b(?:world[- ]renowned|renowned|prestigious)\b', re.I)
 AWARDS = re.compile(r'^(?:\d{4}年\s*)?(?:(?:主要)?(?:获奖|荣誉)|曾获|先后获|荣获|获得.{0,20}(?:奖|称号))')
 BIO_START = re.compile(r'^(?:\d{4}年\s*)?(?:现任|现为|目前担任|主要从事|研究工作|长期从事|毕业于|获.{0,20}学位|'
-                       r'加入北京大学|I am |I received |I joined |My research )', re.I)
+                       r'加入北京大学|由Springer|曾获|主持|承担|拥有|I am |I received |I joined |My research )', re.I)
 DIRECTION_SENTENCE = re.compile(r'^(?:(?:目前|长期|主要)?(?:从事|致力于|提出|开展)|'
                                 r'(?:my|our) research|I (?:study|research))', re.I)
-NUMBER = re.compile(r'(?<!\d)(?:[（(]\d{1,2}[）)]|\d{1,2}[、.)）](?!\d))\s*')
+NUMBER = re.compile(r'(?:^|(?<=[。；;\n]))\s*(?:[（(]\d{1,2}[）)]|\d{1,2}[、.．)])\s*')
 RELATED = re.compile(r'计算机|人工智能|机器学习|数据|软件|网络|电子|电路|芯片|信息|智能|视觉|图形|语言处理|信号|通信|半导体|computer|machine learning|artificial intelligence|data|electronic|circuit|software|robot|signal', re.I)
 
 
@@ -261,7 +262,17 @@ def profile_fields(soup, evidence, selectors=None, *, name='', department_as_maj
             if name and (compact_line.casefold() == name.casefold() or (
                     index > 0 and compact_line.casefold().startswith(name.casefold()) and len(compact_line) <= len(name) + 16)):
                 nearby.extend(candidate for candidate, _ in lines[max(index - 1, 0):index + 5])
-            if len(line) >= 16 and (BIO_START.match(line) or (
+            prev_unclosed = bool(
+                paragraphs and (
+                    paragraphs[-1].count('(') > paragraphs[-1].count(')')
+                    or paragraphs[-1].count('（') > paragraphs[-1].count('）')
+                    or not re.search(r'[。！？.!?；;）)]$', paragraphs[-1].strip())
+                )
+            )
+            if prev_unclosed and len(line) >= 12 and not TAG_NOISE.search(line):
+                sep = ' ' if paragraphs[-1][-1].isascii() and line[0].isascii() else ''
+                paragraphs[-1] = paragraphs[-1] + sep + line
+            elif len(line) >= 16 and (BIO_START.match(line) or (
                     name and compact_line.startswith(name) and re.search(r'[，。,.]', line))):
                 paragraphs.append(line)
 
@@ -313,7 +324,7 @@ def profile_fields(soup, evidence, selectors=None, *, name='', department_as_maj
         for value, snippet in candidates:
             if value:
                 unique.setdefault(value, snippet)
-        if field in ('research_directions', 'topics'):
+        if field in ('research_directions', 'topics', 'academic_services', 'courses'):
             selected = list(unique)
             fields[field] = selected
         elif field == 'description':

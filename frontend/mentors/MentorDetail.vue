@@ -14,6 +14,50 @@ const returnTo = computed(() => {
   const target = route.query.returnTo
   return typeof target === 'string' && (target === '/mentors' || target.startsWith('/mentors?')) ? target : '/mentors'
 })
+
+interface ParsedDescription {
+  bio: string
+  academicServices: string[]
+  courses: string
+  publicFacts: Array<{ label: string; value: string }>
+}
+
+const parsedDescription = computed<ParsedDescription>(() => {
+  const raw = mentor.value?.description ?? ''
+  if (!raw) {
+    return { bio: '', academicServices: [], courses: '', publicFacts: [] }
+  }
+  const blockPattern = /\n*【(学术任职|讲授课程|公开信息)】\s*/g
+  const matches = [...raw.matchAll(blockPattern)]
+  if (!matches.length) {
+    return { bio: raw.trim(), academicServices: [], courses: '', publicFacts: [] }
+  }
+  const bio = raw.slice(0, matches[0].index ?? 0).trim()
+  let academicServices: string[] = []
+  let courses = ''
+  const publicFacts: Array<{ label: string; value: string }> = []
+  for (let i = 0; i < matches.length; i += 1) {
+    const tag = matches[i][1]
+    const start = (matches[i].index ?? 0) + matches[i][0].length
+    const end = i + 1 < matches.length ? (matches[i + 1].index ?? raw.length) : raw.length
+    const body = raw.slice(start, end).trim()
+    if (tag === '学术任职') {
+      academicServices = body.split('\n').map(s => s.trim()).filter(Boolean)
+    } else if (tag === '讲授课程') {
+      courses = body
+    } else if (tag === '公开信息') {
+      for (const pair of body.split('；')) {
+        const idx = pair.indexOf('：')
+        if (idx > 0) {
+          const label = pair.slice(0, idx).trim()
+          const value = pair.slice(idx + 1).trim()
+          if (label && value) publicFacts.push({ label, value })
+        }
+      }
+    }
+  }
+  return { bio, academicServices, courses, publicFacts }
+})
 let active: AbortController | undefined
 async function loadMentor() {
   active?.abort()
@@ -56,10 +100,21 @@ onBeforeUnmount(() => active?.abort())
           <p class="future-feature">收藏（后续迭代）</p>
         </aside>
         <div class="profile-content">
-          <section><h2>研究方向</h2><p>{{ mentor.research_directions.join('、') || '未提供' }}</p></section><section><h2>关于导师</h2><p>{{ mentor.description || '未提供' }}</p></section>
+          <section><h2>研究方向</h2><p>{{ mentor.research_directions.join('、') || '未提供' }}</p></section>
+          <section><h2>关于导师</h2><p>{{ parsedDescription.bio || '未提供' }}</p></section>
           <section><h2>研究课题</h2><ol v-if="mentor.topics.length" class="topic-list"><li v-for="(topic, index) in mentor.topics" :key="index">{{ topic }}</li></ol><p v-else>未提供</p></section>
-          <section><h2>代表研究</h2><div v-for="(paper, index) in mentor.papers" :key="index" class="paper-row"><div><h3>{{ paper.title }}</h3><a v-if="safeWebUrl(paper.url)" :href="safeWebUrl(paper.url)" target="_blank" rel="noopener noreferrer">{{ paper.url }}</a><span v-else>{{ paper.url }}</span></div></div><p v-if="!mentor.papers.length">未提供</p></section>
-          <section><h2>基本信息与学术主页</h2><p>专业：{{ mentor.major || '未提供' }}</p><p v-if="mentor.tags.length">标签：{{ mentor.tags.join('、') }}</p><a v-if="safeWebUrl(mentor.homepage_url)" :href="safeWebUrl(mentor.homepage_url)" target="_blank" rel="noopener noreferrer">学术主页 ↗</a><p v-else>未提供学术主页</p></section><section class="source-section"><h2>信息来源</h2><a v-if="safeWebUrl(mentor.source_url)" :href="safeWebUrl(mentor.source_url)" target="_blank" rel="noopener noreferrer">{{ mentor.source_url }}</a><p v-else>{{ mentor.source_url || '未提供来源链接' }}</p></section>
+          <section v-if="parsedDescription.academicServices.length"><h2>学术任职与兼职</h2><ul class="topic-list service-list"><li v-for="(service, index) in parsedDescription.academicServices" :key="index">{{ service }}</li></ul></section>
+          <section v-if="parsedDescription.courses"><h2>讲授课程</h2><p>{{ parsedDescription.courses }}</p></section>
+          <section><h2>代表研究</h2><div v-for="(paper, index) in mentor.papers" :key="index" class="paper-row"><span class="paper-year">[{{ index + 1 }}]</span><div><h3>{{ paper.title }}</h3><a v-if="safeWebUrl(paper.url)" :href="safeWebUrl(paper.url)" target="_blank" rel="noopener noreferrer">{{ paper.url }}</a><span v-else>{{ paper.url }}</span></div></div><p v-if="!mentor.papers.length">未提供</p></section>
+          <section>
+            <h2>基本信息与学术主页</h2>
+            <p>专业：{{ mentor.major || '未提供' }}</p>
+            <p v-for="fact in parsedDescription.publicFacts" :key="fact.label">{{ fact.label }}：{{ fact.value }}</p>
+            <p v-if="mentor.tags.length">标签：{{ mentor.tags.join('、') }}</p>
+            <a v-if="safeWebUrl(mentor.homepage_url)" :href="safeWebUrl(mentor.homepage_url)" target="_blank" rel="noopener noreferrer">学术主页 ↗</a>
+            <p v-else>未提供学术主页</p>
+          </section>
+          <section class="source-section"><h2>信息来源</h2><a v-if="safeWebUrl(mentor.source_url)" :href="safeWebUrl(mentor.source_url)" target="_blank" rel="noopener noreferrer">{{ mentor.source_url }}</a><p v-else>{{ mentor.source_url || '未提供来源链接' }}</p></section>
         </div>
       </div>
     </template>

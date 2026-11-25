@@ -20,6 +20,12 @@ DOT_RE = re.compile(DOT, re.I)
 LABEL = re.compile(r'(?:电子邮箱|电子邮件|邮箱|e-?mail)\s*[:：]?\s*$', re.I)
 
 
+EMAIL_SPACED_PKU = re.compile(
+    r'(?:电子邮箱|电子邮件|邮箱|e-?mail)\s*[:：]\s*([a-z0-9_.+-]+)[ \t]+((?:[a-z0-9-]+\.)*pku\.edu\.cn)\b',
+    re.I,
+)
+
+
 def find_email(text: str):
     """挑一个"像是本人"的邮箱：先排除管理员信箱，再优先取标签后面的那个。"""
     if not text:
@@ -34,6 +40,10 @@ def find_email(text: str):
             return candidate
         if fallback[0] is None:
             fallback = candidate
+    if fallback[0] is None:
+        spaced = EMAIL_SPACED_PKU.search(text)
+        if spaced and spaced.group(1).lower() not in GENERIC_MAILBOXES:
+            return f"{spaced.group(1)}@{spaced.group(2)}", spaced.group(0).strip()
     return fallback
 
 
@@ -65,9 +75,9 @@ def apply(result: Dict[str, Any], fields: Dict[str, Any], proofs: Dict[str, List
           fill_only: bool = False, text: str = None, url: str = None,
           collected_at: str = None) -> None:
     for field in ('title', 'major', 'employer_unit', 'description',
-                  'research_directions', 'topics'):
+                  'research_directions', 'topics', 'academic_services', 'courses'):
         value = fields.get(field)
-        key = 'values' if field in ('research_directions', 'topics') else 'value'
+        key = 'values' if field in ('research_directions', 'topics', 'academic_services', 'courses') else 'value'
         value = [v for v in (_clean(v) for v in (value or [])) if v] if key == 'values' else _clean(value)
         if value and not (fill_only and _has(result, field)):
             result[field] = {key: value, 'evidence': _norm_proofs(proofs.get(field) or [])}

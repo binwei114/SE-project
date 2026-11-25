@@ -14,9 +14,23 @@ from .directions_map import STANDARD_DIRECTIONS, map_to_standard_directions
 from .refine import _clean_cached_fields, _verified, split_cached_urls
 
 
+LEADING_BULLET = re.compile(r'^\s*(?:\[\d{1,3}\]|[（(]\d{1,3}[)）]|\d{1,3}[、.．)]\s*|[-·•]\s*)')
+
+
+def _smart_truncate(text, limit):
+    text = (text or '').replace('\x00', '').strip()
+    if not limit or len(text) <= limit:
+        return text
+    cut = text[:limit - 1]
+    boundary = max(cut.rfind('。'), cut.rfind('. '), cut.rfind('；'), cut.rfind('; '), cut.rfind('，'), cut.rfind(', '), cut.rfind(' '))
+    if boundary >= int(limit * 0.65):
+        cut = cut[:boundary].rstrip(' ,，;；.。')
+    return cut + '…'
+
+
 def _clean(value, limit=None):
     text = (value or '').replace('\x00', '').strip()
-    return text[:limit].rstrip() if limit else text
+    return _smart_truncate(text, limit) if limit else text
 
 
 def _unique(values, limit=None):
@@ -104,7 +118,11 @@ def _papers(group, source):
     for field in ('papers_from_homepage', 'papers_from_index'):
         for person in group:
             for entry in person.get(field) or []:
-                title = _clean(entry.get('title'), 200)
+                raw_title = entry.get('title') or ''
+                snippet = ((entry.get('evidence') or {}).get('snippet') or '').strip()
+                if snippet and len(snippet) > len(raw_title) and snippet.startswith(raw_title[:40]):
+                    raw_title = snippet
+                title = _clean(LEADING_BULLET.sub('', raw_title), 500)
                 key = ' '.join(title.casefold().split())
                 if not key or key in seen:
                     continue
@@ -116,9 +134,21 @@ def _papers(group, source):
     return out
 
 
+def _clean_topic_list(values, limit=200, max_items=10):
+    cleaned = []
+    for raw in values:
+        item = _clean(LEADING_BULLET.sub('', raw or ''), limit)
+        if not item or re.match(r'^[,，.。;；:\d\s-]+$', item):
+            continue
+        cleaned.append(item)
+    return _unique(cleaned, limit)[:max_items]
+
+
 def _description(group, source):
     biographies = _unique(objective_description(_evidenced(person, 'description') or '')
                           for person in group)
+    services = _clean_topic_list(_values(group, 'academic_services'), limit=220, max_items=8)
+    courses = _clean_topic_list(_values(group, 'courses'), limit=100, max_items=8)
     details = []
     for key, label in (('email', '电子邮箱'), ('office', '办公地点'), ('phone', '办公电话')):
         value = _clean(_first(group, key), 320)
@@ -126,8 +156,16 @@ def _description(group, source):
             details.append(label + '：' + value)
     details.append('来源核验：' + ('北大官方条目' if pages.classify_url(source) == 'official_entry'
                                   else '已核验的北大个人主页'))
-    metadata = '\n\n【公开信息】' + '；'.join(details)
-    bio = _clean('\n'.join(biographies), 2000 - len(metadata))
+    tail_blocks = []
+    if services:
+        tail_blocks.append('【学术任职】\n' + '\n'.join(services))
+    if courses:
+        tail_blocks.append('【讲授课程】\n' + '、'.join(courses))
+    tail_blocks.append('【公开信息】' + '；'.join(details))
+    metadata = '\n\n' + '\n\n'.join(tail_blocks)
+    if len(metadata) > 1200:
+        metadata = '\n\n【公开信息】' + '；'.join(details)
+    bio = _smart_truncate('\n'.join(biographies), max(100, 2000 - len(metadata)))
     return (bio + metadata).strip()
 
 
@@ -190,7 +228,7 @@ def _export_group(records):
     unit_tags = _unique(unit_tags, 50)[:12]
     tags = _unique(concise[:12 - len(unit_tags)] + unit_tags)
     item = dict(base, title=_clean_title(title), college=college, major=_clean(major, 100),
-                research_directions=directions, topics=_unique(topics, 200)[:10],
+                research_directions=directions, topics=_clean_topic_list(topics, 200, 10),
                 description=_description(group, source), source_url=source,
                 homepage_url=search.normalize(homepages[0]['url']) if homepages else None,
                 papers=_papers(group, source), tags=tags,

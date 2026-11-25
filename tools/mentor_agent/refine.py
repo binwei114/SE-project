@@ -17,7 +17,7 @@ from .directions_map import STANDARD_DIRECTIONS, map_to_standard_directions
 from .gateway import BudgetExhausted
 
 REFINE_FIELDS = ('title', 'major', 'employer_unit', 'research_directions', 'topics',
-                 'description', 'email', 'office', 'phone')
+                 'academic_services', 'courses', 'description', 'email', 'office', 'phone')
 MODEL_SCHEMA = {
     'title': {'value': '', 'snippet': ''},
     'major': {'value': '', 'snippet': ''},
@@ -214,14 +214,60 @@ def _clean_cached_fields(person):
     if description.get('value') and 'description' not in locked:
         description['value'] = objective_description(description['value']) or None
     topics_obj = person.get('topics') or {}
-    if topics_obj.get('values') and 'topics' not in locked:
+    if (topics_obj.get('values') or topics_obj.get('evidence')) and 'topics' not in locked:
         cleaned_topics = []
-        for raw_topic in topics_obj['values']:
-            t = re.sub(r'^\s*(?:[（(]?\d{1,2}[)）]|\d{1,2}[、.．)]\s*|[-·•]\s*)', '', (raw_topic or '').strip()).strip()
-            if not t or is_direction_stop(t) or re.match(r'^(?:主要)?学术(?:任职|兼职|服务)|^社会兼职|^(?:Senior\s+)?Program\s+Committee|^Organizing\s+Chair|^Associate\s+Editor', t, re.I):
-                break
-            cleaned_topics.append(t)
+        rescued_services, service_evidences = [], []
+        rescued_courses, course_evidences = [], []
+        mode = 'topics'
+        raw_sources = [(v, None) for v in (topics_obj.get('values') or [])]
+        for ev in topics_obj.get('evidence') or []:
+            snip = (ev.get('snippet') or '').strip()
+            if snip:
+                raw_sources.append((snip, ev))
+        for raw_item, ev in raw_sources:
+            t = re.sub(r'^\s*(?:[（(]?\d{1,2}[)）]|\d{1,2}[、.．)]\s*|[-·•]\s*)', '', (raw_item or '').strip()).strip()
+            if not t:
+                continue
+            if re.fullmatch(r'(?:主要)?学术(?:任职|兼职|服务)|社会兼职|(?:Academic|Professional)\s+Services?', t.rstrip('：:'), re.I):
+                mode = 'services'
+                continue
+            if re.fullmatch(r'讲授课程|主讲课程|开设课程|教学工作|Courses?(?:\s+Taught)?|Teaching', t.rstrip('：:'), re.I):
+                mode = 'courses'
+                continue
+            if is_direction_stop(t):
+                mode = 'stop'
+                continue
+            if re.match(r'^(?:Senior\s+)?Program\s+Committee|^Organizing\s+Chair|^Chief\s+Organizer|^Guest\s+Editor|^Associate\s+Editor|^Area\s+Chair', t, re.I):
+                mode = 'services'
+            if mode == 'services':
+                rescued_services.append(t)
+                if ev:
+                    service_evidences.append(ev)
+            elif mode == 'courses':
+                rescued_courses.append(t)
+                if ev:
+                    course_evidences.append(ev)
+            elif mode == 'topics' and ev is None and not re.match(r'^[,，.。;；:\d\s-]+$', t):
+                cleaned_topics.append(t)
         topics_obj['values'] = list(dict.fromkeys(cleaned_topics))
+        if rescued_services and not fields._has(person, 'academic_services'):
+            evs = service_evidences or (topics_obj.get('evidence') or [])[:1]
+            if evs:
+                person['academic_services'] = {'values': list(dict.fromkeys(rescued_services)), 'evidence': evs}
+        if rescued_courses and not fields._has(person, 'courses'):
+            evs = course_evidences or (topics_obj.get('evidence') or [])[:1]
+            if evs:
+                person['courses'] = {'values': list(dict.fromkeys(rescued_courses)), 'evidence': evs}
+    for list_field in ('academic_services', 'courses'):
+        obj = person.get(list_field) or {}
+        if obj.get('values') and list_field not in locked:
+            cleaned = []
+            for raw_val in obj['values']:
+                v = re.sub(r'^\s*(?:[（(]?\d{1,2}[)）]|\d{1,2}[、.．)]\s*|[-·•]\s*)', '', (raw_val or '').strip()).strip()
+                if not v or is_direction_stop(v):
+                    break
+                cleaned.append(v)
+            obj['values'] = list(dict.fromkeys(cleaned))
     if 'title' not in locked:
         fields.apply_title_hint(person)
 

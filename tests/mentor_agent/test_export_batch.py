@@ -91,7 +91,7 @@ class ExportTests(unittest.TestCase):
                                         {'title': 'Index fallback', 'url': OFFICIAL}])
         self.assertEqual(row['tags'][:4], ['无线网络', '移动计算', '社交网络', '网络安全'])
         self.assertIn('软件与微电子学院招生依托', row['tags'])
-        self.assertEqual(row['topics'], ['课题甲', '长' * 200])
+        self.assertEqual(row['topics'], ['课题甲', '长' * 199 + '…'])
         self.assertIn('集成电路', row['research_directions'])
         self.assertNotIn('未收录', row['research_directions'])
         self.assertNotIn('著名', row['description'])
@@ -131,7 +131,7 @@ class ExportTests(unittest.TestCase):
         aais.update(employer_unit=_value('心理与认知科学学院'), major=_value('学' * 120),
                     title=_value('Senior Principal Research Scientist ' * 3), description=_value('从事研究。' * 600),
                     topics=_values(*(f'项目{n}' for n in range(15))))
-        aais['papers_from_homepage'] = [{'title': f'Paper {n}: ' + 'a' * 210} for n in range(15)]
+        aais['papers_from_homepage'] = [{'title': f'[1] Paper {n}: ' + 'a' * 520} for n in range(15)]
         self.save(aais)
         row, = export_batch(self.root, 'test', self.out)['items']
         self.assertEqual(row['college'], '前沿交叉学科研究院（兼心理与认知科学学院）')
@@ -141,7 +141,8 @@ class ExportTests(unittest.TestCase):
         self.assertIn('来源核验', row['description'])
         self.assertEqual(len(row['topics']), 10)
         self.assertEqual(len(row['papers']), 10)
-        self.assertEqual(len(row['papers'][0]['title']), 200)
+        self.assertEqual(len(row['papers'][0]['title']), 500)
+        self.assertFalse(row['papers'][0]['title'].startswith('[1]'))
         self.assertTrue(all(p['url'] == OFFICIAL for p in row['papers']))
 
     def test_cli_pipeline_export_and_refine(self):
