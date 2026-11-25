@@ -4,6 +4,7 @@ import { computed, readonly, ref } from 'vue'
 import { useChatSession } from '../composables/useChatSession'
 import { ApiError } from '../api/request'
 import type { AuthIdentity } from '../api/types'
+import { clearAdminReviewToken } from './useAdminReviewToken'
 
 import {
   getCurrentIdentity,
@@ -154,9 +155,10 @@ export function logoutAuth(): Promise<void> {
   status.value = 'logout_pending'
   errorMessage.value = ''
 
-  // 清空原账号聊天消息与 session_id
+  // 清空原账号聊天消息与 session_id，并清理管理员内存凭证
   // 并取消未完成的聊天请求
   useChatSession().startNew()
+  clearAdminReviewToken()
 
   const task = (async () => {
     try {
@@ -238,8 +240,9 @@ export function invalidateAuthFromProtected401(
   status.value = 'guest'
   errorMessage.value = ''
 
-  // 清空旧账号聊天记录和会话 ID
+  // 清空旧账号聊天记录和会话 ID，并清理管理员内存凭证
   useChatSession().startNew()
+  clearAdminReviewToken()
 
   return true
 }
@@ -264,8 +267,9 @@ export function acceptVerifiedLogin(
   // 旧账号的请求不允许覆盖新身份
   authRound.value += 1
 
-  // 清理旧账号的聊天数据和未完成请求
+  // 清理旧账号的聊天数据、未完成请求和管理员内存凭证
   useChatSession().startNew()
+  clearAdminReviewToken()
 
   identity.value = nextIdentity
   status.value = 'authenticated'
@@ -341,8 +345,9 @@ export async function revalidateAuth(): Promise<void> {
       // 服务器确认账号已从 A 变为 B
       authRound.value += 1
 
-      // 清理 A 的聊天、会话 ID 和旧请求
+      // 清理 A 的聊天、会话 ID、旧请求和管理员内存凭证
       useChatSession().startNew()
+      clearAdminReviewToken()
     }
 
     identity.value = result
@@ -366,8 +371,9 @@ export async function revalidateAuth(): Promise<void> {
       if (identity.value !== null) {
         authRound.value += 1
 
-        // 清空失效账号的聊天数据
+        // 清空失效账号的聊天数据和管理员内存凭证
         useChatSession().startNew()
+        clearAdminReviewToken()
       }
 
       identity.value = null
