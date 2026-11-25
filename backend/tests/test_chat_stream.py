@@ -276,7 +276,11 @@ def _fake_retrieval(mentor_row: Mentor) -> RagRetrieval:
     )
     return RagRetrieval(
         search_query="测试检索",
-        by_id={mentor_row.id: reranker.Candidate(mentor_row=mentor_row, mentor_id=mentor_row.id)},
+        by_id={
+            mentor_row.id: reranker.Candidate(
+                mentor_id=mentor_row.id, mentor=mentor_row
+            )
+        },
         chosen=[pick],
         references=[reference],
         degraded=[],
@@ -575,10 +579,16 @@ def test_stream_storage_failure_terminates_without_assistant(user_client, db_ops
     from app.services import conversation
     from sqlalchemy.exc import OperationalError
 
-    async def boom(*_args, **_kwargs):
-        raise OperationalError("INSERT INTO messages", {}, Exception("lost"))
+    original_append = conversation.append_message
 
-    monkeypatch.setattr(conversation, "append_message", boom)
+    async def fail_assistant_append(session, session_id, role, content, user_id, citations=None):
+        if role == "assistant":
+            raise OperationalError("INSERT INTO messages", {}, Exception("lost"))
+        return await original_append(
+            session, session_id, role, content, user_id, citations=citations
+        )
+
+    monkeypatch.setattr(conversation, "append_message", fail_assistant_append)
 
     events = _stream_events(_post_stream(user_client, "你好"))
 
@@ -587,4 +597,7 @@ def test_stream_storage_failure_terminates_without_assistant(user_client, db_ops
     assert "done" not in names
     error = [data for name, data in events if name == "error"][-1]
     assert error["code"] == "storage_failed"
+
+    rows = _rows(user_client, error["session_id"])
+    assert [r["role"] for r in rows] == ["user"]  # 落库失败不假称成功
     db_ops.cleanup(user_client, error["session_id"])

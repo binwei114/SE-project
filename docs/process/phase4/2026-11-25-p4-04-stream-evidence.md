@@ -30,25 +30,39 @@ A(会话短事务, commit) → B(user 消息短事务, commit) → 检索短事�
 - `done` 在提交点 C 之后发送；
 - 生成中引用下架：`error(visibility_changed)` 终止，不把已流出草稿落库。
 
-## 3. 测试与运行结果（2026-11-25，本机 Windows）
+## 3. 测试与运行结果（2026-11-25，本机 Windows + 本地临时 PG）
+
+本机临时库：pgserver 自带 PostgreSQL 16.2 + pgvector 复制到 ASCII 路径 `D:\pg16tmp`（绕开
+initdb 对中文路径的限制），监听 `127.0.0.1:55432`；测试库 `mentor_db_test`（conftest 自动建库+
+迁移），种子导入 13 位演示导师（`python -m app.db.seed` 指向测试库）。
 
 | 命令 | 结果 |
 |---|---|
-| `python -m pytest tests/test_chat_stream.py -q`（backend/.venv） | **6 passed, 13 skipped**（skip 原因见 §4） |
-| `python -m pytest tests/test_chat_stream.py -q -k "sse or chunk or llm_stream"` | **6 passed**（SSE 帧编码、任意字节分片重组、Mock 分片、LLM 流式解析/非 200/首 token 后不重试） |
+| `python -m pytest tests/test_chat_stream.py -q` | **19 passed**（含 13 个数据库集成用例） |
+| `python -m pytest tests -q` | **171 passed, 0 failed**（全量回归，`_run_rag` 拆分无回归） |
 | `python -m py_compile app/routers/chat.py app/services/llm.py app/services/generator.py` | 通过 |
 | `from app.main import app` + openapi 路径检查 | `/api/chat`、`/api/chat/stream` 均注册 |
 
-13 个集成用例覆盖（需测试库）：开流前 401/403/400/410/越权 403、正常完成（delta 拼接=历史正文=引用一致）、
-`done` 时 assistant 已可读、无候选固定文案、首 token 前失败降级 Mock、已输出后失败 `generation_failed`
-且不落库、客户端断开不落库、生成中下架 `visibility_changed` 不落库、落库失败 `storage_failed`。
+19 例覆盖：SSE 帧编码与任意字节分片重组（含中文多字节）、Mock 分片、LLM 流式解析/非 200/
+首 token 后不重试；开流前 401/403/400/410/越权 403、正常完成（delta 拼接=历史正文=引用一致）、
+`done` 时 assistant 已可读、无候选固定文案、首 token 前失败降级 Mock、已输出后失败
+`generation_failed` 且不落库、客户端断开不落库、生成中下架 `visibility_changed` 不落库、
+落库失败 `storage_failed` 不假称成功。
+
+复跑本地临时库（进程被清理后）：
+
+```text
+D:\pg16tmp\bin\postgres.exe -D D:\pg16tmp\data -p 55432 -h 127.0.0.1
+cd backend && .venv\Scripts\python -m pytest tests -q
+```
 
 ## 4. 环境限制（如实声明）
 
-- 本机**无 PostgreSQL + pgvector**（`pytest` 基线 `tests/test_chat_api.py` 亦全部 skip，与改动无关），
-  因此 13 个数据库集成用例在本机按 `db_ready` 约定 skip，需在配置了 `TEST_DATABASE_URL` 的环境复跑；
-- 本机 `.env` 指向 `127.0.0.1:55432`，该端口无服务；本机亦无 MSVC，无法现编译 pgvector；
-- 目标模型流式能力与部署链路（反代缓冲）验证**尚未在部署环境执行**，待合并部署后按 §5 复跑并回填结论。
+- 本机临时库为一次性环境（`trust` 认证、仅监听 127.0.0.1、D:\pg16tmp 不入仓库）；与服务器
+  用户态 PG 16 + pgvector 的版本/编译方式一致（16.2 vs 16.x），结论可平移但非部署环境；
+- 目标模型流式能力与部署链路（反代缓冲）验证**尚未在部署环境执行**，待合并部署后按 §5 复跑并回填结论；
+- 本地无 LLM key：流式用例走 Mock 分片路径；`llm.stream_chat_completion` 用伪造传输单测覆盖
+  （解析/非 200/首 token 后不重试），真实模型链路待部署环境验证。
 
 ## 5. 目标环境复跑清单（合并后执行）
 
@@ -65,5 +79,5 @@ A(会话短事务, commit) → B(user 消息短事务, commit) → 检索短事�
 | 验收点 | 状态 |
 |---|---|
 | 部署环境生成结束前能收到正文 | 代码+脚本就绪；**部署环境复跑待执行**（§5.3） |
-| 成功后历史可读完整正文和引用 | 集成用例断言（本机 skip，待复跑）+ 脚本 `--history-url` 核对 |
-| 中断或失败有明确终止，半截不显示为成功 | `error` 事件终止且不落库；用例覆盖（本机 skip，待复跑） |
+| 成功后历史可读完整正文和引用 | 本地集成用例通过（19/19，含 delta 拼接=历史正文=引用一致、`done` 时 assistant 已可读）；部署环境另用脚本 `--history-url` 核对 |
+| 中断或失败有明确终止，半截不显示为成功 | 本地集成用例通过：`error` 事件终止且不落库（已输出后失败/断开/下架/落库失败四类路径均验证） |
