@@ -1,16 +1,17 @@
 # 接口文档
 
-> 版本：v1.4（2026-11-18：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；本版在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态）
+> 版本：v1.5（2026-11-25：第四阶段 P4-04 新增 `POST /api/chat/stream`（SSE 流式最终生成）。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；v1.4（2026-11-18）为 P3-B2 业务接线升版；本版在 v1.4 基础上更新 §0 数据格式（SSE 例外）与 §3.2 流式契约）
 > 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为当前实现依据。
 > 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话，以及文末冻结记录（v1.2 冻结；v1.3 对 §0 的改动、v1.4 对 §0–§3 的 P3-B2 业务接线改动均经评审升版）。
 > 第 4 节用户与认证：v1.2 时仅声明范围（未冻结），随 v1.3 写入实现契约（2026-11-14 PR #88 落地）；第 5 节收藏与对比仍为范围声明，随迭代二补充。
 > 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
 > v1.4 变更（2026-11-18，P3-B2 业务接线，经评审升版）：§0 权限矩阵更新 AI 对话/提交/审核三行、§0 审核开关改为 Cookie + `X-Admin-Token` 双凭证鉴权、§1/§2/§3 补服务端提交者与会话归属规则、§4 实现状态更新。契约权威来源 `docs/spec/phase3/auth_contract.md`。
+> v1.5 变更（2026-11-25，P4-04 流式最终生成，升版随 PR 提交评审）：§0「数据格式」为 `/api/chat/stream` 增设 SSE 例外；§3 接口表新增流式行；新增 §3.2 事件协议（`meta`/`delta`/`done`/`error`）、开流前错误口径、落库先于 `done`、半截不显示为成功等行为约定。
 
 ## 0. 通用约定
 
 - 风格：REST，HTTP 方法表意（GET 查询 / POST 创建 / PUT·PATCH 修改 / DELETE 删除）。
-- 数据格式：请求与响应均为 JSON；本期不提供 SSE 流式响应。
+- 数据格式：请求与响应均为 JSON；**唯一例外**（v1.5，P4-04）：`POST /api/chat/stream` 的响应体为 SSE（`text/event-stream; charset=utf-8`），事件协议见 §3.2。开流前失败仍按统一 JSON 信封返回状态码。
 - **路径不含尾斜杠**：所有接口路径以不带尾斜杠的形式定义与调用（如 `/api/chat` 而非 `/api/chat/`）；服务端不得依赖 307 重定向处理带斜杠请求。
 - **统一响应信封**：除 `/test/hello` 外，所有接口的响应体统一为：
 
@@ -29,6 +30,7 @@
 |---|---|---|---|
 | 浏览/筛选/详情 | `GET /api/mentors`、`GET /api/mentors/{id}` | 公开 | 公开 |
 | AI 对话 | `POST /api/chat` | **有效登录**（401）；仅创建/继续本人对话（他人/旧匿名会话 403，自己的失效会话 410） | 登录用户 |
+| AI 对话（流式） | `POST /api/chat/stream` | 同 `/api/chat`：**有效登录**（401）；仅创建/继续本人对话（403/410 同左） | 登录用户 |
 | 提交条目 | `POST /api/mentors` | **有效登录**（401）+ 宽松频控；服务端记录提交者 | 登录用户 |
 | 审核 | `/api/review/**` | **有效登录 Cookie + `X-Admin-Token` 双凭证**（游客 401；仅 Cookie 403） | 管理员 |
 | 收藏/对比 | 第 5 节 | 本期不实现 | 迭代二 |
@@ -409,6 +411,7 @@ withdrawn → pending
 | 方法 | 路径 | 描述 | 权限 |
 |---|---|---|---|
 | POST | `/api/chat` | 发送用户消息，返回 AI 回答及知识库出处 | 公开（游客可用） |
+| POST | `/api/chat/stream` | 发送用户消息，最终答案正文以 SSE 逐段返回（v1.5，P4-04） | 同 `/api/chat`（有效登录） |
 
 请求：
 
@@ -476,6 +479,61 @@ withdrawn → pending
 ```json
 { "code": 429, "message": "请求过于频繁，请稍后再试", "data": {} }
 ```
+
+### 3.2 `POST /api/chat/stream`（SSE 流式，v1.5）
+
+请求体与 `POST /api/chat` **完全一致**（`message` / `session_id`；`history` 等未知字段忽略）。保留
+`POST /api/chat` 不变；流式为新增并行入口，前端按需选择。
+
+**响应**：`200` + `Content-Type: text/event-stream; charset=utf-8`，响应头 `Cache-Control: no-store`、
+`Connection: keep-alive`、`X-Accel-Buffering: no`（反向代理不整段缓冲）。
+
+事件按序为 `meta → delta* → done`；任何失败改为发一个 `error` 后立即终止。事件体为单行 JSON：
+
+```text
+event: meta
+data: {"session_id":"b7c3…"}
+
+event: delta
+data: {"text":"根据知识库，体系结构方向"}
+
+event: done
+data: {"session_id":"b7c3…","references":[{"mentor_id":12,"mentor_name":"秦朗","field":"research_directions","snippet":"研究方向：计算机体系结构与工程","url":"/mentors/12","reason":"研究方向为计算机体系结构与工程，与提问方向一致"}],"no_relevant_info":false,"degraded":[]}
+
+event: error
+data: {"code":"generation_failed","message":"生成中断，请重试","session_id":"b7c3…","retryable":true}
+```
+
+- `meta`：开流即发，只带 `session_id`（前端后续轮次原样回传）；
+- `delta`：正文增量片段，`text` 为 UTF-8 原文；客户端按到达顺序拼接，`done` 不回传全文；
+- `done`：最终引用与标志——`references`（形状同 §3，含 `status="approved"` 复核）、`no_relevant_info`、
+  `degraded`（取值同 §3 降级口径，另含 `visibility`：生成前后可见性复核剔除了条目）；
+- `error`：`code` 为稳定机器码：`generation_failed`（已输出后生成失败）、`empty_generation`（正文为空）、
+  `visibility_changed`（生成中引用条目下架）、`storage_failed`（落库失败）、`internal_error`。
+
+**帧与分片**：每帧为 `event: <name>\n` + `data: <单行 JSON>\n` + 空行；JSON 转义保证 `data` 恒为单行。
+网络可能把一帧拆到多个 TCP 分片（也可能拆在多字节 UTF-8 字符或空行分隔符中间），客户端必须按空行
+重组帧、按整体解码。
+
+**行为约定**：
+
+- 开流前失败（鉴权 401 / 来源 403 / 频控 429 / 参数 400·422 / 会话 403·410 / 检索 503）按 §0 JSON 信封
+  返回状态码，**不开流**；开流后失败只能用 `error` 事件表达；
+- 服务端复用检索、重排、鉴权与会话写入：user 消息照常先落库；**未完成正文不写成助手回复**——
+  生成中断/失败/客户端断开时 `messages` 中不新增 assistant 行；
+- `done` 严格在 assistant 消息与 `citations` 落库（提交点 C）之后发送：客户端收到 `done` 即可从会话
+  历史（P4-10 读取接口）读到完整正文与引用；半截正文不得显示为成功；
+- 引用可见性覆盖最终引用：开流前复核一次，生成结束后再复核一次；生成中条目下架（`withdrawn` 等）→
+  发 `error(visibility_changed)` 终止，不把已流出草稿落库（已发出的正文无法撤回，缓冲整段会失去流式
+  意义，故取"终止"而非"替换草稿"）；
+- 降级矩阵与 §3 一致：未配置 LLM 或**首 token 前**生成失败 → Mock 拼装分片输出并在 `done.degraded`
+  标记 `generate`；**已输出正文后**生成失败 → `error(generation_failed)` 终止，不降级替换（避免拼接出
+  两种来源混杂的半截回复）；
+- 无候选：`delta` 发固定文案「知识库中暂无相关信息」（单段），`done.no_relevant_info=true`、
+  `references=[]`，不调用 LLM；
+- 客户端断开：服务端停止生成且不落库 assistant（历史中该轮只有 user 消息）；
+- 本期范围：只流式化最终答案正文；推理过程输出、后台生成、断点续传不在本期（`reasoning_content`
+  等推理字段不外发）。
 
 ## 4. 用户与认证（F5）
 
@@ -575,6 +633,7 @@ withdrawn → pending
 | Top-K | 5~10 | 召回 10 / 展示 3 |
 | 审核鉴权 | 配置开关，无默认值 | `REVIEW_AUTH_ENABLED=false` 默认关闭 |
 | 示例数据 | 张示例/李演示 | 改为与 `seed_data.py` 一致的虚构姓名 |
+| 对话流式（v1.5） | 无 | 新增 `POST /api/chat/stream`：SSE `meta`/`delta`/`done`/`error`；`done` 在落库后发送 |
 
 ## 7. 冻结记录
 
@@ -583,6 +642,9 @@ withdrawn → pending
 - v1.2（2026-10-30）：按 `2026-10-30-decisions.md` 收口审核、提交、会话、公开过滤、JSON、Top-K、示例数据与部署相关口径；本版为第二阶段执行基线。
 - v1.3（2026-11-16）：§0 补"失败 `data` 为空"的认证例外表述、权限矩阵追加认证四接口行、§4 由范围声明转为已实现契约；评审升版记录见 `2026-11-16-schema-uplift-and-unfreeze.md`。
 - v1.4（2026-11-18）：P3-B2 业务接线；§0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态；评审升版记录见 `2026-11-18-api-md-v1.4-b2-wiring.md`（Q1 代拟，随 PR #91）。
+- v1.5（2026-11-25，P4-04）：`2026-10-30-decisions.md` D14「本期不做 SSE」按第四阶段任务需求解除，
+  限定为 `/api/chat/stream` 单一入口；§0 数据格式增设 SSE 例外、§3 新增流式行与 §3.2 事件协议。
+  升版随 P4-04 PR 提交评审；验证记录见 `docs/process/phase4/2026-11-25-p4-04-stream-evidence.md`。
 - v1.2 组内确认（2026-10-29 生效；三方签字后补，确认记录另存）：
   - [ ] 前端负责人（王愉博、汪奕成）
   - [ ] 后端负责人（杨须濡、王尧）

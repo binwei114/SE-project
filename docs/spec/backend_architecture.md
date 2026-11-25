@@ -252,3 +252,69 @@ from app.routers.auth import (
 - 启动时 `log_auth_readiness()` 只记录不含秘密的配置问题，并按能力关闭（SMTP / 验证码 key / 限流 key / 来源白名单 / 管理员凭证）；
 - 手工清理：`python -m app.db.maintenance`。
 
+## 9. 流式最终生成（2026-11-25 追加，P4-04）
+
+`POST /api/chat/stream`（契约见 `api.md` §3.2）把最终答案正文按 SSE 逐段发给浏览器。
+检索、重排、鉴权、会话写入全部复用既有实现；本节补充流式路径的事务与部署链路约定。
+
+### 9.1 模块落位
+
+| 模块 | 职责 |
+|---|---|
+| `app/routers/chat.py::chat_stream` | 端点：鉴权/频控/参数/会话校验（开流前，JSON 错误）→ 返回 `StreamingResponse` |
+| `app/routers/chat.py::_prepare_stream` | 三段短事务：提交点 A（会话）→ 提交点 B（user 消息）→ 检索（只读，结束即 rollback 释放） |
+| `app/routers/chat.py::_event_stream` | SSE 生成器：`meta → delta* → 提交点 C → done`；失败发 `error` 终止 |
+| `app/services/llm.py::stream_chat_completion` | OpenAI 兼容流式调用：解析 `data:`/`[DONE]`，只透传 `delta.content`，首 token 后不重试 |
+| `app/services/generator.py::build_generation_messages` | 生成 prompt 组装（阻塞/流式共用，两条路径上下文一致） |
+| `app/routers/chat.py::_retrieve` / `_generate` | 由 `_run_rag` 拆出：⑦–⑨ 检索与 ⑩ 阻塞生成，`POST /api/chat` 行为不变 |
+
+### 9.2 事务流程（与 `POST /api/chat` 的对照）
+
+```text
+JSON 路径：  A(会话) → B(user) → 检索 → 生成 → C(assistant+引用, 持读锁终检) → 信封
+流式路径：  A(会话) → B(user) → 检索+开流前可见性复核(短事务, rollback 释放)
+             → 生成(不持有任何数据库会话) → 断连检查
+             → 终检可见性 → C(assistant+引用) → done
+```
+
+- **生成期间不持有任何数据库会话/事务**：检索短事务在开流前结束；提交点 C 在生成结束后的新短会话内
+  执行。FastAPI 的 yield 依赖在返回 `StreamingResponse` 时即清理，因此 `chat_stream` 不注入
+  `get_db_session`，会话由 `_prepare_stream` / `_event_stream` 经 `get_session_factory()` 自开；
+- JSON 路径的终检用 `with_for_update(read=True)` 共享锁挡住生成期间的审核变更；流式路径不能在生成期间
+  持锁（会拖住审核且占用连接），改为「开流前复核 + 生成结束后复核」两次无锁检查，终检不一致即
+  `error(visibility_changed)` 终止、不落库；
+- user 消息照常先落库（提交点 B）；生成中断/失败/客户端断开时不写 assistant 行，历史中该轮只有
+  user 消息（未完成正文不写成助手回复）；
+- `done` 严格在提交点 C 之后发送；客户端收到 `done` 即可从历史读取完整正文与引用。
+
+### 9.3 降级与失败语义（与冻结降级矩阵的关系）
+
+- 未配置 LLM、或**首 token 前**生成失败：沿用矩阵降级为 Mock 拼装并按 40 字分片流式输出，
+  `done.degraded` 含 `generate`；
+- **已输出正文后**失败：`error(generation_failed)` 终止且不落库——已发出的内容无法回放，静默换内容
+  会拼出混杂的半截回复；
+- 落库失败（503 类）：`error(storage_failed)`，不假称成功；
+- 客户端断开（每段 delta 前探测 `request.is_disconnected()`）：停止生成、不落库。
+
+### 9.4 部署链路与代理配置
+
+- 响应头固定 `Cache-Control: no-store`、`Connection: keep-alive`、`X-Accel-Buffering: no`；
+- 经 nginx 反代时需对该路由**关闭响应缓冲**，否则 delta 会被攒成一整段发出（等于没做流式）：
+
+```nginx
+location /api/chat/stream {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_buffering off;            # 关键：禁用响应缓冲
+    proxy_cache off;
+    proxy_read_timeout 120s;        # 覆盖默认 60s，覆盖整次生成时长
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    chunked_transfer_encoding on;
+}
+```
+
+- 本项目部署形态（PAI-DSW 非特权容器，无 Docker/无 sudo）如未加反代层，则由 uvicorn 直接对外，
+  自身不做响应缓冲；若后续加 nginx/网关，按上表配置；
+- 验证方法与目标环境结论见 `docs/process/phase4/2026-11-25-p4-04-stream-evidence.md`
+  （目标环境复跑命令：`python scripts/verify_chat_stream.py --base-url <部署地址>`）。
+
