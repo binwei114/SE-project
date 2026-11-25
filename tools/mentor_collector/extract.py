@@ -96,9 +96,10 @@ FIELD_LABELS = {
 SECTIONS = ('description', 'research_directions', 'topics')
 OTHER_SECTIONS = (r'获奖(?:情况|记录)?|主要荣誉与获奖|荣誉(?:奖励|称号)?|教育(?:背景|经历)|科研/教育经历|工作经历|联系方式|'
                   r'办公电话|联系电话|办公地点|办公地址|电子邮箱|电子邮件|电话|邮箱|分工|课题组网站|课题组主页|实验室网站|'
-                  r'讲授课程|教学工作|研究成果(?:概况)?|程序委员会|组织委员会|学术兼职|社会兼职|'
-                  r'招生(?:信息)?|学术(?:成果|服务|论文)|论文|发表(?:论文)?|论著|代表作|代表性(?:学术论著|科研论文|论文|成果)|'
-                  r'Honou?rs|Awards|Education|Experience|Contact|Publications?|Selected (?:Papers?|Publications?)')
+                  r'讲授课程|教学工作|研究成果(?:概况)?|程序委员会|组织委员会|(?:主要)?学术(?:任职|兼职|服务)|社会兼职|'
+                  r'招生(?:信息)?|学术(?:成果|论文)|论文|发表(?:论文)?|论著|代表作|代表性(?:学术论著|科研论文|论文|成果)|'
+                  r'Honou?rs|Awards|Education|Experience|Contact|Publications?|Selected (?:Papers?|Publications?)|'
+                  r'(?:Academic|Professional) Services?')
 SECTION_HEADING = re.compile(
     '|'.join(f'(?P<{field}>{FIELD_LABELS[field]})' for field in SECTIONS)
     + f'|(?P<other>{OTHER_SECTIONS})', re.I)

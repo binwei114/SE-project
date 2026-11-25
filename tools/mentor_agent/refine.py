@@ -213,6 +213,15 @@ def _clean_cached_fields(person):
     description = person.get('description') or {}
     if description.get('value') and 'description' not in locked:
         description['value'] = objective_description(description['value']) or None
+    topics_obj = person.get('topics') or {}
+    if topics_obj.get('values') and 'topics' not in locked:
+        cleaned_topics = []
+        for raw_topic in topics_obj['values']:
+            t = re.sub(r'^\s*(?:[（(]?\d{1,2}[)）]|\d{1,2}[、.．)]\s*|[-·•]\s*)', '', (raw_topic or '').strip()).strip()
+            if not t or is_direction_stop(t) or re.match(r'^(?:主要)?学术(?:任职|兼职|服务)|^社会兼职|^(?:Senior\s+)?Program\s+Committee|^Organizing\s+Chair|^Associate\s+Editor', t, re.I):
+                break
+            cleaned_topics.append(t)
+        topics_obj['values'] = list(dict.fromkeys(cleaned_topics))
     if 'title' not in locked:
         fields.apply_title_hint(person)
 
