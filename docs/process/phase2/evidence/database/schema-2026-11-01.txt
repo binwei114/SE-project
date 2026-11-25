@@ -1,0 +1,68 @@
+﻿# 表结构 / 索引证据（P2-02）
+# 来源：docker exec se_pg_p2_02 psql -U group6 -d mentor_db（PostgreSQL 16.15 + pgvector 0.8.7）
+
+## \dt 表清单
+              List of relations
+ Schema |       Name        | Type  | Owner  
+--------+-------------------+-------+--------
+ public | alembic_version   | table | group6
+ public | mentor_embeddings | table | group6
+ public | mentors           | table | group6
+ public | messages          | table | group6
+ public | review_records    | table | group6
+ public | sessions          | table | group6
+(6 rows)
+
+
+## \di 索引清单
+                            List of relations
+ Schema |            Name            | Type  | Owner  |       Table       
+--------+----------------------------+-------+--------+-------------------
+ public | alembic_version_pkc        | index | group6 | alembic_version
+ public | idx_mentor_embeddings_hnsw | index | group6 | mentor_embeddings
+ public | idx_mentors_college        | index | group6 | mentors
+ public | idx_mentors_directions_gin | index | group6 | mentors
+ public | idx_mentors_status         | index | group6 | mentors
+ public | idx_mentors_tags_gin       | index | group6 | mentors
+ public | idx_messages_session       | index | group6 | messages
+ public | idx_review_records_mentor  | index | group6 | review_records
+ public | idx_sessions_expires       | index | group6 | sessions
+ public | pk_mentor_embeddings       | index | group6 | mentor_embeddings
+ public | pk_mentors                 | index | group6 | mentors
+ public | pk_messages                | index | group6 | messages
+ public | pk_review_records          | index | group6 | review_records
+ public | pk_sessions                | index | group6 | sessions
+(14 rows)
+
+
+## \d mentor_embeddings
+                        Table "public.mentor_embeddings"
+    Column     |           Type           | Collation | Nullable |   Default    
+---------------+--------------------------+-----------+----------+--------------
+ mentor_id     | bigint                   |           | not null | 
+ embedding     | vector(1024)             |           | not null | 
+ model         | text                     |           | not null | 
+ source_fields | text[]                   |           | not null | '{}'::text[]
+ updated_at    | timestamp with time zone |           | not null | now()
+Indexes:
+    "pk_mentor_embeddings" PRIMARY KEY, btree (mentor_id)
+    "idx_mentor_embeddings_hnsw" hnsw (embedding vector_cosine_ops)
+Foreign-key constraints:
+    "fk_mentor_embeddings_mentor_id" FOREIGN KEY (mentor_id) REFERENCES mentors(id) ON DELETE CASCADE
+
+
+## 触发器与函数
+         tgname         |                                                  pg_get_triggerdef                                                   
+------------------------+----------------------------------------------------------------------------------------------------------------------
+ trg_mentors_updated_at | CREATE TRIGGER trg_mentors_updated_at BEFORE UPDATE ON public.mentors FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+(1 row)
+
+
+## 行数
+         t         | count 
+-------------------+-------
+ mentors           |    13
+ mentor_embeddings |    13
+ review_records    |     0
+(3 rows)
+

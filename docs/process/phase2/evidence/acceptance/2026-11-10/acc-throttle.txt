@@ -1,0 +1,9 @@
+=== 6. 429 / 503 临时实例 ===
+req1 HTTP=200
+req2 HTTP=200
+req3 HTTP=200
+req4 HTTP=429
+req5 HTTP=429
+chat HTTP=503
+{"code":503,"message":"数据库不可用","data":{"status":"degraded","database":"unavailable"}}
+10

@@ -1,0 +1,8 @@
+=== A6 现场（TCP 连接）===
+PostgreSQL 16.4 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+0.8.0
+[1,2,3]
+approved|13
+withdrawn|1
+13
+{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}

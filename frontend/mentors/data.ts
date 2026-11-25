@@ -1,3 +1,7 @@
+// 【仅前端使用的纯测试数据】本文件中的 mentors 数组只服务于 src/api/mockChat.ts 的
+// 离线对话兜底（显式设置 VITE_CHAT_MOCK=true 时启用），页面展示数据一律以后端
+// GET /api/mentors 为准。其内容与后端 demo/backend/app/data/seed_data.py 重复，
+// 修改时需两边手动同步。colleges / directions / directionGroups 为浏览页导航分类。
 // 单位名称参考北京大学官方院系列表；人物及归属均为虚构 UI 示例。
 export const colleges = [
   { id: 'computer', name: '计算机学院' },
@@ -57,6 +61,13 @@ export const mentors: Mentor[] = [
   { id: 'jiang-ning', name: '江宁', title: '助理教授', collegeId: 'interdisciplinary', tags: ['人机交互', '可视化', '交互设计'],
     intro: '研究人如何借助交互工具理解复杂信息，关注数据可视化与交互系统的设计和实验评估。',
     topics: ['科研文献的交互可视化', '探索式数据分析工具'], papers: [{ title: '面向文献探索的交互可视化工具（示例）', year: 2026 }] },
+  { id: 'qin-lang', name: '秦朗', title: '教授', collegeId: 'computer', tags: ['体系结构', '硬件加速', '存算一体'],
+    intro: '研究面向大模型推理的硬件加速结构，关注计算与存储之间的数据搬移开销，欢迎修过计算机组成原理、对硬件设计有兴趣的学生联系。',
+    topics: ['面向大模型推理的存算一体加速器结构', '近存计算中的数据流调度优化'],
+    papers: [{ title: '面向大模型推理的存算一体加速结构（示例）', year: 2026 }, { title: '近存计算的数据流调度优化（示例）', year: 2025 }] },
+  { id: 'ji-yuan', name: '季远', title: '副教授', collegeId: 'computer', tags: ['体系结构', '并行计算'],
+    intro: '研究多核与众核处理器的体系结构，关注缓存一致性与片上互连的性能瓶颈。',
+    topics: ['多核处理器的缓存一致性协议', '片上网络的拥塞控制'], papers: [{ title: '众核处理器缓存一致性协议研究（示例）', year: 2025 }] },
 ]
 
 // 二级领域沿用 Berkeley EECS；五个导航组为本项目归并，每个领域只出现一次。
@@ -65,7 +76,7 @@ export const directions = [
   { id: 'robotics', name: '控制、智能系统与机器人', mentorIds: ['lu-xing'] },
   { id: 'graphics', name: '计算机图形学', mentorIds: ['jiang-ning'] },
   { id: 'hci', name: '人机交互', mentorIds: ['jiang-ning'] },
-  { id: 'architecture', name: '计算机体系结构与工程', mentorIds: [] },
+  { id: 'architecture', name: '计算机体系结构与工程', mentorIds: ['qin-lang', 'ji-yuan'] },
   { id: 'cps', name: '信息物理系统与设计自动化', mentorIds: [] },
   { id: 'databases', name: '数据库管理系统', mentorIds: ['xu-qing'] },
   { id: 'systems', name: '操作系统与网络', mentorIds: ['lin-zhiyuan', 'xu-qing'] },

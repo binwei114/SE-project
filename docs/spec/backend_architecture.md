@@ -1,0 +1,254 @@
+# 后端架构说明
+
+> 版本：v0.6（2026-10-30：部署环境改为 PAI-DSW x86_64 非特权容器，确定用户态源码编译 PostgreSQL 16 + pgvector；补审核/会话/embedding 模块；Top-K 改为召回 10/展示 3；2026-10-29 组内确认 embedding 1024 维 + OpenAI 兼容、频控用内存计数）
+> 历史：v0.5（2026-10-29 更新遗留项）；v0.4（2026-10-28 数据库选型结论）；v0.3（第二阶段 RAG 细化）；v0.2（第一阶段选型结论）。
+> 2026-11-01 追加：§2 目录树按落地文件补齐 `app/db/` 与 `migrations/`，新增 §7「数据层实现」。**仅记录实现，不改动 §1–§6 的既有结论**；待组内评审后再决定是否升版本号。
+
+## 1. 技术选型
+
+**结论（已确定）：Python + FastAPI。** 第一阶段接口与 demo 均按此实现（`backend/`，依赖见 `backend/requirements.txt`）。
+
+选型理由：
+
+- 上手快、开发速度快，与课程阶段节奏匹配；
+- 自动生成 Swagger 交互文档（`/docs`），便于验收与前后端联调；
+- LLM / embedding / 向量检索（pgvector）生态为一等公民，RAG 是核心功能；
+- 代码已按 FastAPI 落地，并通过第一阶段 demo（`GET /test/hello`、`GET /api/mentors`、`POST /api/chat`）验证；
+- 最终服务器无 Java，Spring Boot 备选不再适用。
+
+数据库（已确定）：PostgreSQL 16 + pgvector——结构化存储与向量检索合一。
+
+LLM 方案（已确定）：调用现有大模型 API + RAG，不做微调。第一阶段接入 **DeepSeek V4.1 Flash**（模型名 `deepseek-flash`，OpenAI 兼容接口，`https://api.deepseek.com`）；未配置 key 或调用失败时自动降级为 mock 生成。
+
+Embedding（已定，2026-10-29）：**1024 维 + OpenAI 兼容接口**；provider 与 key 由后端在 `.env` 配置；如实际维度不同，首次建库前同步修改 `database_schema.md` 与 `EMBEDDING_DIM`。
+
+## 2. 模块划分
+
+```text
+backend/
+├── app/
+│   ├── main.py              # FastAPI 入口、CORS、异常处理注册
+│   ├── dependencies.py      # 依赖注入
+│   ├── core/
+│   │   ├── config.py        # 环境变量（LLM/EMBEDDING/DATABASE/开关）
+│   │   └── errors.py        # 统一信封与异常处理
+│   ├── routers/
+│   │   ├── health.py        # /test/hello
+│   │   ├── mentors.py       # GET/POST /api/mentors
+│   │   ├── review.py        # /api/review/**（本期只做 API）
+│   │   └── chat.py          # POST /api/chat
+│   ├── models/              # Pydantic 请求/响应模型
+│   ├── services/
+│   │   ├── conversation.py  # 会话/消息、TTL
+│   │   ├── query_rewriter.py# 多轮上下文总结
+│   │   ├── retriever.py     # 关键词/向量检索
+│   │   ├── reranker.py      # LLM 重排 + 模板理由降级
+│   │   ├── embedding.py     # embedding API 封装
+│   │   └── generator.py     # LLM/mock 生成
+│   ├── data/
+│   │   ├── seed_data.py     # 13 位虚构导师
+│   │   └── vector_store.py  # pgvector 封装（含内存回退）
+│   └── db/                  # 数据层（唯一连接入口）
+│       ├── base.py          # 声明基类 + 约束命名规则
+│       ├── models.py        # 5 张表 ORM 模型
+│       ├── session.py       # 引擎 / 会话 / 事务边界
+│       ├── health.py        # 连接与结构探测
+│       ├── seed.py          # 种子导入（幂等）
+│       ├── preflight.py     # 目标机预检 CLI
+│       └── selfcheck.py     # 数据层自检 CLI
+├── migrations/              # Alembic（env.py + versions/20261101_0001_init.py）
+├── alembic.ini              # 纯 ASCII，连接串由 env.py 注入
+├── tests/                   # pytest（chat 会话/编排；2026-11-02 新增，见 §5）
+├── requirements.txt
+└── .env.example
+```
+
+> 实际实现按上表逐步落位：`db/`、`migrations/`、`services/embedding.py`、`data/vector_store.py` 已落地（P2-02）；`services/conversation.py` 与 `routers/chat.py` 的会话/频控/信封/持久化已落地（P2-06）；`query_rewriter.py`、`reranker.py`、`review.py` 待接入。旧 `services/retriever.py` 的 `VectorRetriever` 占位由 pgvector 实现替换。
+
+## 3. RAG 流程
+
+> 完整分步设计见 `docs/spec/phase2/backend_RAG开发计划.md` v1.1；本节省略细节。
+
+### 3.1 管线总览
+
+```text
+① 会话上下文管理         按后端签发的 session_id 读取/追加多轮消息
+② LLM 上下文总结         压缩多轮为 intent_summary / constraints / search_query
+③ 查询向量化             对 search_query（降级时为原始 message）生成 embedding
+④ 向量检索                pgvector 召回 K=10 候选
+⑤ LLM 重排序              只从候选内精筛，输出 mentor_id + reason；最终展示 3 条
+⑥ 格式化输出              组装 reply + references，按统一信封返回
+```
+
+配套：条目 approve 时，将检索文本（研究方向 + 课题 + 标签 + 简介 + 论文标题）生成 embedding 写入 pgvector；失败记 `embedding_status=failed`，不改变审核结论，后台重试。
+
+### 3.2 相对 v0.2 的变更点
+
+| 变更 | 内容 | 类型 |
+|---|---|---|
+| 1 | 用户问题先经“多轮上下文 → LLM 总结”得到检索意图 | 修改 |
+| 2 | 向量 Top-K 作为候选，再经 LLM 重排序精筛 | 修改 |
+| 3 | `session_id` 改为后端签发，会话/消息落 PostgreSQL | 修改 |
+| 4 | `references` 增加 `reason` | 新增 |
+| 5 | Top-K 固定为召回 10 / 展示 3 | 修改 |
+
+### 3.3 降级原则
+
+各层 LLM / embedding 不可用或未配置 key 时逐层降级（总结退化为原始 message、向量检索退化为关键词匹配、重排序退化为距离排序 + 模板理由、生成退化为 mock 拼装），**响应结构均不变**；检索不到时 `no_relevant_info: true`，不允许编造。降级总表见 RAG 计划第 5 节。
+- 频控：进程内内存计数（单实例课程演示够用），阈值走配置；本期不引入 Redis/DB 计数。
+
+## 4. 部署
+
+- **目标环境（已确认，2026-10-29）**：阿里云 PAI-DSW 非特权容器；Ubuntu 24.04.2 LTS；`x86_64`；内核 5.10；无 Docker / docker-in-docker；无 `sudo`；无系统 PostgreSQL；有 Python 3.12、gcc 13.3、make 4.3、cmake 3.26、git、curl/wget。
+- **结论**：不使用 `docker compose`，也不存在 pgvector 多架构镜像问题；采用**用户态源码编译 PostgreSQL 16 + pgvector**，或外部托管 PostgreSQL。
+- **安装位置**：`$HOME/pgsql`（安装目录）、`$HOME/pgdata`（数据目录）、端口 `55432`；本地 `trust` 认证，仅监听 `127.0.0.1`。
+- **启动**：`pg_ctl` + `uvicorn` 后台运行；容器无 systemd，需用 `nohup`/`tmux` 或启动脚本。数据目录不要默认放 `/mnt/data`（OSS 挂载未必支持 PostgreSQL 的锁/fsync）。
+- **脚本**：`scripts/bootstrap_pg.sh`（下载/编译/初始化/启动/建库/`CREATE EXTENSION vector`）。
+- **验收证据**：`SELECT version();`、`CREATE EXTENSION vector;`、`SELECT '[1,2,3]'::vector;`、后端连接成功、`GET /api/mentors` 与 `POST /api/chat` 日志/截图。详见阶段二验收 A6。
+- **风险**：PAI-DSW 端口/公网访问方式待确认；如只能 SSH 隧道，课堂演示前定好访问方式。容器重启后 `$HOME/pgdata` 可能丢失，需接受“重灌种子”或使用持久盘。
+- 密钥与配置通过环境变量注入，仓库只保留示例文件（`.env.example`）。
+
+## 5. 测试
+
+**约定使用 pytest 编写后端接口测试**（随 FastAPI 方案确定）。接口调试可使用 `httpx` / FastAPI `TestClient`。
+
+本期至少覆盖：
+
+- `GET /api/mentors` 公开过滤、筛选、分页；
+- `POST /api/mentors` 成功/必填/受控词表/URL 校验；
+- review 状态机：pending→approved/rejected、approved→withdrawn、withdrawn→pending、409/幂等；
+- `POST /api/chat`：单轮/多轮、410、无结果、`reason`、降级；
+- 统一信封与错误码。
+
+> 已落地：`backend/tests/`（pytest）覆盖 `POST /api/chat` 的会话创建/续用、410、输入错误、429 与 503；其余接口随接线补。2026-11-02 起 `python -m pytest tests` 可在 `backend/` 下直接运行（数据库不可用时自动 skip）。
+
+## 6. 与前端/契约的对应
+
+- 接口契约：`docs/spec/api.md` v1.3；
+- 数据表：`docs/spec/database_schema.md`；
+- 模型与顺序：`docs/spec/phase2/analysis_models.md`；
+- 页面/状态：`docs/spec/frontend_architecture.md` v0.4。
+
+## 7. 数据层实现（2026-11-01 追加，P2-02）
+
+> 本节记录实现落地，**不改动 §1–§6 的结论**；表结构权威来源仍是 `database_schema.md`，ORM 细节见 `docs/spec/ORM.md`。
+
+### 7.1 进程拓扑
+
+数据层在**后端进程内**：`app/db/` 直接持有 `asyncpg` 连接池并访问 PostgreSQL 16 + pgvector，不引入独立数据库服务进程，也不存在第二个连接体系。
+
+```text
+FastAPI 进程
+├── app/routers/**            HTTP 入口（本任务未接线，见 7.5）
+├── app/services/embedding.py embedding provider（配置驱动，可降级）
+├── app/data/vector_store.py  pgvector 读写（含内存回退）
+└── app/db/                   唯一连接入口
+    ├── session.py            create_async_engine + async_sessionmaker
+    └── models.py             ORM（Base.metadata 供 Alembic 使用）
+        ↕ asyncpg
+  PostgreSQL 16 + pgvector（目标机：用户态 $HOME/pgsql，端口 55432）
+```
+
+### 7.2 会话与事务
+
+- 获取方式：`session_scope()`（脚本/服务层，自动提交/回滚）与 `get_db_session()`（FastAPI 依赖，不自动提交）；
+- 其余模块**不得**自行 `create_engine`；
+- `commit` 由业务层掌握：FastAPI 的 yield 依赖清理在响应之后，依赖里提交会产生“提交晚于响应”的竞态；
+- 连接池参数走配置（`DB_POOL_SIZE`、`DB_MAX_OVERFLOW`、`pool_pre_ping`、`pool_recycle`）。
+
+### 7.3 迁移与种子
+
+| 项 | 约定 |
+|---|---|
+| 迁移工具 | Alembic，初始迁移 `20261101_0001_init`（扩展、5 表、CHECK、GIN/HNSW 索引、`updated_at` 触发器） |
+| 引擎复用 | `migrations/env.py` 直接使用 `app/db/session.py::get_engine()`，连接池与 `DB_CONNECT_TIMEOUT_SECONDS` 与运行时一致（避免迁移另建一套连接配置） |
+| 连接串来源 | `migrations/env.py` 从 `app.core.config` 注入，`alembic.ini` 保持纯 ASCII 且不含 URL |
+| 向量维度 | 迁移写死 `vector(1024)`；ORM 读 `EMBEDDING_DIM`；预检比对两者 |
+| 种子 | `python -m app.db.seed`，固定 id 1–13 的 upsert（可重复执行）+ `setval` 同步序列 |
+| 种子与 embedding | 已配置 provider：导入后批量生成向量并置 `embedding_status='ready'`；未配置：保持 `not_applicable`，RAG 走关键词降级；调用失败：置 `failed`，不回滚审核结论 |
+
+### 7.4 Embedding provider 配置
+
+`EMBEDDING_PROVIDER` 统一决定实现：`openai`（OpenAI 兼容 `/embeddings`，维度取 `EMBEDDING_DIM`，需 `EMBEDDING_API_BASE/MODEL/KEY`）、`mock`（本地确定性向量，仅离线冒烟/验收）、`none`（关闭）。provider 不可用时 `available=False`，上层降级，**响应结构不变**。返回维度与 `EMBEDDING_DIM` 不符直接抛错，避免写入错误维度。
+
+### 7.5 本任务边界与后续接线
+
+- 已完成：`app/db/**`、`app/services/embedding.py`、`app/data/vector_store.py`、`migrations/**`；
+- 已完成（P2-06）：`app/services/conversation.py`（会话/消息/截断）、`routers/chat.py`（会话签发与续期、按 IP 频控、上下文、持久化、信封）；**RAG ⑦–⑩ 步空出**，`routers/chat.py::_rag_placeholder` 固定返回“知识库中暂无相关信息”；
+- **已接线（PR #51 集成）**：`app/routers/mentors.py`、`review.py` 走共享数据库会话；`services/query_rewriter.py`、`reranker.py` 已实现并接入对话编排；向量检索经 `app/data/vector_store.py`；`USE_SEED_DATA=true` 仅保留浏览接口的内存示例回退（默认 false）；
+- 接线时约定：公开列表/详情只查 `status='approved'`；检索先 JOIN `mentors` 过滤状态再返回引用；DB 不可用返回 503（`api.md` §1.4 降级约定）。
+
+### 7.6 验证入口
+
+| 命令（backend/ 下） | 用途 |
+|---|---|
+| `python -m app.db.preflight` | 目标机 PostgreSQL/pgvector/表/索引/维度/迁移版本/序列预检，`--out` 写证据 |
+| `python -m app.db.selfcheck` | 数据层自检：表行数、序列、向量检索 TOP-3、会话链路、提交事务 |
+| `alembic upgrade head` / `downgrade base` | 建表与回滚 |
+| `python -m app.db.seed` | 导入 13 位虚构导师（幂等） |
+
+复跑证据：`docs/process/phase2/evidence/database/`；复跑步骤：`docs/process/phase2/2026-11-01-p2-02-db-acceptance.md`；方法与查询写法：`docs/spec/db_usage.md`。
+
+## 8. 认证模块（2026-11-14 追加，P3-B1）
+
+> 契约权威来源：`docs/spec/phase3/auth_contract.md`；交付与回退说明：`docs/spec/phase3/backend_auth_b1.md`。本节记录实现落位，**不改动 §1–§7 的结论**。
+
+### 8.1 模块落位
+
+```text
+app/
+├── routers/auth.py          # 四个认证接口 + SMTP 客户端 + 限流 + 清理 + B2 身份入口
+├── core/config.py           # AUTH_*/SMTP_* 配置（附录 A.1.1 默认值）
+├── core/errors.py           # ApiError（429/503 需携带 data.retry_after_seconds）
+├── db/models.py             # users / auth_sessions / auth_email_codes /
+│                            # auth_email_states / auth_rate_counters；sessions.user_id
+└── db/maintenance.py        # 维护周期内追加认证数据清理（prune_auth_records）
+migrations/versions/20261114_0002_auth.py
+```
+
+为控制文件数量，认证相关实现集中在一个路由模块内：接口、SMTP 发送、限流与验证码事务、身份解析、清理函数与配置就绪检查都在 `app/routers/auth.py`。
+
+### 8.2 数据模型
+
+| 表 | 作用 | 关键约束 |
+|---|---|---|
+| `users` | 登录用户，邮箱为唯一身份键 | `email` 唯一 + `CHECK email = lower(btrim(email))` |
+| `auth_sessions` | 登录记录（只存 SHA-256 摘要） | `token_hash` 唯一；`expires_at`/`user_id` 索引；`revoked_at` 支持服务端撤销 |
+| `auth_email_codes` | 验证码（只存 HMAC-SHA256 摘要） | `status ∈ {sending, active, consumed, invalidated, failed}`；`failed_attempts >= 0` |
+| `auth_email_states` | 同邮箱发送/消费的串行协调点 | `email` 主键；`latest_code_id` 指向最新码（`ON DELETE SET NULL`） |
+| `auth_rate_counters` | 固定整点小时窗口计数 | 复合主键 `(scope, subject_key, window_start)`；`scope ∈ {email_send, ip_send}` |
+| `sessions.user_id` | AI 对话归属 | 可空（历史匿名对话保持 NULL，不可认领）；`ON DELETE RESTRICT` |
+
+### 8.3 事务边界
+
+- 身份读取（`/me`、业务鉴权）用**独立短会话/短事务**，不把 ORM 对象或未结束事务交给业务仓储；业务仍走 `get_db_session()`，`MentorRepository.list()/detail()` 的 `REPEATABLE READ` 不受影响；
+- 发送受理（计数 + 旧码作废 + 新码登记）在一个短事务内提交，SMTP 在事务之外执行，随后条件激活同一枚 `sending` 码；
+- 登录把“消费验证码 + 建号/取号 + 撤销本浏览器旧凭证 + 签发新登录记录”合并为一次成功事务；验证码错误分支先提交错误次数再返回 400；
+- 退出撤销有明确提交点，失败返回 503 不假称成功。
+
+### 8.4 并发、限流与幂等
+
+- 加锁顺序固定：`IP 小时计数行 → 邮箱协调行 → 邮箱小时计数行 → 最新验证码行`（登录只锁后两者），并发同码至多成功一次；等待锁期间跨越小时边界时按新华窗重取计数（最多 3 次）；
+- 计数与锁全部在 PostgreSQL（重启不丢、多进程共享），不复用 `app/dependencies.py` 的进程内频控；
+- 来源 IP 直接取连接对端，**部署需 `uvicorn --no-proxy-headers`**，不信任客户端自报转发头；
+- 登出幂等：无 Cookie、凭证无效/过期/已撤销一律 200 并清 Cookie；只有数据库不可用才 503。
+
+### 8.5 B2 复用入口
+
+```python
+from app.routers.auth import (
+    Identity,            # 不可变身份值：user_id / email / display_name / expires_at
+    require_identity,    # 受保护接口依赖：无有效登录 → 401
+    optional_identity,   # 公开接口依赖：游客为 None
+    actor_key,           # 内部操作者标识 "user:<UUID>"（写 created_by / reviewer）
+)
+```
+
+`resolve_identity(request)` 保留原始三态（无/无效 → `None`；配置或数据库故障 → 503），供需要区分“游客”和“无法确认身份”的场景使用。
+
+### 8.6 清理与配置就绪
+
+- 清理接入既有维护周期（`start_cleanup_task`，任务创建后立即执行一次）：过期 `sending` → `failed`；验证码/登录记录过期 24 小时后删除（先清 `latest_code_id` 引用）；计数窗口结束后 1 小时以上删除；邮箱协调行 24 小时无受理且无可用码删除；不删除用户；
+- 启动时 `log_auth_readiness()` 只记录不含秘密的配置问题，并按能力关闭（SMTP / 验证码 key / 限流 key / 来源白名单 / 管理员凭证）；
+- 手工清理：`python -m app.db.maintenance`。
+

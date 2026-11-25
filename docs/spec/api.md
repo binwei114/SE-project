@@ -1,0 +1,631 @@
+# 接口文档
+
+> 版本：v1.4（2026-11-18：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；本版在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态）
+> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为当前实现依据。
+> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话，以及文末冻结记录（v1.2 冻结；v1.3 对 §0 的改动、v1.4 对 §0–§3 的 P3-B2 业务接线改动均经评审升版）。
+> 第 4 节用户与认证：v1.2 时仅声明范围（未冻结），随 v1.3 写入实现契约（2026-11-14 PR #88 落地）；第 5 节收藏与对比仍为范围声明，随迭代二补充。
+> 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
+> v1.4 变更（2026-11-18，P3-B2 业务接线，经评审升版）：§0 权限矩阵更新 AI 对话/提交/审核三行、§0 审核开关改为 Cookie + `X-Admin-Token` 双凭证鉴权、§1/§2/§3 补服务端提交者与会话归属规则、§4 实现状态更新。契约权威来源 `docs/spec/phase3/auth_contract.md`。
+
+## 0. 通用约定
+
+- 风格：REST，HTTP 方法表意（GET 查询 / POST 创建 / PUT·PATCH 修改 / DELETE 删除）。
+- 数据格式：请求与响应均为 JSON；本期不提供 SSE 流式响应。
+- **路径不含尾斜杠**：所有接口路径以不带尾斜杠的形式定义与调用（如 `/api/chat` 而非 `/api/chat/`）；服务端不得依赖 307 重定向处理带斜杠请求。
+- **统一响应信封**：除 `/test/hello` 外，所有接口的响应体统一为：
+
+```json
+{ "code": 0, "message": "ok", "data": { } }
+```
+
+  - `code`：整数。`0` 表示成功；非 0 表示失败，**与 HTTP 状态码一致**（如 400、404、409、410、429、500）。
+  - `message`：字符串。成功时为 `"ok"`；失败时为**可读的中文原因**，前端应直接展示给用户。
+  - `data`：成功时的业务数据；失败时为 `{}`。**例外（v1.3 补）**：认证发送限流 429 与"已受理且等待时间可确定"的 SMTP 503 必须返回 `data.retry_after_seconds`（429 同时返回 `Retry-After` 响应头，与正文一致）；细节见 §4.1 与 `docs/spec/phase3/auth_contract.md` §3.1。
+
+- **错误格式**：参数非法、资源不存在、状态冲突、会话过期、频控等失败场景，HTTP 状态码使用对应的 4xx/5xx，**响应体必须是上述信封**（`code != 0`，`message` 给出原因）。不允许返回框架默认的错误结构。
+- **权限矩阵**（本期）：
+
+| 能力 | 接口 | 本期权限 | 目标态 |
+|---|---|---|---|
+| 浏览/筛选/详情 | `GET /api/mentors`、`GET /api/mentors/{id}` | 公开 | 公开 |
+| AI 对话 | `POST /api/chat` | **有效登录**（401）；仅创建/继续本人对话（他人/旧匿名会话 403，自己的失效会话 410） | 登录用户 |
+| 提交条目 | `POST /api/mentors` | **有效登录**（401）+ 宽松频控；服务端记录提交者 | 登录用户 |
+| 审核 | `/api/review/**` | **有效登录 Cookie + `X-Admin-Token` 双凭证**（游客 401；仅 Cookie 403） | 管理员 |
+| 收藏/对比 | 第 5 节 | 本期不实现 | 迭代二 |
+| 认证（发送验证码/登录/退出/当前用户） | 第 4 节四个接口 | 公开，须来源校验 | 公开，须来源校验 |
+
+> 注（2026-11-18，v1.4）：认证接口已落地（见第 4 节）；P3-B2 已完成业务接线，AI 对话、提交、审核三行已按实际行为更新（评审升版记录见 §7 冻结记录）。
+
+- **审核鉴权（v1.4 起）**：对结构合法请求按顺序校验——有效登录 Cookie（无 Cookie 返回 401，即使携带正确管理员凭证）→ POST 来源校验（403）→ `ADMIN_TOKEN` 配置就绪（缺失时审核关闭：无登录 401，有登录 503"审核服务暂时不可用"）→ `X-Admin-Token` 常量时间比较（缺失或错误 403"无审核权限"）→ 资源存在性（404）→ 本人限制（403，先于幂等返回）→ 原状态机。
+  - `REVIEW_AUTH_ENABLED` 已废弃：**任何取值都执行双凭证校验**，匿名审核旁路已消除；
+  - 审核操作者始终取自 Cookie 对应用户，记为内部标识 `user:<UUID>`，不回退固定 `admin`；
+  - 禁止审核本人提交（approve/reject/withdraw/restore 四种操作 403"不能审核本人提交的资料"），允许管理员查看本人条目；
+  - `ADMIN_TOKEN` 由服务端维护、只在本机 `.env` 配置，不入库；POST 来源校验规则同第 4.3 节。
+- **频控**：提交与对话接口按 IP 做宽松频控，本期使用单实例进程内计数；阈值由配置项控制（`SUBMIT_RATE_LIMIT_PER_MINUTE`、`CHAT_RATE_LIMIT_PER_MINUTE`）；超过阈值返回 429，`message` 报出上限。本期不把具体数值写死进契约。
+- **时间**：所有时间字段为 ISO 8601 字符串；服务端存 UTC，前端按 Asia/Shanghai 展示。
+- 课程 demo 接口（信封规则的**唯一例外**）：`GET /test/hello` 直接返回
+
+```json
+{ "message": "hello world" }
+```
+
+## 1. 导师知识库（F2/F3）
+
+| 方法 | 路径 | 描述 | 权限 |
+|---|---|---|---|
+| GET | `/api/mentors` | 分页列出**已发布**导师条目，支持按学院、研究方向、标签筛选 | 公开 |
+| GET | `/api/mentors/{id}` | 已发布导师条目详情 | 公开 |
+| POST | `/api/mentors` | 提交新导师条目（含外部链接导入），进入待审核队列 | 登录用户 + 频控 |
+
+> **可见性总则**：公开列表、公开详情、AI 检索与引用只认 `status="approved"`；`pending`、`rejected`、`withdrawn` 对公众一律 404，不泄露存在性。管理员通过审核接口查看非公开条目。
+
+### 1.1 导师条目字段
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | 整数 | 导师条目主键；前后端、URL、引用出处统一使用数字 id |
+| `name` | 字符串 | 姓名（示例数据必须为虚构人物） |
+| `title` | 字符串 | 职称 |
+| `college` | 字符串 | 学院 |
+| `major` | 字符串 | 专业；可为空字符串 |
+| `research_directions` | 字符串数组 | 研究方向；使用受控词表 |
+| `topics` | 字符串数组 | 课题内容 |
+| `description` | 字符串 | 导师/课题组简介（自由文本，只允许客观、可核实信息） |
+| `homepage_url` | 字符串 | 学术主页链接；示例数据使用保留域名 example.com |
+| `papers` | 对象数组 | 论文，`{ "title": 字符串, "url": 字符串 }` |
+| `tags` | 字符串数组 | 标签；自由值，筛选时精确匹配 |
+| `status` | 字符串 | `pending` / `approved` / `rejected` / `withdrawn` |
+| `created_by` | 字符串 | 提交者内部标识；新提交为 `user:<UUID>`（服务端身份，客户端自报无效），种子数据为 `"seed"`，旧匿名提交保留 `"anonymous"`；不返回邮箱或显示名 |
+| `created_at` / `updated_at` | 字符串（ISO 8601） | 创建/更新时间 |
+| `source_url` | 字符串，可选 | F4 外部链接导入时的来源主页；**服务端只存不抓取** |
+
+管理员查看单条时，额外返回：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `embedding_status` | 字符串 | `not_applicable` / `pending` / `ready` / `failed`；非 `approved` 为 `not_applicable` |
+| `review_records` | 对象数组 | 历次审核记录，见 2.7；仅 `GET /api/review/{id}` 返回 |
+
+### 1.2 `GET /api/mentors`
+
+查询参数（均可选）：
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `page` | 整数 | 1 | 页码，从 1 开始；小于 1 返回 400 |
+| `page_size` | 整数 | 20 | 每页条数，1–100；越界返回 400 |
+| `college` | 字符串 | — | 按学院筛选，**包含匹配** |
+| `research_direction` | 字符串 | — | 按研究方向筛选，**精确匹配**；可重复传参表示多选 |
+| `tag` | 字符串 | — | 按标签筛选，**精确匹配**；可重复传参表示多选 |
+
+匹配语义：
+
+- 不同维度之间取**交集**（如 `college` 与 `research_direction` 同时满足）；
+- 同一维度多个值取**并集**（任一命中）；
+- 只返回 `status="approved"`；默认按 `id` 升序。
+
+响应（HTTP 200）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "items": [
+      {
+        "id": 12,
+        "name": "秦朗",
+        "title": "教授",
+        "college": "计算机学院",
+        "major": "",
+        "research_directions": ["计算机体系结构与工程"],
+        "topics": ["面向大模型推理的存算一体加速器结构", "近存计算中的数据流调度优化"],
+        "description": "研究面向大模型推理的硬件加速结构，关注计算与存储之间的数据搬移开销。",
+        "homepage_url": "https://example.com/~qin-lang",
+        "papers": [
+          { "title": "面向大模型推理的存算一体加速结构（示例）", "url": "https://example.com/papers/12" }
+        ],
+        "tags": ["体系结构", "硬件加速", "存算一体"],
+        "status": "approved",
+        "created_by": "seed",
+        "created_at": "2026-10-01T00:00:00Z",
+        "updated_at": "2026-10-01T00:00:00Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 20
+  }
+}
+```
+
+- 无匹配：`items: []`、`total: 0`，HTTP 200。
+- 参数非法：HTTP 400，信封 `{ "code": 400, "message": "page_size 必须在 1–100 之间", "data": {} }`。
+
+### 1.3 `GET /api/mentors/{id}`
+
+- 路径参数 `id`：数字 id。
+- 成功（HTTP 200）：`data` 为完整导师条目对象（字段同 1.1，不含 `review_records`）。
+- 非 `approved` 或不存在：HTTP 404，信封 `{ "code": 404, "message": "导师条目不存在", "data": {} }`。
+
+### 1.4 `POST /api/mentors` 提交导师条目
+
+> 提交即写入 `mentors` 表（`status="pending"`），但不发布、不建索引；审核通过后才对公开查询可见并写入 pgvector。
+
+请求：
+
+```json
+POST /api/mentors
+Content-Type: application/json
+
+{
+  "name": "示例导师",
+  "title": "副教授",
+  "college": "信息科学技术学院",
+  "major": "计算机科学与技术",
+  "research_directions": ["人工智能"],
+  "topics": ["检索增强生成"],
+  "description": "课题组简介（客观信息，可含招生情况与进组要求）",
+  "homepage_url": "https://example.com/~example",
+  "papers": [
+    { "title": "论文标题（虚构示例）", "url": "https://example.com/papers/example" }
+  ],
+  "tags": ["NLP", "组内有本科生科研项目"],
+  "source_url": "https://faculty.example.edu/profile"
+}
+```
+
+字段约定：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `name` | 是 | 去首尾空白后不得为空；长度 ≤ 100 |
+| `title` | 是 | 职称；长度 ≤ 50 |
+| `college` | 是 | 学院；长度 ≤ 100 |
+| `major` | 否 | 专业；长度 ≤ 100 |
+| `research_directions` | 是 | 字符串数组，至少 1 项；每项长度 ≤ 50；受控词表校验 |
+| `topics` | 否 | 字符串数组；每项长度 ≤ 200 |
+| `description` | 否 | 自由文本；长度 ≤ 2000；禁止主观评价 |
+| `homepage_url` | 否 | URL 格式校验 |
+| `papers` | 否 | 对象数组；`title` 必填，`url` 必填且 URL 格式 |
+| `tags` | 否 | 字符串数组；每项长度 ≤ 50 |
+| `source_url` | 否 | URL 格式校验；只存不抓取 |
+
+服务端处理：
+
+- 请求体中的 `id`、`status`、`created_by`、`created_at`、`updated_at` 为服务端管理字段，即使传入也忽略；
+- 自动填充 `status="pending"`、`created_at`/`updated_at`（服务端时间）；`created_by` 与提交审计 `reviewer` 均取服务端当前用户（`user:<UUID>`），请求体中的 `created_by`、`status`、`role` 等字段即使传入也忽略；
+- 生成数字 `id`；同一事务内写入 `mentors` 与一条 `review_records`（`decision="submit"`，`previous_status=null`），用于审核历史；
+- 不做网页抓取；`source_url` 仅留痕。
+
+响应（HTTP 201；客户端同时接受 200）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": 14,
+    "status": "pending",
+    "message": "已提交，等待审核"
+  }
+}
+```
+
+错误情形：
+
+| HTTP | `message` 示例 | 触发条件 |
+|---|---|---|
+| 400 | `name 不能为空` | 必填字段缺失/空白 |
+| 400 | `research_directions 至少需要 1 项` | 数组为空 |
+| 400 | `research_directions 包含未收录的方向` | 受控词表校验失败 |
+| 400 | `homepage_url 格式不合法` | URL 格式失败 |
+| 400 | `description 超过 2000 字上限` | 长度超限 |
+| 422 | `字段类型不正确` | 类型不符（如 `papers` 不是数组） |
+| 429 | `提交过于频繁，请稍后再试` | 超过提交频控 |
+
+降级约定：第一阶段无用户体系时，`created_by` 固定 `"anonymous"`；接口形状不变。数据库不可用时，提交接口返回 503，不静默丢数据。
+
+### 1.5 初始受控词表（`research_directions`）
+
+本期使用与种子数据一致的方向词表；新增方向由管理员维护，不在前端自由输入：
+
+| # | 方向 |
+|---|---|
+| 1 | 生物系统与计算生物学 |
+| 2 | 信息、数据、网络与通信科学 |
+| 3 | 信号处理 |
+| 4 | 集成电路 |
+| 5 | 程序设计系统 |
+| 6 | 人工智能 |
+| 7 | 控制、智能系统与机器人 |
+| 8 | 操作系统与网络 |
+| 9 | 数据库管理系统 |
+| 10 | 安全 |
+| 11 | 理论 |
+| 12 | 计算机图形学 |
+| 13 | 人机交互 |
+| 14 | 计算机体系结构与工程 |
+
+- 方向词表在 backend 实现时落为常量模块（或数据库 `directions` 表），前端从 `GET /api/mentors` 的返回中收集现有方向作为筛选选项；
+- `tags` 仍为自由值，但筛选时精确匹配；
+- 新增/改名方向须同时更新词表与已有序目，属于迭代一数据维护任务。
+
+## 2. 审核（F4，本期只做 API，不做页面）
+
+> 本期不实现 `/admin/review` 页面；审核通过脚本/curl 或 API 调试工具演示，保留日志与截图。审核接口的 `{id}` 一律指导师条目 id（单表）。
+> `REVIEW_AUTH_ENABLED` 已废弃（v1.4 起任何取值都执行双凭证校验）；审核接口要求有效登录 Cookie + `X-Admin-Token`，游客 401、仅 Cookie 403、`ADMIN_TOKEN` 缺失且有登录时 503。
+
+| 方法 | 路径 | 描述 |
+|---|---|---|
+| GET | `/api/review/pending` | 待审核条目列表（分页） |
+| GET | `/api/review/{id}` | 审核视角的条目详情，含 `review_records` 与 `embedding_status` |
+| POST | `/api/review/{id}/approve` | 通过：`pending → approved`，触发 embedding |
+| POST | `/api/review/{id}/reject` | 驳回：`pending → rejected`，附理由 |
+| POST | `/api/review/{id}/withdraw` | 下架：`approved → withdrawn`，附理由 |
+| POST | `/api/review/{id}/restore` | 恢复：`withdrawn → pending`，重新审核 |
+
+状态机（唯一合法迁移）：
+
+```text
+(提交) → pending
+pending → approved | rejected
+approved → withdrawn
+withdrawn → pending
+```
+
+- 非合法迁移返回 409，并在 `data.status` 回带当前状态；
+- 同一结论重复调用（如已 approved 再 approve、已 rejected 再 reject）返回 200，不重复写审核记录、不重复发布；
+- 本人限制（v1.4 起）：approve/reject/withdraw/restore 对本人提交一律 403"不能审核本人提交的资料"，且先于幂等状态返回执行；管理员可以查看本人提交；
+- 审核记录只追加，不覆盖；`review_records` 见 2.7。
+
+### 2.1 `GET /api/review/pending`
+
+查询参数：`page`（默认 1）、`page_size`（默认 20，1–100）。只返回 `status="pending"`，按 `created_at` 升序。
+
+响应：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "items": [ { "id": 14, "name": "示例导师", "status": "pending", "...": "..." } ],
+    "total": 1,
+    "page": 1,
+    "page_size": 20
+  }
+}
+```
+
+`items` 的字段同 1.1（含全部字段），便于审核脚本直接查看；不返回 `review_records`。
+
+### 2.2 `GET /api/review/{id}`
+
+- 返回任意状态的条目（审核视角），`data` 为：
+
+```json
+{
+  "item": { "id": 14, "status": "pending", "embedding_status": "not_applicable", "...": "..." },
+  "review_records": [
+    {
+      "id": 31,
+      "mentor_id": 14,
+      "decision": "submit",
+      "reason": "",
+      "reviewer": "anonymous",
+      "previous_status": null,
+      "new_status": "pending",
+      "created_at": "2026-10-30T10:00:00Z"
+    }
+  ]
+}
+```
+
+- 条目不存在：404。
+
+### 2.3 `POST /api/review/{id}/approve`
+
+无请求体。成功（HTTP 200）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": { "id": 14, "status": "approved", "embedding_status": "ready" }
+}
+```
+
+- 仅 `pending` 可 approve；`approved` 重复调用返回 200（不重复发布、不重复写向量）；
+- `rejected`/`withdrawn` 调用返回 409，`data.status` 为当前状态；
+- 状态更新与 `review_records` 写入同一事务；
+- embedding 采用“先发布、索引尽力而为”：状态先置 `approved`，再尝试写入 `mentor_embeddings`；失败时 `embedding_status="failed"`，不改变审核结论，后台重试；RAG 可降级关键词检索；
+- 向量写入成功时 `embedding_status="ready"`；本期同步实现，失败返回 `"failed"`；异步实现留后续迭代。
+
+### 2.4 `POST /api/review/{id}/reject`
+
+请求：
+
+```json
+{ "reason": "主页链接无法核实" }
+```
+
+- `reason` 必填，去首尾空白后不得为空；长度 ≤ 500；否则 400；
+- 仅 `pending` 可 reject；已 `rejected` 重复调用返回 200（不覆盖原理由）；`approved`/`withdrawn` 返回 409；
+- 成功：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": { "id": 14, "status": "rejected", "reason": "主页链接无法核实" }
+}
+```
+
+- 写一条 `review_records`（`decision="reject"`，`new_status="rejected"`）。
+
+### 2.5 `POST /api/review/{id}/withdraw`
+
+请求：
+
+```json
+{ "reason": "来源失效，暂停公开" }
+```
+
+- `reason` 必填，长度 ≤ 500；
+- 仅 `approved` 可 withdraw；已 `withdrawn` 重复调用返回 200；其他状态返回 409；
+- 成功：`{ "id": 14, "status": "withdrawn", "reason": "..." }`；
+- 写 `review_records`；删除或失效 `mentor_embeddings` 对应行；即使清理失败，RAG 返回引用前必须复核 `status="approved"`。
+
+### 2.6 `POST /api/review/{id}/restore`
+
+无请求体。
+
+- 仅 `withdrawn` 可 restore；`pending` 重复调用返回 200；其他状态返回 409；
+- 成功：`{ "id": 14, "status": "pending" }`；
+- 写 `review_records`（`decision="restore"`，`new_status="pending"`）；不自动发布，需重新 approve。
+
+### 2.7 `review_records` 形状
+
+```json
+{
+  "id": 31,
+  "mentor_id": 14,
+  "decision": "submit | approve | reject | withdraw | restore",
+  "reason": "",
+  "reviewer": "anonymous",
+  "previous_status": null,
+  "new_status": "pending",
+  "created_at": "2026-10-30T10:00:00Z"
+}
+```
+
+- 追加式，不更新、不删除；
+- `reviewer`：审核操作者内部标识；新记录为 `user:<UUID>`（取自登录 Cookie，不回退固定 `admin`）；旧 `anonymous` / `seed` 原样保留；
+- `previous_status` 对 `submit` 为 `null`。
+
+## 3. AI 对话（F1）
+
+| 方法 | 路径 | 描述 | 权限 |
+|---|---|---|---|
+| POST | `/api/chat` | 发送用户消息，返回 AI 回答及知识库出处 | 公开（游客可用） |
+
+请求：
+
+```json
+{
+  "message": "我想做体系结构方向的科研，有哪些导师？",
+  "session_id": "可选；首次不传"
+}
+```
+
+- `message`：必填；去首尾空白后非空；长度 ≤ 2000；超限 400。
+- `session_id`：可选。**由后端签发**：
+  - 首次请求不传（或传空字符串），后端新建会话（绑定当前登录用户）并在响应返回新 `session_id`；
+  - 后续请求原样回传；后端按该键维护多轮上下文；
+  - 传 `session_id` 时**先校验归属再续期**：仅会话所有者可继续；他人或旧匿名会话（`user_id IS NULL`，不可认领）返回 403"无权访问该对话"，即使已过期也先 403；
+  - 本人会话过期、不存在或非法 ID 返回 410，`message` 说明会话已失效，前端应开新会话；
+  - 归属/失效拒绝路径不读取上下文、不续期、不追加消息、不调用 RAG（无业务副作用）；
+  - `session_id` 不是身份凭证，不得据此放行任何受限操作。
+- `history` 等其他字段：**不支持**，收到即忽略，不报错；多轮上下文由服务端按 `session_id` 维护。
+- 本期不提供会话列表/读取/删除接口；刷新页面即开新会话。
+
+响应（HTTP 200）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "session_id": "b7c3...",
+    "reply": "根据知识库，体系结构方向有两位导师……",
+    "references": [
+      {
+        "mentor_id": 12,
+        "mentor_name": "秦朗",
+        "field": "research_directions",
+        "snippet": "研究方向：计算机体系结构与工程",
+        "url": "/mentors/12",
+        "reason": "研究方向为计算机体系结构与工程，与提问方向一致"
+      }
+    ],
+    "no_relevant_info": false
+  }
+}
+```
+
+- `references[].mentor_id`：数字 id；`url` 固定 `/mentors/{id}`；
+- `references[].field`：`research_directions` / `topics` / `description` / `tags` / `papers` 之一；
+- `references[].snippet`：条目内客观文本片段，≤ 200 字；
+- `references[].reason`：LLM 重排给出的客观选择理由，只引用条目内客观字段，不得编造；重排不可用时为模板化理由（引用命中字段名）；
+- 引用条目必须 `status="approved"`；返回前复核状态，`withdrawn` 不得出现。
+
+行为约定：
+
+- 检索到相关条目：`references` 非空，`reply` 基于检索结果生成；
+- 检索不到：`reply="知识库中暂无相关信息"`，`references=[]`，`no_relevant_info=true`，不允许编造；
+- 多轮上下文参与检索意图总结；总结失败降级为原始 `message` 检索；
+- 向量召回 K=10 候选，LLM 重排后展示 3 条（配置 `RAG_RECALL_K=10`、`RAG_RETURN_K=3`）；
+- 逐层降级（关键词检索 / mock 生成）时响应结构不变；LLM 已接入 DeepSeek V4.1 Flash（`deepseek-flash`），embedding 方案见 `backend_architecture.md`；
+- 参数非法：400/422；未登录：401；权限不足/来源不受信任/他人会话：403；会话过期：410；频控：429；服务端异常：500。错误体均为信封，例如：
+
+```json
+{ "code": 410, "message": "会话已失效，请开启新会话", "data": {} }
+```
+
+```json
+{ "code": 429, "message": "请求过于频繁，请稍后再试", "data": {} }
+```
+
+## 4. 用户与认证（F5）
+
+> 契约权威来源：`docs/spec/phase3/auth_contract.md`（T1 定稿）。本节只列前后端联调必需的接口形状、错误码与 Cookie 约定；字段级规则、事务、限流与清理细节以该契约附录 A 为准。
+>
+> 实现状态（2026-11-17，P3-B2 已接线）：四个认证接口落地（`backend/app/routers/auth.py`，迁移 `20261114_0002`）；**业务接口鉴权已完成接线**——`POST /api/chat`、`POST /api/mentors` 要求有效登录，`/api/review/**` 执行双凭证，权限/错误行为见第 0 节矩阵与第 3 节归属规则。
+
+登录方式：北大邮箱验证码（仅 `@stu.pku.edu.cn`、`@pku.edu.cn`）；首次登录自动创建普通账号，已有邮箱复用账号；登录态为 HttpOnly Cookie `pku_auth`（`Path=/api`、`SameSite=Lax`、不设置 `Domain`），服务端保存登录记录并支持撤销；有效期自签发起固定 24 小时，不续期。
+
+| 方法 | 路径 | 描述 | 权限 |
+|---|---|---|---|
+| POST | `/api/auth/email-code` | 发送登录验证码，返回再次发送前的最短等待秒数 | 公开，须来源校验 |
+| POST | `/api/auth/login` | 校验验证码并登录（首次自动建号），通过 `Set-Cookie` 签发凭证 | 公开，须来源校验 |
+| POST | `/api/auth/logout` | 服务端撤销当前登录态并清除 Cookie（幂等） | 须来源校验 |
+| GET | `/api/auth/me` | 返回当前登录用户与到期时间，不续期、不重发 Cookie | 需有效 Cookie |
+
+### 4.1 请求与响应形状
+
+`POST /api/auth/email-code`：
+
+```json
+{ "email": "example1234@stu.pku.edu.cn" }
+```
+
+成功（HTTP 200；`retry_after_seconds` 为实际剩余等待秒数，不硬编码 60/300）：
+
+```json
+{ "code": 0, "message": "ok", "data": { "retry_after_seconds": 57 } }
+```
+
+`POST /api/auth/login`：
+
+```json
+{ "email": "example1234@stu.pku.edu.cn", "code": "012345" }
+```
+
+成功（HTTP 200；凭证只在 `Set-Cookie` 中，正文不含 token，也不返回 `role` / `is_new_user`）：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "user": {
+      "id": "00000000-0000-4000-8000-000000001234",
+      "email": "example1234@stu.pku.edu.cn",
+      "display_name": "北大用户1234"
+    },
+    "expires_at": "2026-11-15T04:00:00Z"
+  }
+}
+```
+
+`GET /api/auth/me` 返回与登录成功相同的 `data`；`POST /api/auth/logout` 成功返回 `{"code": 0, "message": "ok", "data": {}}` 并清除 Cookie，无 Cookie 或凭证已失效同样返回 200。
+
+- 时间字段为带 `Z` 的 ISO 8601 UTC 字符串，前端按 Asia/Shanghai 展示；
+- 认证响应与携带本人身份的响应均带 `Cache-Control: no-store`；
+- 失败响应 `data` 为空，**例外**：429 必须返回 `data.retry_after_seconds`（且 `Retry-After` 响应头与正文一致）；已受理且等待时间可确定的 SMTP 503 也返回该字段；
+- 等待秒数为后端计算的非负整数、向上取整；多项限制同时触发时取最长者。
+
+### 4.2 认证错误码
+
+| 场景 | HTTP / code | message |
+|---|---|---|
+| 邮箱格式/域名不合法 | 400 | 请输入有效的北大邮箱 |
+| 验证码字符串不为 6 位 ASCII 数字 | 400 | 验证码须为6位数字 |
+| 码错误、过期、已消费、已作废或次数耗尽 | 400 | 验证码错误或已失效 |
+| Cookie 缺失、损坏、过期、撤销或无对应有效用户 | 401 | 登录已失效，请重新登录 |
+| `Origin` 缺失、`null`、非法或不在白名单 | 403 | 请求来源不受信任 |
+| 发送验证码限流（60 秒冷却 / 邮箱 5 次每小时 / IP 100 次每小时） | 429 | 请求过于频繁，请稍后重试 |
+| SMTP 明确失败或整体期限超时 | 503 | 验证码发送失败，请稍后重试 |
+| 数据库等必要服务不可用、配置缺失 | 503 | 服务暂时不可用，请稍后重试 |
+| 缺字段、类型错误、多余字段 | 422 | 中文参数校验原因 |
+
+### 4.3 来源校验、Cookie 与配置就绪
+
+- 所有 POST（含认证、AI、提交、审核）执行严格 `Origin` 白名单校验：来源须与配置中某个完整 `scheme://host:port` 完全相等，缺失/`null`/不匹配返回 403；
+- Cookie 属性：`HttpOnly`、`SameSite=Lax`、`Path=/api`、不设置 `Domain`、`Max-Age=86400`；本地/SSH 隧道模式 `Secure=false`，公开 HTTPS 必须 `true`；清除时使用相同 name/path 并设 `Max-Age=0`；
+- 配置缺失时按能力关闭：SMTP 缺失 → 发送 503（正式受理前拒绝，不扣额度、不作废旧码）；验证码或限流 HMAC key 缺失 → 发送/验证码登录 503；`AUTH_ALLOWED_ORIGINS` 或 Cookie 配置缺失 → 认证与受保护接口 503；`ADMIN_TOKEN` 缺失 → 审核关闭（无登录 401，有登录 503"审核服务暂时不可用"）；公开导师浏览照常可用；
+- 前端 `fetch` 使用 `credentials: 'same-origin'`；凭证不进入响应正文、`localStorage`、URL 或日志。
+
+## 5. 收藏与对比（F6）
+
+【迭代二实现】收藏、并排对比 2–3 位导师的接口与页面在迭代二定义；本期只保留数据模型与页面规划，不进入 v1.2 实现范围。
+
+## 6. 与 v1.1 的差异 / 变更说明
+
+| 变更 | v1.1 | v1.2 |
+|---|---|---|
+| 版本效力 | 2026-10-28 冻结（签字未补） | v1.1 降回草案；v1.2 一次性冻结 |
+| 审核对象 | 未明确 id 指提交还是条目 | 单表，id=导师条目 id；补状态机、409、幂等、审核记录 |
+| 下架/恢复 | 无 | 新增 `withdrawn` 与 withdraw/restore |
+| 提交后状态 | 只写“进入审核队列” | 明确“提交即落库 pending，不发布不建索引” |
+| 公开过滤 | 未写 | 公开只返回 approved；非 approved 404 |
+| 会话键 | 前端生成、后端原样返回 | 后端签发；过期 410；TTL 7 天；本期无读取接口 |
+| 对话格式 | 未明确 | 统一 JSON，不做 SSE |
+| Top-K | 5~10 | 召回 10 / 展示 3 |
+| 审核鉴权 | 配置开关，无默认值 | `REVIEW_AUTH_ENABLED=false` 默认关闭 |
+| 示例数据 | 张示例/李演示 | 改为与 `seed_data.py` 一致的虚构姓名 |
+
+## 7. 冻结记录
+
+- v1.0（2026-10-07）：冻结第 0 节、第 1.1–1.3 节、第 3 节与 `/test/hello`。决策点：统一信封；`code` 与 HTTP 状态码一致；数字 id；路径不含尾斜杠；`session_id` 前端生成；`history` 不支持。
+- v1.1（2026-10-28）：曾冻结第 2 节审核接口、`POST /api/mentors`、第 3 节多轮版与 6.1–6.3。**2026-10-30 起降回草案，不再作为实现依据。**
+- v1.2（2026-10-30）：按 `2026-10-30-decisions.md` 收口审核、提交、会话、公开过滤、JSON、Top-K、示例数据与部署相关口径；本版为第二阶段执行基线。
+- v1.3（2026-11-16）：§0 补"失败 `data` 为空"的认证例外表述、权限矩阵追加认证四接口行、§4 由范围声明转为已实现契约；评审升版记录见 `2026-11-16-schema-uplift-and-unfreeze.md`。
+- v1.4（2026-11-18）：P3-B2 业务接线；§0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态；评审升版记录见 `2026-11-18-api-md-v1.4-b2-wiring.md`（Q1 代拟，随 PR #91）。
+- v1.2 组内确认（2026-10-29 生效；三方签字后补，确认记录另存）：
+  - [ ] 前端负责人（王愉博、汪奕成）
+  - [ ] 后端负责人（杨须濡、王尧）
+  - [ ] 审查测试（温昊麟）
+  - [ ] 日期：2026-10-30
+
+## 附录 A. 数据层实现对照（非 HTTP 契约，2026-11-01 追加）
+
+> 本附录由 P2-02 数据库模块交付时追加，**不属于上述冻结范围，不改变第 0–3 节的契约内容**（追加时版本号为 v1.2；v1.3 升版仅同步本行路径引用，附录内容未变）。
+> 表结构与约束以 `docs/spec/database_schema.md` v1.1 为准（§1–§6 为 v1.0 冻结基线），ORM 细节见 `docs/spec/ORM.md`，实现位置见 `backend/app/db/`。
+
+### A.1 接口 → 表/操作
+
+| 接口 | 表与操作 | 实现落点（后续接线用） |
+|---|---|---|
+| `GET /api/mentors` | `mentors WHERE status='approved'` + 分页/`college ILIKE`/数组 `&&` | `app/db/models.py::Mentor` |
+| `GET /api/mentors/{id}` | `mentors WHERE id=$1 AND status='approved'` | 同上 |
+| `POST /api/mentors` | 同事务 `INSERT mentors` + `INSERT review_records(decision='submit')` | `session_scope()` + 两个 ORM 模型 |
+| `GET /api/review/pending` | `mentors WHERE status='pending'`，按 `created_at` 升序 | `Mentor` |
+| `GET /api/review/{id}` | `mentors` + `review_records WHERE mentor_id=$1 ORDER BY id` | `Mentor.review_records` |
+| `approve` | `UPDATE mentors SET status='approved', embedding_status='pending'` + `review_records`；随后写 `mentor_embeddings`，成功置 `ready`、失败置 `failed` | `app/data/vector_store.py::PgVectorStore.upsert` |
+| `reject` / `withdraw` | 改状态 + `review_records`；withdraw 另删 `mentor_embeddings` 行 | `PgVectorStore.delete` |
+| `restore` | `withdrawn → pending`，`embedding_status='not_applicable'` | — |
+| `POST /api/chat` | 读/续期 `sessions`、追加 `messages`；检索 `mentor_embeddings JOIN mentors ... status='approved'` | `app/data/vector_store.py::PgVectorStore.search` |
+
+### A.2 与契约相关的实现约定（不新增对外字段）
+
+- **会话过期**：`sessions.expires_at = now() + SESSION_TTL_DAYS`（默认 7 天）且 `expires_at > now()` 才算有效，否则 `POST /api/chat` 返回 410；会话 id 由后端签发（`gen_random_uuid()`）。
+- **幂等审核**：重复 approve/reject 一律返回 200，**不新增 `review_records` 行、不重复写向量**；`review_records` 只追加，不 update/delete。
+- **embedding 失败**：只置 `embedding_status='failed'`，不回滚审核结论；向量检索降级为关键词，响应结构不变。
+- **数据库不可用**：写入类接口返回 503（`code=503`），不静默丢数据；健康检查用 `app/db/health.py::check_database()`。
+- **向量可见性**：检索 SQL 先 JOIN `mentors` 并过滤 `status='approved'`，即使 `mentor_embeddings` 有残留也不会被召回。
+
+
+## 附录 B. 运维探活端点（非 HTTP 契约，2026-11-10 追加）
+
+> 本附录只记录部署/运维使用的探活端点，**不属于第 0–3 节的业务契约，不改变 v1.2 契约内容**；前端与业务调用方不应依赖它。
+> 实现：`backend/app/routers/health.py::health`；探测逻辑：`backend/app/db/health.py::check_database(with_tables=False)`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/health` | 数据库连通性探活；不检查业务表/索引 |
+
+- 数据库可用：HTTP 200，统一信封 `{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}`。
+- 数据库不可用：HTTP 503，统一信封 `{"code":503,"message":"数据库不可用","data":{"status":"degraded","database":"unavailable"}}`。
+- 该端点不替代 `/test/hello`；后者仍是课程 demo 心跳和信封规则的唯一例外。
