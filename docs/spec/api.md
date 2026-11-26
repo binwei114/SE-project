@@ -251,6 +251,20 @@ Content-Type: application/json
 - `tags` 仍为自由值，但筛选时精确匹配；
 - 新增/改名方向须同时更新词表与已有序目，属于迭代一数据维护任务。
 
+### 本人提交与补正（P4-07，#99）
+
+各接口均从登录 Cookie 解析提交者。未登录返回 401；详情和重提对不存在或其他账号的条目统一返回 404。游客导师查询接口继续只展示 approved。
+
+| 方法与路径 | 成功信封中的 data |
+|---|---|
+| GET `/api/me/submissions?page=1&page_size=20` | `{items,total,page,page_size}`，按 id 倒序，page ≥ 1，page_size 为 1–100。 |
+| GET `/api/me/submissions/{id}` | 原导师条目字段（含 status、updated_at）及 latest_rejection_reason；无驳回记录时为 null。 |
+| POST `/api/me/submissions/{id}/resubmit` | `{id,status:"pending",updated_at}`，保留原 id。要求合法 Origin，并沿用提交频控。 |
+
+列表每项与本人详情同形。编辑页回填 name、title、college、major、research_directions、topics、description、homepage_url、papers、tags、source_url；重提以完整业务表单替换旧内容，校验同首次提交。请求另带 `expected_updated_at`（详情返回的含时区时间戳，原样传回）。服务端管理身份与状态。仅本人当前 rejected 版本可重提；状态或版本不符返回 409，客户端应重新读取详情。最新驳回理由在重提后仍可回看。
+
+审核页 approve 和 reject 的 JSON 请求体支持相同的 `expected_updated_at`；reject 同时传 reason。锁内比对失败返回 409，应刷新详情后重新决定。首次提交沿用无版本审核兼容行为；有过补正的条目必须携带版本，缺失同样返回 409。版本检查在本人审核限制之后、幂等判断之前执行。
+
 ## 2. 审核（F4，本期只做 API，不做页面）
 
 > 本期不实现 `/admin/review` 页面；审核通过脚本/curl 或 API 调试工具演示，保留日志与截图。审核接口的 `{id}` 一律指导师条目 id（单表）。
@@ -270,12 +284,13 @@ Content-Type: application/json
 ```text
 (提交) → pending
 pending → approved | rejected
+rejected → pending（原提交者补正）
 approved → withdrawn
 withdrawn → pending
 ```
 
 - 非合法迁移返回 409，并在 `data.status` 回带当前状态；
-- 同一结论重复调用（如已 approved 再 approve、已 rejected 再 reject）返回 200，不重复写审核记录、不重复发布；
+- 通过版本检查后，同一结论重复调用（如已 approved 再 approve、已 rejected 再 reject）返回 200，不重复写审核记录、不重复发布；
 - 本人限制（v1.4 起）：approve/reject/withdraw/restore 对本人提交一律 403"不能审核本人提交的资料"，且先于幂等状态返回执行；管理员可以查看本人提交；
 - 审核记录只追加，不覆盖；`review_records` 见 2.7。
 

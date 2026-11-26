@@ -343,3 +343,9 @@ CREATE INDEX idx_auth_rate_counters_window ON auth_rate_counters (window_start);
 ### 7.4 清理与事务
 
 - 清理规则（24 小时宽限、计数窗口 +2 小时、过期 `sending` 置 `failed`、`latest_code_id` 置空顺序）见契约附录 A.4.5；验证码消费、建号/取号、签发登录记录为同一事务，发送受理的固定锁序见契约附录 A.3.2 与 A.4.4。
+
+## 本人补正事务（P4-07）
+
+以服务端 actor_key 与 mentors.created_by 相等判定归属。重提按 id 和创建者取得行锁，同时检查 rejected 与 updated_at 版本，然后在同一事务更新原行并追加 review_records。沿用 decision=submit；首次提交的 previous_status 为空，补正为 rejected → pending。管理员与提交者的历史操作均保留；展示最新驳回理由按该条目 reject 记录的 id 倒序取一条。
+
+沿用现有 updated_at 更新触发器与 decision CHECK，无新增列或 Alembic 修订。审核与补正锁定同一导师行，过期版本不可批准；审计写入异常时补正内容与状态随事务回滚。

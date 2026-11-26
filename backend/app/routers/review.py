@@ -12,7 +12,7 @@ import secrets
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 
 from app.core.config import settings
 from app.core.errors import ApiError, ok
@@ -58,7 +58,11 @@ async def detail(mentor_id: int, repo=Depends(get_repository)):
     return ok(await repo.detail(mentor_id))
 
 
-class Reason(BaseModel):
+class Version(BaseModel):
+    expected_updated_at: AwareDatetime | None = None
+
+
+class Reason(Version):
     reason: str = ''
 
     def checked(self):
@@ -68,21 +72,21 @@ class Reason(BaseModel):
         return reason
 
 
-async def change(repo, mentor_id, action, reason, who):
-    data = await repo.transition(mentor_id, action, reason, actor_key(who))
+async def change(repo, mentor_id, action, reason, who, expected=None):
+    data = await repo.transition(mentor_id, action, reason, actor_key(who), expected)
     if data.get('code') == 409:
         return JSONResponse(status_code=409, content=data)
     return ok(data)
 
 
 @router.post('/{mentor_id}/approve')
-async def approve(mentor_id: int, repo=Depends(get_repository), who=Depends(review_access)):
-    return await change(repo, mentor_id, 'approve', '', who)
+async def approve(mentor_id: int, body: Version | None = None, repo=Depends(get_repository), who=Depends(review_access)):
+    return await change(repo, mentor_id, 'approve', '', who, body.expected_updated_at if body else None)
 
 
 @router.post('/{mentor_id}/reject')
 async def reject(mentor_id: int, body: Reason, repo=Depends(get_repository), who=Depends(review_access)):
-    return await change(repo, mentor_id, 'reject', body.checked(), who)
+    return await change(repo, mentor_id, 'reject', body.checked(), who, body.expected_updated_at)
 
 
 @router.post('/{mentor_id}/withdraw')
