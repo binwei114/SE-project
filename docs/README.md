@@ -115,6 +115,8 @@
 | `docs/process/phase3/branch-merge-record.md` | 第三阶段分支合并记录（§1 = PR #88 B1 后端认证） | 只增不改；2026-11-15 #88 合并建立 |
 | `docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md` | 数据模型文档上移与版本升级记录（schema v1.1 / 整体模型 v1.2 / api.md v1.3） | v1.0（2026-11-16，只增不改） |
 | `docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md` | api.md 升版记录（v1.3 → v1.4，P3-B2 业务接线；Q1 代拟，随 PR #91） | v1.0（2026-11-18，只增不改） |
+| `docs/process/phase4/2026-11-23-issue-96-verification.md` | P4-01 账号兴趣交付验证记录（接口、迁移、双账号与浏览器复跑口径） | v1.0（2026-11-23，只增不改；2026-11-27 追加合并前复验） |
+| `docs/process/phase4/2026-11-27-p4-01-doc-version-bumps.md` | 文档升版记录（P4-01：api.md v1.5 / database_schema.md v1.2 / frontend_architecture.md v0.7） | v1.0（2026-11-27，只增不改，随 PR #110） |
 
 ## 8. `docs/logs/` 开发日志
 
