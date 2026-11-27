@@ -164,3 +164,7 @@
 | `backend/migrations/versions/20261114_0002_auth.py` | 迁移 | 认证 5 表 + `sessions.user_id`（不删既有数据） | 已在本地 dev/test 库执行 |
 | `backend/tests/test_auth.py` | 测试 | 35 条认证用例（规范化/次数/限流/并发/撤销重放/清理） | 全量 132 passed（2026-11-14） |
 
+## 第三阶段课堂与文档交付
+
+- [课堂报告、讲稿、演示与验收材料](deliverables/phase3/README.md)
+- [代码风格与评审检查](spec/code_style.md)
