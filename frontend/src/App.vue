@@ -333,6 +333,7 @@ const isDetail = computed(
           <template
             v-if="authStatus === 'authenticated'"
           >
+            <RouterLink to="/interests">我的兴趣</RouterLink>
             <span
               class="nav-user"
               :title="currentUserName"

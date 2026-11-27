@@ -10,6 +10,7 @@ import ChatView from '../views/ChatView.vue'
 import HelloView from '../views/HelloView.vue'
 import SubmitView from '../views/SubmitView.vue'
 import LoginView from '../views/LoginView.vue'
+import InterestsView from '../views/InterestsView.vue'
 
 // P3-F2 新增：身份异常及恢复页面
 import AuthUnavailableView from '../views/AuthUnavailableView.vue'
@@ -50,6 +51,13 @@ const router = createRouter({
       path: '/submit',
       name: 'submit',
       component: SubmitView,
+      meta: { requiresAuth: true },
+    },
+
+    {
+      path: '/interests',
+      name: 'interests',
+      component: InterestsView,
       meta: { requiresAuth: true },
     },
 

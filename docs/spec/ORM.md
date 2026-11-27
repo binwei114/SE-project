@@ -1,7 +1,7 @@
 # ORM 模型说明（SQLAlchemy 2.0）
 
 > 版本：v1.0（2026-11-01，P2-02 数据库模块交付文档）
-> 权威来源：表结构、约束、索引与关键事务以 `docs/spec/database_schema.md`（v1.1；§1–§6 为 v1.0 冻结基线，§7 为 2026-11-16 追加的认证表）为准；本文件只说明**这些 DDL 如何落到 ORM 层**，两者冲突以 `database_schema.md` 为准并提 Issue 修正。
+> 权威来源：表结构、约束、索引与关键事务以 `docs/spec/database_schema.md`（v1.2，§1–§6 为 v1.0 冻结基线，§7 为认证表，§8 为账号兴趣表）为准；本文件只说明**这些 DDL 如何落到 ORM 层**，两者冲突以 `database_schema.md` 为准并提 Issue 修正。
 > 配套文档：**方法调用与查询写法见 `docs/spec/db_usage.md`**。
 > 代码位置：`backend/app/db/models.py`（模型）、`backend/app/db/base.py`（声明基类）、`backend/app/db/session.py`（连接与会话）、`backend/migrations/`（Alembic 迁移）。
 
@@ -10,7 +10,7 @@
 | 文件 | 职责 | 说明 |
 |---|---|---|
 | `app/db/base.py` | `Base`（`DeclarativeBase`）+ 约束命名规则 | Alembic 的 `target_metadata = Base.metadata` |
-| `app/db/models.py` | 5 张表的 ORM 映射 | 字段类型与 `database_schema.md` §2 一一对应 |
+| `app/db/models.py` | 11 张表的 ORM 映射 | 5 张基线业务表、5 张认证表及账号兴趣表，见 `database_schema.md` §2、§7 与 §8 |
 | `app/db/session.py` | 引擎、`async_sessionmaker`、事务边界 | **全后端唯一连接入口** |
 | `app/db/health.py` | 连接/pgvector/表/索引/维度/迁移版本探测 | 供预检与后续探活复用 |
 | `app/db/seed.py` | 13 位虚构导师导入（幂等） | 固定 id 1–13 + `setval` 同步序列 |
@@ -36,6 +36,12 @@
 | `mentor_embeddings` | `MentorEmbedding` | `mentor_id`（同时是 FK） | 一对一，`ON DELETE CASCADE` |
 | `sessions` | `ChatSession` | `session_id UUID DEFAULT gen_random_uuid()` | 1–N `messages` |
 | `messages` | `Message` | `id BIGSERIAL` | `session_id → sessions.session_id ON DELETE CASCADE` |
+| `users` | `User` | `id UUID` | 邮箱登录账号 |
+| `user_interests` | `UserInterest` | `user_id UUID` | `fk_user_interests_user_id` 指向 `users.id`，删除账号时级联清理 |
+| `auth_sessions` | `AuthSession` | `id UUID` | 登录会话关联账号 |
+| `auth_email_codes` | `AuthEmailCode` | `id UUID` | 邮箱验证码 |
+| `auth_email_states` | `AuthEmailState` | `email TEXT` | 邮箱验证码状态 |
+| `auth_rate_counters` | `AuthRateCounter` | `scope, subject_key, window_start` | 登录限流计数 |
 
 > `ChatSession` 不叫 `Session`：避免与 `sqlalchemy.orm.Session` 同名；表名仍是 `sessions`。
 
