@@ -1,5 +1,5 @@
 
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiError } from '../../src/api/request'
 import type { AuthIdentity } from '../../src/api/types'
 
@@ -34,6 +34,11 @@ const identity: AuthIdentity = {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.stubGlobal('navigator', undefined)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 test('200：成功初始化为已登录状态', async () => {
@@ -191,22 +196,31 @@ test('连续退出只发送一次请求', async () => {
 
   let finish!: () => void
 
-  mockLogout.mockImplementation(
-    () => new Promise<void>((resolve) => {
-      finish = resolve
-    }),
-  )
+  const response = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+
+  mockLogout.mockReturnValueOnce(response)
 
   const first = logoutAuth()
   const second = logoutAuth()
 
-  expect(first).toBe(second)
+  try {
+    expect(first).toBe(second)
+
+    expect(useAuth().status.value).toBe(
+      'logout_pending',
+    )
+
+    await vi.waitFor(() => {
+      expect(mockLogout).toHaveBeenCalledTimes(1)
+    })
+  } finally {
+    finish()
+    await Promise.all([first, second])
+  }
+
   expect(mockLogout).toHaveBeenCalledTimes(1)
-  expect(useAuth().status.value).toBe('logout_pending')
-
-  finish()
-  await Promise.all([first, second])
-
   expect(useAuth().status.value).toBe('guest')
 })
 
@@ -235,7 +249,7 @@ test('退出后迟到的旧身份查询不能恢复旧账号', async () => {
 })
 
 test('退出请求进行中不能接管另一个账号', async () => {
-  const accountA = {
+  const accountA: AuthIdentity = {
     user: {
       id: 'account-a',
       email: 'a@stu.pku.edu.cn',
@@ -244,7 +258,7 @@ test('退出请求进行中不能接管另一个账号', async () => {
     expires_at: '2099-01-01T00:00:00Z',
   }
 
-  const accountB = {
+  const accountB: AuthIdentity = {
     user: {
       id: 'account-b',
       email: 'b@stu.pku.edu.cn',
@@ -257,29 +271,39 @@ test('退出请求进行中不能接管另一个账号', async () => {
 
   let confirmLogout!: () => void
 
-  mockLogout.mockImplementationOnce(
-    () => new Promise<void>((resolve) => {
-      confirmLogout = resolve
-    }),
-  )
+  const response = new Promise<void>((resolve) => {
+    confirmLogout = resolve
+  })
 
-  // A 开始退出，但服务器尚未响应
+  mockLogout.mockReturnValueOnce(response)
+
   const pending = logoutAuth()
 
-  expect(useAuth().status.value).toBe('logout_pending')
+  try {
+    expect(useAuth().status.value).toBe(
+      'logout_pending',
+    )
 
-  // 此时不能接管 B
-  const accepted = acceptVerifiedLogin(accountB)
+    await vi.waitFor(() => {
+      expect(mockLogout).toHaveBeenCalledTimes(1)
+    })
 
-  expect(accepted).toBe(false)
-  expect(useAuth().user.value).toBeNull()
-  expect(useAuth().status.value).toBe('logout_pending')
+    const accepted = acceptVerifiedLogin(accountB)
 
-  // 服务器确认退出
-  confirmLogout()
-  await pending
+    expect(accepted).toBe(false)
+    expect(useAuth().user.value).toBeNull()
+
+    expect(useAuth().status.value).toBe(
+      'logout_pending',
+    )
+  } finally {
+    confirmLogout()
+    await pending
+  }
 
   expect(useAuth().status.value).toBe('guest')
+  expect(useAuth().user.value).toBeNull()
+  expect(mockLogout).toHaveBeenCalledTimes(1)
 })
 
 test('退出失败后仍然不能接管新账号', async () => {
