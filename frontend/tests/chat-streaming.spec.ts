@@ -282,3 +282,143 @@ test('retries a stream error as a new attempt in the same session', async ({ pag
   await expect(page.locator('.assistant')).toHaveCount(1)
   await expect(page.getByText('失败前的草稿')).toHaveCount(0)
 })
+
+test('starting a new conversation cancels the old stream and resets its session', async ({ page }) => {
+  await send(page, '旧会话的问题')
+  await waitForAttempts(page, 1)
+
+  await push(page, 0, 'meta', {
+    session_id: 'old-session',
+  })
+
+  await push(page, 0, 'delta', {
+    text: '旧会话的草稿',
+  })
+
+  await expect(page.locator('.assistant').last())
+    .toContainText('旧会话的草稿')
+
+  await page.getByRole('button', {
+    name: '新对话',
+    exact: true,
+  }).click()
+
+  await expect(page.locator('.assistant')).toHaveCount(0)
+  await expect(page.locator('.user')).toHaveCount(0)
+
+  await expect.poll(() => page.evaluate(
+    () => (window as StreamWindow).__p4Attempts[0].cancelled,
+  )).toBe(true)
+
+  await send(page, '新会话的问题')
+  await waitForAttempts(page, 2)
+
+  expect(await page.evaluate(
+    () => (window as StreamWindow).__p4Attempts[1].payload,
+  )).toEqual({
+    message: '新会话的问题',
+  })
+
+  await push(page, 1, 'meta', {
+    session_id: 'new-session',
+  })
+
+  await push(page, 1, 'delta', {
+    text: '新会话的回答',
+  })
+
+  await push(page, 1, 'done', {
+    ...finalData,
+    session_id: 'new-session',
+  })
+
+  await expect(page.locator('.assistant').last())
+    .toContainText('新会话的回答')
+
+  await expect(page.locator('.assistant').last())
+    .toHaveAttribute('aria-busy', 'false')
+
+  await expect(page.getByText('旧会话的草稿')).toHaveCount(0)
+  await expect(page.getByText('旧会话的问题')).toHaveCount(0)
+})
+
+
+test('account change cancels generation and removes the previous account conversation', async ({ page }) => {
+  await send(page, '账号A的问题')
+  await waitForAttempts(page, 1)
+
+  await push(page, 0, 'meta', {
+    session_id: 'account-a-session',
+  })
+
+  await push(page, 0, 'delta', {
+    text: '账号A的私有回答',
+  })
+
+  await expect(page.locator('.assistant').last())
+    .toContainText('账号A的私有回答')
+
+  await page.route('**/api/auth/me', route => route.fulfill({
+    status: 200,
+    json: {
+      code: 0,
+      message: 'ok',
+      data: {
+        user: {
+          id: 'p4-stream-account-b',
+          email: 'stream-b@stu.pku.edu.cn',
+          display_name: '流式测试账号B',
+        },
+        expires_at: new Date(
+          Date.now() + 86_400_000,
+        ).toISOString(),
+      },
+    },
+  }))
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'))
+  })
+
+  await expect(
+    page.locator('.sidebar .account-name'),
+  ).toHaveText('流式测试账号B')
+
+  await expect.poll(() => page.evaluate(
+    () => (window as StreamWindow).__p4Attempts[0].cancelled,
+  )).toBe(true)
+
+  await expect(page.locator('.assistant')).toHaveCount(0)
+  await expect(page.locator('.user')).toHaveCount(0)
+  await expect(page.getByText('账号A的私有回答')).toHaveCount(0)
+
+  await send(page, '账号B的问题')
+  await waitForAttempts(page, 2)
+
+  expect(await page.evaluate(
+    () => (window as StreamWindow).__p4Attempts[1].payload,
+  )).toEqual({
+    message: '账号B的问题',
+  })
+
+  await push(page, 1, 'meta', {
+    session_id: 'account-b-session',
+  })
+
+  await push(page, 1, 'delta', {
+    text: '账号B的新回答',
+  })
+
+  await push(page, 1, 'done', {
+    ...finalData,
+    session_id: 'account-b-session',
+  })
+
+  await expect(page.locator('.assistant').last())
+    .toContainText('账号B的新回答')
+
+  await expect(page.locator('.assistant').last())
+    .toHaveAttribute('aria-busy', 'false')
+
+  await expect(page.getByText('账号A的私有回答')).toHaveCount(0)
+})
