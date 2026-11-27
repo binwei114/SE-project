@@ -70,10 +70,12 @@ async function submit() {
   draft.value = ''
   stickToBottom.value = true
 
-  await send(text)
+  const assistantId = await send(text)
 
   if (
     !draft.value &&
+    assistantId &&
+    messages.value.at(-1)?.id === assistantId &&
     messages.value.at(-1)?.status === 'error'
   ) {
     draft.value = text
@@ -131,7 +133,7 @@ function newChat() {
             :error="message.error"
             :references="message.references"
             :no-relevant-info="message.noRelevantInfo"
-            :can-retry="message.status === 'error' && index === messages.length - 1 && !loading"
+            :can-retry="message.status === 'error' && message.retryable !== false && index === messages.length - 1 && !loading"
             @retry="retry"
           >
             <template v-if="message.interestSuggestions?.length" #interest-suggestions>

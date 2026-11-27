@@ -1,4 +1,6 @@
+import { mockChatIdentity } from './helpers/chatBrowser'
 import { expect, test } from '@playwright/test'
+import { chatSseBody } from './helpers/chatSse'
 
 // 多轮对话冒烟（feat: implement multi-turn chat frontend，cherry-pick 自 feat/chat-multiturn-frontend-v2）：
 // 覆盖该提交无测试的部分——多轮消息按序渲染、后续请求回传后端签发的 session_id、
@@ -7,7 +9,7 @@ test('多轮消息按序渲染、回传 session_id，出错消息可重试', asy
   const requests: { message: string; sessionId?: string }[] = []
   let failNext = false
 
-  await page.route('**/api/chat', async (route) => {
+  await page.route('**/api/chat/stream', async (route) => {
     const body = route.request().postDataJSON() as { message: string; session_id?: string }
     requests.push({ message: body.message, sessionId: body.session_id })
 
@@ -23,20 +25,17 @@ test('多轮消息按序渲染、回传 session_id，出错消息可重试', asy
 
     await route.fulfill({
       status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        code: 0,
-        message: 'ok',
-        data: {
-          session_id: 'sess-smoke',
-          reply: `回答：${body.message}`,
-          references: [],
-          no_relevant_info: false,
-        },
+      contentType: 'text/event-stream; charset=utf-8',
+      body: chatSseBody({
+        session_id: 'sess-smoke',
+        reply: `回答：${body.message}`,
+        references: [],
+        no_relevant_info: false,
       }),
     })
   })
 
+  await mockChatIdentity(page)
   await page.goto('/')
 
   // 第一轮：建立后端签发的会话，回答按序渲染。

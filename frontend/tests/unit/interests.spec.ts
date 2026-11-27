@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createApp, effectScope, nextTick, type App } from 'vue'
 import { requestInterests } from '../../src/api/interests'
+import { chatSseBody } from '../helpers/chatSse'
 import { acceptVerifiedLogin, useAuth } from '../../src/auth/useAuth'
 import { useAuthNavigation } from '../../src/auth/useAuthNavigation'
 import { useChatSession } from '../../src/composables/useChatSession'
@@ -225,11 +226,20 @@ test('聊天保留引用并继续回传会话，候选字段可缺省或含重�
     url: '/mentors/1',
     reason: '匹配研究方向',
   }]
-  const chatResponse = (additional = {}) => new Response(JSON.stringify({
-    code: 0,
-    message: 'ok',
-    data: { session_id: 'profile-chat', reply: '回答', references, no_relevant_info: false, ...additional },
-  }))
+  const chatResponse = (additional = {}) => new Response(
+    chatSseBody({
+      session_id: 'profile-chat',
+      reply: '回答',
+      references,
+      no_relevant_info: false,
+      ...additional,
+    }),
+    {
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+      },
+    },
+  )
   const fetch = vi.fn()
     .mockResolvedValueOnce(chatResponse())
     .mockResolvedValueOnce(chatResponse({ interest_suggestions: [FIRST, '未知标签', FIRST] }))
@@ -243,5 +253,5 @@ test('聊天保留引用并继续回传会话，候选字段可缺省或含重�
   await chat.send('我对人工智能感兴趣')
   expect(chat.messages.value.at(-1)?.interestSuggestions).toEqual([FIRST])
   expect(JSON.parse(fetch.mock.calls[1][1].body).session_id).toBe('profile-chat')
-  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/chat', '/api/chat'])
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/chat/stream', '/api/chat/stream'])
 })

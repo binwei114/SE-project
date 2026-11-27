@@ -1,13 +1,12 @@
+import { fulfillChat, mockChatIdentity } from './helpers/chatBrowser'
 import { expect, test, type Page } from '@playwright/test'
 
 async function answerWith(page: Page, reply: string) {
-  await page.route('**/api/chat', route => route.fulfill({
-    contentType: 'application/json',
-    body: JSON.stringify({ code: 0, message: 'ok', data: {
-      session_id: 'markdown-test', reply, no_relevant_info: false,
-      references: [{ mentor_id: 12, mentor_name: '测试导师', field: 'topics',
-        snippet: '测试课题', url: '/mentors/12', reason: '符合兴趣' }],
-    } }),
+  await mockChatIdentity(page)
+  await page.route('**/api/chat/stream', route => fulfillChat(route, {
+    session_id: 'markdown-test', reply, no_relevant_info: false,
+    references: [{ mentor_id: 12, mentor_name: '测试导师', field: 'topics',
+      snippet: '测试课题', url: '/mentors/12', reason: '符合兴趣' }],
   }))
   await page.goto('/')
   await page.getByRole('textbox', { name: '输入问题' }).fill('**我的兴趣**')
