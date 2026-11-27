@@ -27,10 +27,12 @@ def migration_scripts():
 
 def test_interest_migrations_share_one_head():
     scripts = migration_scripts()
-    head = scripts.get_current_head()
-    assert head is not None
-    chain = list(scripts.iterate_revisions(head, CREATE_REVISION))
-    assert chain[-1].revision == RENAME_REVISION
+    heads = scripts.get_heads()
+    assert len(heads) == 1
+    revisions = [revision.revision for revision in scripts.walk_revisions("base", heads[0])]
+    assert revisions[0] == heads[0]
+    assert CREATE_REVISION in revisions
+    assert RENAME_REVISION in revisions
 
 
 def test_existing_account_defaults_cascade_and_migration_round_trip(client):
