@@ -391,7 +391,7 @@ curl -s -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/jso
 
 ## 13. 会话历史读取（2026-11-22 增补，P4-10）
 
-> 对外契约：`docs/spec/api.md` §3.1（v1.5 草案）；架构落位：`docs/spec/backend_architecture.md` §9；测试证据：`docs/progress/phase4/2026-11-22-p4-10-evidence.md`。
+> 对外契约：`docs/spec/api.md` §3.1（v1.6 冻结）；架构落位：`docs/spec/backend_architecture.md` §9；测试证据：`docs/process/phase4/2026-11-22-p4-10-evidence.md`。
 
 ### 13.1 新增服务方法（`conversation.py`）
 

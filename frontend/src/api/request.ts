@@ -15,13 +15,16 @@ export class ApiError extends Error {
     this.name = 'ApiError'
   }
 }
-export interface RequestOptions extends RequestInit { timeoutMs?: number }
+export interface RequestOptions extends RequestInit {
+  timeoutMs?: number
+  onHeaders?: (headers: Headers) => void
+}
 export const REQUEST_TIMEOUT_MS = 30_000
 export const CHAT_TIMEOUT_MS = 120_000
 
 // Transport only: no UI, automatic retries, navigation, or session changes.
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { timeoutMs = REQUEST_TIMEOUT_MS, signal, ...init } = options
+  const { timeoutMs = REQUEST_TIMEOUT_MS, signal, onHeaders, ...init } = options
   if (signal?.aborted) throw new DOMException('请求已取消', 'AbortError')
   const controller = new AbortController()
   const cancel = () => controller.abort()
@@ -48,6 +51,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (!response.ok || result.code !== 0) {
       throw new ApiError(response.status, result.message || `请求失败（${response.status}）`, response.ok ? 'business' : 'http', result.code, result.data)
     }
+    onHeaders?.(response.headers)
     return result.data
   } catch (error) {
     // Caller cancellation is intentional, including replacement by a newer query.

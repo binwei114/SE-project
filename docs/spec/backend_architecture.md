@@ -255,7 +255,7 @@ from app.routers.auth import (
 
 ## 9. 会话历史读取（2026-11-22 追加，P4-10）
 
-> 对外契约：`docs/spec/api.md` §3.1（v1.5 草案）；设计与证据：`docs/spec/phase4/P4-10-会话历史读取.md`、`docs/progress/phase4/2026-11-22-p4-10-evidence.md`。本节只记录实现落位，**不改动 §1–§8 的结论**。
+> 对外契约：`docs/spec/api.md` §3.1（v1.6 冻结）；设计与证据：`docs/spec/phase4/P4-10-会话历史读取.md`、`docs/process/phase4/2026-11-22-p4-10-evidence.md`。本节只记录实现落位，**不改动 §1–§8 的结论**。
 
 ### 9.1 模块落位
 

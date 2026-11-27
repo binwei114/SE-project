@@ -15,6 +15,8 @@ test('campus email normalization accepts only the two exact domains', () => {
 
 test.each([
   ['/submit', '/submit'],
+  ['/interests?other=1#fragment', '/interests'],
+  ['/interests/child', '/'],
   ['/mentors?page=2&college=计算机学院&unknown=1', '/mentors?page=2&college=%E8%AE%A1%E7%AE%97%E6%9C%BA%E5%AD%A6%E9%99%A2'],
   ['/mentors/12?returnTo=/mentors%3Fpage%3D2', '/mentors/12?returnTo=%2Fmentors%3Fpage%3D2'],
   ['https://evil.example/mentors', '/'],
