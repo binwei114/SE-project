@@ -45,6 +45,7 @@
 | `docs/spec/phase3/auth_contract.md` | 契约（T1） | 登录与认证：U01–U22、接口契约、附录 A 后端约定、附录 B 前端调用、附录 C 验证场景 | T1 定稿（实现依据） |
 | `docs/spec/phase3/backend_auth_b1.md` | 活文档 | P3-B1 后端认证：迁移/回退、配置、并发与失败恢复、清理、测试与实测、交接 B2/P3-F2/Q1 | 2026-11-14 实现完成，待评审 |
 | `docs/spec/phase3/smtp_trial_record.md` | 记录 | 邮件服务选型、连接/TLS/认证与真实收发试通（服务接受 ≠ 实际收件） | 2026-11-14：SendCloud 连接/认证与 `@stu.pku.edu.cn` 收发已通过；`@pku.edu.cn` 待补 |
+| `docs/spec/phase4/mentor_batch_guide.md` | 指南 | P4-L1 导师数据采集、各类文件格式（Schema）、`.gitignore` 从零重建与入库展示指南 | v1.0（2026-11-28，新建） |
 
 ## 4. `docs/spec/phase2/` 第二阶段产物
 

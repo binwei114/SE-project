@@ -36,9 +36,9 @@ REVIEW.md
 .agentix/
 .dtclaw-srt/
 
-# 本地导师采集产物（真实抓取数据与批次输出，不入库）
+# 本地导师采集原始抓取与中间产物（不入库；定稿批次清单归档于 backend/data/batches/，重建步骤见 docs/spec/phase4/mentor_batch_guide.md）
 /collection_output/
-# Playwright 浏览器与 SearXNG 配置（本地运行时依赖）
+# Playwright 浏览器二进制与本地 SearXNG 容器配置（可选运行时依赖，按需本地生成）
 .playwright-browsers/
 .searxng/
 # 只保留配置示例

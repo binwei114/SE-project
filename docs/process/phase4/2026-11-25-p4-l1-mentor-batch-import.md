@@ -2,8 +2,8 @@
 
 - 日期：2026-11-25
 - 关联：Issue #85（`[P4-L1] 首批真实导师数据完善、入库与检索验收`）
-- 批次标识：`p4-l1-20261125`（`mentors.created_by = 'batch:p4-l1-20261125'`）
-- 相关规范与决策：`GLOSSARY.md`、`docs/adr/0001-zero-ddl-controlled-batch-import.md`、`docs/adr/0002-evidenced-hybrid-mentor-extraction.md`、`docs/spec/database_schema.md`（v1.1）
+- 批次标识：`p4-l1-20261125`（`mentors.created_by = 'batch:p4-l1-20261125'`；定稿批次清单已归档于 `backend/data/batches/p4-l1-20261125/manifest.json`）
+- 相关规范与决策：`GLOSSARY.md`、`docs/adr/0001-zero-ddl-controlled-batch-import.md`、`docs/adr/0002-evidenced-hybrid-mentor-extraction.md`、`docs/spec/phase4/mentor_batch_guide.md`、`docs/spec/database_schema.md`（v1.1）
 
 ---
 
@@ -98,13 +98,13 @@
   --entrances collection_output/entrances-complete/entrances.json \
   --output collection_output/p4-l1-refined/manifest.json
 
-# 2. 受控批次导入 + 隔离虚构种子 + 构建 1024 维向量索引（backend 目录）
+# 2. 受控批次导入 + 隔离虚构种子 + 构建 1024 维向量索引（backend 目录，直接使用仓库归档清单）
 cd backend
 python -m app.db.import_batch import \
-  --manifest ../collection_output/p4-l1-refined/manifest.json \
+  --manifest data/batches/p4-l1-20261125/manifest.json \
   --batch-id p4-l1-20261125 \
   --withdraw-seed \
-  --ledger-out ../collection_output/p4-l1-refined/import_ledger.json
+  --ledger-out /tmp/p4-l1-import-ledger.json
 
 # 3. 状态核对与按批次回滚
 python -m app.db.import_batch status

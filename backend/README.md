@@ -43,6 +43,8 @@ backend/
 │       ├── import_batch.py   # 受控真实导师批次导入 / 状态核对 / 回滚 CLI
 │       ├── preflight.py      # 目标机预检 CLI
 │       └── selfcheck.py      # 数据层自检 CLI
+├── data/
+│   └── batches/              # 已定稿受控导师批次清单（如 p4-l1-20261125/manifest.json）
 ├── migrations/               # Alembic（env.py + versions/20261101_0001_init.py）
 ├── alembic.ini               # 纯 ASCII；连接串由 migrations/env.py 注入
 ├── requirements.txt
@@ -153,29 +155,29 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 ### 受控真实导师批次导入、隔离与回滚（P4-L1）
 
-本地采集与细化工具导出的批次清单（`manifest.json`）通过 `python -m app.db.import_batch` 入库。该入口遵循零 DDL 变更约定（详见 `docs/adr/0001-zero-ddl-controlled-batch-import.md`），使用 `mentors.created_by = 'batch:<batch_id>'` 与虚构种子（`seed`）及用户提交（`user:<UUID>`）严格隔离，并同步维护 `review_records` 审计链与 `mentor_embeddings` 向量索引：
+定稿批次清单已随仓库归档在 `backend/data/batches/p4-l1-20261125/manifest.json`（无需重跑爬虫即可直接校验、导入和测试；全链路文件格式、展示说明与从零重建步骤见 `docs/spec/phase4/mentor_batch_guide.md`）。该入口通过 `python -m app.db.import_batch` 入库，遵循零 DDL 变更约定（详见 `docs/adr/0001-zero-ddl-controlled-batch-import.md`），使用 `mentors.created_by = 'batch:<batch_id>'` 与虚构种子（`seed`）及用户提交（`user:<UUID>`）严格隔离，并同步维护 `review_records` 审计链与 `mentor_embeddings` 向量索引：
 
 ```bash
 cd backend
 
-# 1) 离线预校验清单（不连数据库，检查必填项、14 个标准方向枚举、链接格式与批次内去重）
+# 1) 离线预校验清单（不连数据库、不调模型，检查必填项、14 个标准方向枚举、链接格式与批次内去重）
 python -m app.db.import_batch import \
-  --manifest ../collection_output/p4-l1-refined/manifest.json \
-  --dry-run --offline \
-  --ledger-out ../collection_output/p4-l1-refined/offline_check.json
+  --manifest data/batches/p4-l1-20261125/manifest.json \
+  --dry-run --offline
 
 # 2) 在线预演（检查与库内既有记录冲突，回滚不落库）
 python -m app.db.import_batch import \
-  --manifest ../collection_output/p4-l1-refined/manifest.json \
+  --manifest data/batches/p4-l1-20261125/manifest.json \
   --withdraw-seed --dry-run
 
 # 3) 正式导入首批真实导师（默认 --mode approved 直导发布态 + 隔离 13 条虚构种子 + 生成向量索引）
-#    注：使用阿里云百炼 text-embedding-v3（1024 维）时建议设置 EMBEDDING_BATCH_SIZE=10
+#    - 本地联调若未配置外部 Embedding Key，可在命令前加 EMBEDDING_PROVIDER=mock（或 none）
+#    - 使用阿里云百炼 text-embedding-v3（1024 维）时建议设置 EMBEDDING_BATCH_SIZE=10
 python -m app.db.import_batch import \
-  --manifest ../collection_output/p4-l1-refined/manifest.json \
+  --manifest data/batches/p4-l1-20261125/manifest.json \
   --batch-id p4-l1-20261125 \
   --withdraw-seed \
-  --ledger-out ../collection_output/p4-l1-refined/import_ledger.json
+  --ledger-out /tmp/p4-l1-import-ledger.json
 
 #    可选：以待审模式（--mode pending）导入候选供 /api/review 管理后台联调
 #    python -m app.db.import_batch import --manifest <path> --batch-id <id> --mode pending
@@ -188,7 +190,7 @@ python -m app.db.import_batch status --batch-id p4-l1-20261125 --json
 python -m app.db.import_batch rollback \
   --batch-id p4-l1-20261125 \
   --restore-seed \
-  --ledger-out ../collection_output/p4-l1-refined/rollback_ledger.json
+  --ledger-out /tmp/p4-l1-rollback-ledger.json
 ```
 
 特点：

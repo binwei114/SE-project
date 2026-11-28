@@ -1,6 +1,6 @@
 # 本地导师信息采集工具
 
-根据 `docs/prd/mentor_collection.md` 实现。仅输出待复核候选批次，不连接数据库、不修改演示库。
+仅输出待复核候选批次与八院系师资目录快照至本地 `/collection_output/`（被 `.gitignore` 忽略），不连接数据库、不修改演示库。后续两阶段细化、标准方向导出、各类 JSON 格式规范及 `.gitignore` 目录重建步骤详见 [`docs/spec/phase4/mentor_batch_guide.md`](../../docs/spec/phase4/mentor_batch_guide.md)。
 
 ## 安装与运行
 
@@ -122,7 +122,7 @@ python3.11 -m venv .venv
 
 冒烟先测试文字，再按指定合成图测试图片输入和转录；未提供图片时 image 为 `not_tested`，不宣称图片能力通过。可设置 `--max-model-calls 2` 明确限制。单次冒烟成功不等于所有网站图片识别质量已验收。
 
-自动化测试使用合成页面、合成 PDF 与受控 HTTP／模型边界；PDF 测试在无 PyMuPDF 时跳过。浏览器回退由受控边界验证，真实 Chromium 渲染仍需安装浏览器后验证。测试不访问公网，不把模拟 OCR 当准确率证据。本轮实际验证和局限见 `docs/mentor_collection_implementation.md`。
+自动化测试使用合成页面、合成 PDF 与受控 HTTP／模型边界；PDF 测试在无 PyMuPDF 时跳过。浏览器回退由受控边界验证，真实 Chromium 渲染仍需安装浏览器后验证。测试不访问公网，不把模拟 OCR 当准确率证据。阶段验证与局限见 [`docs/process/phase3/2026-11-19-mentor-enrichment.md`](../../docs/process/phase3/2026-11-19-mentor-enrichment.md)。
 
 ## 用模型整理正文（2026-11-18 增补）
 
@@ -134,8 +134,6 @@ python3.11 -m venv .venv
   --collector wangyubo --limit 2 --summarize --max-model-calls 5 \
   --previous collection_output/pilot/candidates.json \
   --output collection_output/pilot-enriched
-.venv/bin/python tools/export_mentor_pilot.py \
-  --input collection_output/pilot-enriched/candidates.json
 ```
 
 `--summarize` 不能与 `--no-model` 一起使用。模型总结与 OCR 共用 `--max-model-calls` 限制；正文整理请求最多输出 6144 tokens；Qwen 3.5 的总结请求使用 `enable_thinking=false`，该接口已实测接受。每个输入页面最多提供前 14000 字符，不把搜索摘要当作网页全文。相同模型、提示版本和输入正文可跨批复用总结缓存；改变模型或正文会重新调用。

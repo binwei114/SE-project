@@ -2,6 +2,7 @@
 
 import json
 from functools import partial
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -76,6 +77,19 @@ def test_validate_manifest_item_requires_a_source_url():
     del row["source_url"]
     with pytest.raises(ValueError, match="source_url"):
         batch.validate_manifest_item(row)
+
+
+def test_tracked_p4_l1_manifest_passes_offline_validation(capsys):
+    manifest_path = Path(__file__).resolve().parents[1] / "data" / "batches" / "p4-l1-20261125" / "manifest.json"
+    assert manifest_path.is_file(), f"missing tracked manifest: {manifest_path}"
+    rc = batch.main(["import", "--manifest", str(manifest_path), "--dry-run", "--offline"])
+    assert rc == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["batch_id"] == "p4-l1-20261125"
+    assert report["counts"]["manifest_items"] == 476
+    assert report["counts"]["inserted"] == 476
+    assert report["counts"]["invalid_rows"] == 0
+    assert report["failures"] == []
 
 
 def test_offline_cli_writes_reconciliation_ledger(tmp_path, monkeypatch, capsys):

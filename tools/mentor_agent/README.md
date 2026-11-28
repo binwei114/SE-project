@@ -1,6 +1,8 @@
 # 导师资料补全与批次导出工具
 
-输入是院系官网目录记录（姓名 + 学院 + 官网条目），输出是每人的候选资料、字段级证据、复核报告及符合后端入库契约的受控批次清单（`manifest.json`）。只写本地批次目录，入库由后端 `python -m app.db.import_batch` 执行。
+输入是院系官网目录记录（姓名 + 学院 + 官网条目），输出是每人的候选资料、字段级证据、复核报告及符合后端入库契约的受控批次清单（`manifest.json`）。原始过程产物只写本地 `/collection_output/`（被 `.gitignore` 忽略），定稿后的 `manifest.json` 归档至 `backend/data/batches/<batch_id>/manifest.json` 供团队直接导入测试；入库由后端 `python -m app.db.import_batch` 执行。
+
+> 全链路文件格式（Schema）、展示方式与 `.gitignore` 目录从零构建步骤见 [`docs/spec/phase4/mentor_batch_guide.md`](../../docs/spec/phase4/mentor_batch_guide.md)。
 
 ## 运行
 
@@ -68,7 +70,7 @@ python3.11 -m tools.mentor_agent run --browser ...   # 需要时
 | `manual` | 有失败项且没有可用内容，或触发预算上限 |
 | `skipped` | 相关性闸门判定不属于 CS／DS／EI／AI 范围 |
 
-首次试运行结果与阻塞见 `docs/mentor_enrichment_acceptance.md`。
+首次试运行结果与阻塞见 [`docs/process/phase3/2026-11-19-mentor-enrichment.md`](../../docs/process/phase3/2026-11-19-mentor-enrichment.md)，首批 476 人两阶段细化与入库验收记录见 [`docs/process/phase4/2026-11-25-p4-l1-mentor-batch-import.md`](../../docs/process/phase4/2026-11-25-p4-l1-mentor-batch-import.md)。
 
 ## 边界
 
