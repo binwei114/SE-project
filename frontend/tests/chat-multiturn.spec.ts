@@ -1,3 +1,5 @@
+import { test as historyFixtureTest } from '@playwright/test'
+import { mockEmptyChatHistory } from './helpers/chatHistoryBrowser'
 import { mockChatIdentity } from './helpers/chatBrowser'
 import { expect, test } from '@playwright/test'
 import { chatSseBody } from './helpers/chatSse'
@@ -69,4 +71,8 @@ test('多轮消息按序渲染、回传 session_id，出错消息可重试', asy
   expect(requests[0].sessionId).toBeUndefined()
   expect(requests[1].sessionId).toBe('sess-smoke')
   expect(requests[2].sessionId).toBe('sess-smoke')
+})
+
+historyFixtureTest.beforeEach(async ({ page }) => {
+  await mockEmptyChatHistory(page)
 })

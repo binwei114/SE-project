@@ -1,0 +1,334 @@
+﻿import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+
+vi.mock('../../src/api/chat', () => ({
+  requestChatStream: vi.fn(),
+}))
+
+vi.mock('../../src/api/chatHistory', () => ({
+  requestAllChatHistory: vi.fn(),
+}))
+
+vi.mock('../../src/auth/useAuth', () => ({
+  useAuth: () => auth,
+}))
+
+import { requestChatStream } from '../../src/api/chat'
+import {
+  requestAllChatHistory,
+  type HistoryMessage,
+} from '../../src/api/chatHistory'
+
+import type { ChatReference } from '../../src/api/types'
+import type { ChatStreamDone } from '../../src/api/stream/chatStreamProtocol'
+import { ApiError } from '../../src/api/request'
+import { useChatSession } from '../../src/composables/useChatSession'
+
+const auth = {
+  status: ref('authenticated'),
+  authRound: ref(1),
+}
+
+const historyMock = vi.mocked(requestAllChatHistory)
+const streamMock = vi.mocked(requestChatStream)
+
+const reference: ChatReference = {
+  mentor_id: 12,
+  mentor_name: '测试导师',
+  field: 'research_directions',
+  snippet: '研究方向：计算机体系结构',
+  url: '/mentors/12',
+  reason: '与研究方向一致',
+}
+
+function history(label: string): HistoryMessage[] {
+  return [
+    {
+      id: 101,
+      role: 'user',
+      content: `${label}的问题`,
+      citations: [],
+      created_at: '2026-11-29T01:00:00Z',
+    },
+    {
+      id: 102,
+      role: 'assistant',
+      content: `${label}的**回答**`,
+      citations: [reference],
+      created_at: '2026-11-29T01:01:00Z',
+    },
+  ]
+}
+
+function done(sessionId: string): ChatStreamDone {
+  return {
+    session_id: sessionId,
+    references: [],
+    no_relevant_info: false,
+    degraded: [],
+  }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+
+  return { promise, resolve, reject }
+}
+
+describe('P4-11 history restoration', () => {
+  const chat = useChatSession()
+
+  beforeEach(() => {
+    chat.startNew()
+    auth.status.value = 'authenticated'
+    auth.authRound.value = 1
+    historyMock.mockReset()
+    streamMock.mockReset()
+  })
+
+  it('restores messages, citations and original session ID', async () => {
+    historyMock.mockResolvedValueOnce(history('A'))
+
+    expect(await chat.openHistory('session-a')).toBe(true)
+
+    expect(chat.sessionId.value).toBe('session-a')
+    expect(chat.messages.value).toHaveLength(2)
+
+    expect(chat.messages.value[0]).toMatchObject({
+      id: 'history-101',
+      role: 'user',
+      content: 'A的问题',
+      status: 'done',
+    })
+
+    expect(chat.messages.value[1]).toMatchObject({
+      id: 'history-102',
+      role: 'assistant',
+      content: 'A的**回答**',
+      references: [reference],
+      status: 'done',
+    })
+  })
+
+  it('continues the original server-side session', async () => {
+    historyMock.mockResolvedValueOnce(history('A'))
+    await chat.openHistory('session-a')
+
+    streamMock.mockImplementationOnce(
+      async (input, _signal, handlers) => {
+        expect(input).toEqual({
+          message: '继续提问',
+          session_id: 'session-a',
+        })
+
+        handlers.onSession('session-a')
+        handlers.onDelta('新的回答')
+
+        return done('session-a')
+      },
+    )
+
+    await chat.send('继续提问')
+
+    expect(chat.sessionId.value).toBe('session-a')
+    expect(chat.messages.value).toHaveLength(4)
+    expect(chat.messages.value.at(-1)?.content).toBe('新的回答')
+  })
+
+  it('blocks sending while history is loading', async () => {
+    const pending = deferred<HistoryMessage[]>()
+
+    historyMock.mockReturnValueOnce(pending.promise)
+
+    const opening = chat.openHistory('session-a')
+
+    expect(chat.historyLoading.value).toBe(true)
+
+    await chat.send('不应该发送的问题')
+
+    expect(streamMock).not.toHaveBeenCalled()
+
+    pending.resolve(history('A'))
+
+    expect(await opening).toBe(true)
+    expect(chat.historyLoading.value).toBe(false)
+  })
+
+  it('ignores a late response after selecting another session', async () => {
+    const first = deferred<HistoryMessage[]>()
+
+    historyMock
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(history('B'))
+
+    const openingA = chat.openHistory('session-a')
+    const signalA = historyMock.mock.calls[0]![1]
+
+    expect(await chat.openHistory('session-b')).toBe(true)
+    expect(signalA.aborted).toBe(true)
+
+    first.resolve(history('A'))
+
+    expect(await openingA).toBe(false)
+    expect(chat.sessionId.value).toBe('session-b')
+    expect(chat.messages.value[0]?.content).toBe('B的问题')
+  })
+
+  it('cancels history when starting a new conversation', async () => {
+    const pending = deferred<HistoryMessage[]>()
+
+    historyMock.mockReturnValueOnce(pending.promise)
+
+    const opening = chat.openHistory('session-a')
+    const signal = historyMock.mock.calls[0]![1]
+
+    chat.startNew()
+
+    expect(signal.aborted).toBe(true)
+
+    pending.resolve(history('A'))
+
+    expect(await opening).toBe(false)
+    expect(chat.messages.value).toEqual([])
+    expect(chat.sessionId.value).toBe('')
+    expect(chat.historyLoading.value).toBe(false)
+  })
+
+  it('rejects history belonging to an older identity round', async () => {
+    const pending = deferred<HistoryMessage[]>()
+
+    historyMock.mockReturnValueOnce(pending.promise)
+
+    const opening = chat.openHistory('session-a')
+
+    auth.authRound.value += 1
+    chat.startNew()
+
+    pending.resolve(history('A'))
+
+    expect(await opening).toBe(false)
+    expect(chat.messages.value).toEqual([])
+    expect(chat.sessionId.value).toBe('')
+    expect(chat.historyError.value).toBe('')
+  })
+
+  it('allows retry after a recoverable history failure', async () => {
+    historyMock
+      .mockRejectedValueOnce(
+        new ApiError(503, '服务暂不可用', 'http'),
+      )
+      .mockResolvedValueOnce(history('A'))
+
+    expect(await chat.openHistory('session-a')).toBe(false)
+
+    expect(chat.historyError.value).not.toBe('')
+    expect(chat.historyRetryable.value).toBe(true)
+    expect(chat.historyTargetId.value).toBe('session-a')
+
+    await chat.send('不能在失败状态发送')
+    expect(streamMock).not.toHaveBeenCalled()
+
+    expect(await chat.retryHistory()).toBe(true)
+    expect(chat.historyError.value).toBe('')
+    expect(chat.sessionId.value).toBe('session-a')
+  })
+
+  it('handles expired history without retrying the invalid session', async () => {
+    historyMock.mockRejectedValueOnce(
+      new ApiError(410, '会话已失效', 'http'),
+    )
+
+    expect(await chat.openHistory('session-a')).toBe(false)
+    expect(chat.historyError.value).toContain('已过期')
+    expect(chat.historyRetryable.value).toBe(false)
+    expect(chat.sessionId.value).toBe('')
+
+    expect(await chat.retryHistory()).toBe(false)
+    expect(historyMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('handles forbidden history without exposing old messages', async () => {
+    historyMock
+      .mockResolvedValueOnce(history('A'))
+      .mockRejectedValueOnce(
+        new ApiError(403, '无权访问', 'http'),
+      )
+
+    await chat.openHistory('session-a')
+
+    expect(await chat.openHistory('session-b')).toBe(false)
+    expect(chat.historyError.value).toContain('无法访问')
+    expect(chat.historyRetryable.value).toBe(false)
+    expect(chat.messages.value).toEqual([])
+    expect(chat.sessionId.value).toBe('')
+  })
+
+  it('cancels streaming before restoring another conversation', async () => {
+    const pending = deferred<ChatStreamDone>()
+
+    streamMock.mockReturnValueOnce(pending.promise)
+
+    const sending = chat.send('旧会话问题')
+
+    const [, signal, handlers] = streamMock.mock.calls[0]!
+
+    handlers.onSession('old-session')
+    handlers.onDelta('旧会话草稿')
+
+    historyMock.mockResolvedValueOnce(history('B'))
+
+    await chat.openHistory('session-b')
+
+    expect(signal.aborted).toBe(true)
+
+    handlers.onDelta('迟到的旧正文')
+    pending.resolve(done('old-session'))
+
+    await sending
+
+    expect(chat.sessionId.value).toBe('session-b')
+    expect(chat.messages.value).toHaveLength(2)
+    expect(chat.messages.value[1]?.content).toBe('B的**回答**')
+    expect(chat.loading.value).toBe(false)
+  })
+
+  it('isolates previous messages when continuation expires', async () => {
+    historyMock.mockResolvedValueOnce(history('A'))
+
+    await chat.openHistory('session-a')
+
+    streamMock.mockRejectedValueOnce(
+      new ApiError(410, '会话已失效', 'http'),
+    )
+
+    await chat.send('续聊问题')
+
+    expect(chat.sessionId.value).toBe('')
+    expect(chat.messages.value).toHaveLength(2)
+    expect(chat.messages.value[0]?.content).toBe('续聊问题')
+    expect(chat.messages.value[1]?.status).toBe('error')
+    expect(chat.messages.value[1]?.error).toContain('失效')
+
+    streamMock.mockImplementationOnce(
+      async (input, _signal, handlers) => {
+        expect(input.session_id).toBeUndefined()
+
+        handlers.onSession('new-session')
+        handlers.onDelta('新会话回答')
+
+        return done('new-session')
+      },
+    )
+
+    await chat.retry()
+
+    expect(chat.sessionId.value).toBe('new-session')
+    expect(chat.messages.value).toHaveLength(2)
+  })
+})

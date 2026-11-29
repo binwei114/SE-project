@@ -5,6 +5,7 @@ const text = defineModel<string>({ required: true })
 
 const props = defineProps<{
   loading: boolean
+  disabled?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -14,7 +15,7 @@ const emit = defineEmits<{
 
 const field = useTemplateRef<HTMLTextAreaElement>('field')
 
-const canSend = computed(() => text.value.trim().length > 0)
+const canSend = computed(() => !props.disabled && text.value.trim().length > 0)
 
 onMounted(() => {
   resize()
@@ -66,6 +67,7 @@ function onSubmit() {
       id="chat-input"
       ref="field"
       v-model="text"
+      :disabled="disabled"
       rows="1"
       placeholder="继续提问，或者描述你的研究兴趣…"
       enterkeyhint="send"
