@@ -45,6 +45,7 @@
 | `docs/spec/phase3/auth_contract.md` | 契约（T1） | 登录与认证：U01–U22、接口契约、附录 A 后端约定、附录 B 前端调用、附录 C 验证场景 | T1 定稿（实现依据） |
 | `docs/spec/phase3/backend_auth_b1.md` | 活文档 | P3-B1 后端认证：迁移/回退、配置、并发与失败恢复、清理、测试与实测、交接 B2/P3-F2/Q1 | 2026-11-14 实现完成，待评审 |
 | `docs/spec/phase3/smtp_trial_record.md` | 记录 | 邮件服务选型、连接/TLS/认证与真实收发试通（服务接受 ≠ 实际收件） | 2026-11-14：SendCloud 连接/认证与 `@stu.pku.edu.cn` 收发已通过；`@pku.edu.cn` 待补 |
+| `docs/spec/phase4/mentor_batch_guide.md` | 指南 | P4-L1 导师数据采集、各类文件格式（Schema）、`.gitignore` 从零重建与入库展示指南 | v1.0（2026-11-28，新建） |
 
 ## 4. `docs/spec/phase2/` 第二阶段产物
 
@@ -115,8 +116,13 @@
 | `docs/process/phase3/branch-merge-record.md` | 第三阶段分支合并记录（§1 = PR #88 B1 后端认证） | 只增不改；2026-11-15 #88 合并建立 |
 | `docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md` | 数据模型文档上移与版本升级记录（schema v1.1 / 整体模型 v1.2 / api.md v1.3） | v1.0（2026-11-16，只增不改） |
 | `docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md` | api.md 升版记录（v1.3 → v1.4，P3-B2 业务接线；Q1 代拟，随 PR #91） | v1.0（2026-11-18，只增不改） |
+| `docs/process/phase3/2026-11-19-mentor-enrichment.md` | Issue #85 本地导师信息采集与资料补全工具阶段报告 | v1.0（2026-11-19，只增不改） |
 | `docs/process/phase4/2026-11-23-issue-96-verification.md` | P4-01 账号兴趣交付验证记录（接口、迁移、双账号与浏览器复跑口径） | v1.0（2026-11-23，只增不改；2026-11-27 追加合并前复验） |
+| `docs/process/phase4/2026-11-25-p4-l1-mentor-batch-import.md` | P4-L1（Issue #85）首批真实导师两阶段细化、476 人受控入库、1024 维向量索引与回滚验收记录 | v1.0（2026-11-25，只增不改） |
+| `docs/process/phase4/2026-11-29-p4-l1-476-reconcile.md` | P4-L1 最终清单 476 条对账勘误（修正原记录 481 口径、筛选数与职称统一） | v1.0（2026-11-29，只增不改） |
 | `docs/process/phase4/2026-11-27-p4-01-doc-version-bumps.md` | 文档升版记录（P4-01：api.md v1.5 / database_schema.md v1.2 / frontend_architecture.md v0.7） | v1.0（2026-11-27，只增不改，随 PR #110） |
+| `docs/adr/0001-zero-ddl-controlled-batch-import.md` | ADR：零 DDL 受控批次直导与审核审计状态机对齐 | 已采纳（2026-11-25） |
+| `docs/adr/0002-evidenced-hybrid-mentor-extraction.md` | ADR：本地抓取、DOM 规则优先与原文子串强校验的混合细化抽取 | 已采纳（2026-11-25） |
 
 ## 8. `docs/logs/` 开发日志
 
