@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 def require_trusted_origin(request: Request) -> None:
-    """业务 POST 来源校验（契约 A.2.3/§3.6）：Origin 须完整命中白名单。
+    """业务写请求来源校验（契约 A.2.3/§3.6）：Origin 须完整命中白名单。
 
     - 白名单缺失/非法 → 503（受保护能力关闭，不降级为公开写入）；
     - Origin 缺失、`null` 或不在白名单 → 403。

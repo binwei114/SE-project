@@ -1,10 +1,11 @@
 # 前端架构说明
 
+> 当前版本：v0.7（2026-11-23，P4-01 / #96），增加账号兴趣管理与对话候选确认。
 > 版本：v0.6（2026-11-19：P3-F2 登录态与守卫补登——§2 页面表与 §2.1 状态表更新、新增 §2.5 登录态/路由守卫/401 协调与跨标签页方案（含浏览器兼容范围）、§2.4 补 F2 接入点、§3 目录、§4 约定、§5 测试基线更新；实现依据 PR #92。升版记录：`docs/process/phase3/2026-11-19-frontend-arch-v0.6-f2-auth.md`）
 > 版本：v0.5（2026-11-18：P3-F1 登录页补登——§2 页面表与新增 §2.4 登录页行为、§2.1 状态表加 `/login`、§3 目录增 `src/auth`、§4 接口约定更新；登录态/路由守卫/401 协调属 P3-F2，随其交付补登。升版记录：`docs/process/phase3/2026-11-18-frontend-arch-v0.5-f1-login.md`）
 > 版本：v0.4（2026-10-30：按第二阶段执行基线更新——提交页做、审核页不做、统一 JSON、会话键后端签发；补页面—接口—状态表；提交页先按 §2.3 字段—状态说明实现，视觉稿后补）
-> 依据：`docs/spec/api.md` v1.4、`docs/process/phase2/2026-10-30-decisions.md`、`docs/spec/phase3/auth_contract.md` §5（登录页行为唯一权威，本文不复制其规则）。
-> 范围：本期（11/12 前）只覆盖 AI 对话、导师库、导师详情、提交页；审核页、登录页、收藏对比不在本期。
+> 依据：`docs/spec/api.md` v1.5、`docs/process/phase2/2026-10-30-decisions.md`、`docs/spec/phase3/auth_contract.md` §5（登录页行为唯一权威，本文不复制其规则）。
+> 范围：覆盖下表中已实现的页面。第三阶段增加登录和身份恢复，第四阶段 P4-01 增加兴趣管理。
 
 ## 1. 技术选型
 
@@ -26,6 +27,7 @@
 | 收藏与对比 | `/compare` | 迭代二 | 收藏列表、并排对比 2–3 位导师 |
 | 登录 | `/login` | 做（P3-F1 页面 + P3-F2 守卫） | 北大邮箱验证码登录：发送验证码、6 位码登录、冷却倒计时、安全回跳；登录态/守卫/401 协调/退出见 §2.5 |
 | 身份异常与恢复 | `/auth-unavailable` | 做（P3-F2） | 认证服务不可用或退出未确认的恢复页：重试退出/重新确认身份，成功后按 returnTo 回跳 |
+| 我的兴趣 | `/interests` | 做（P4-01） | 查看、编辑或清空本人兴趣标签 |
 | 课程 demo | `/test/hello` | 保留 | 第一阶段要求 |
 
 ### 2.1 页面—接口—状态表
@@ -37,6 +39,7 @@
 | `/mentors/:id` | `GET /api/mentors/{id}` | 详情 skeleton | — | 404 显示“条目不存在或未公开” |
 | `/submit` | `POST /api/mentors` | 提交中禁用按钮 | — | 400 字段错误逐项提示；429 提示稍后再试；503 提示服务不可用；未登录被导 `/login`；认证服务不可用时进 `/auth-unavailable` |
 | `/login` | `POST /api/auth/email-code`、`POST /api/auth/login` | 发送中/验证中禁用按钮，冷却倒计时 | — | 400 邮箱/码格式与码错误（直显后端文案）；429 限流进入冷却（秒数取 `data.retry_after_seconds`）；503 含"已受理但发送失败"按等待秒数冷却 |
+| `/interests` | `GET /api/me/interests`、`PUT /api/me/interests` | 读取及保存中显示状态 | 暂无已保存的兴趣 | 支持重试读取，保存失败保留选择；登录与恢复沿用路由守卫 |
 | `/auth-unavailable` | （重确认时调用 `GET /api/auth/me`、`POST /api/auth/logout`） | 重试中禁用按钮 | — | 网络/服务故障显示重试；退出未确认显示“重试退出”；状态与文案见 §2.5 |
 
 ### 2.2 对话页行为
@@ -63,7 +66,7 @@
 - 邮箱规范化仅接受 `@stu.pku.edu.cn` / `@pku.edu.cn`（前端前置校验严于后端，服务端为权威）；验证码为 6 位数字文本输入，保留前导零；
 - 发送/登录互斥防重复；成功文案与冷却秒数均取服务端响应（`data.retry_after_seconds`）；失败响应绝不显示为发送成功；
 - 修改邮箱清空验证码、提示与冷却，并取消旧请求；迟到响应按请求序号丢弃；冷却状态不本地持久化，"刷新绕过服务端冷却"由服务端限流保证；
-- 回跳使用统一解析器 `src/auth/returnTo.ts`（白名单 `/`、`/submit`、`/mentors`、合法 `/mentors/:id`，查询键白名单重建），P3-F2 复用该实现，不另写回跳算法；
+- 回跳使用统一解析器 `src/auth/returnTo.ts`（白名单 `/`、`/submit`、`/interests`、`/mentors`、合法 `/mentors/:id`，查询键白名单重建），P3-F2 复用该实现，不另写回跳算法；
 - 登录成功仅当响应邮箱等于本次提交的规范化邮箱才导航，不匹配提示"先退出当前账号"；成功后不另调 `/me`（契约 §5.1 允许）；
 - 样例模式（`npm run dev:sample`）明示固定验证码 246810，仅限离线样例与组件测试；真实请求失败不自动降级为样例。
 
@@ -75,7 +78,7 @@
 > 行为唯一权威仍为 `docs/spec/phase3/auth_contract.md` §5.1–5.3 与 U05–U07，本节只列实现锚点，不复制其规则。
 
 - 统一状态机（`src/auth/useAuth.ts`，模块级共享、对外只读）：`initializing`（/me 未完成）/ `authenticated` / `guest`（明确无有效登录）/ `unavailable`（网络或服务故障，不伪装游客）/ `logout_pending`（退出未确认）；身份轮次 `authRound` 标识每一轮身份，旧轮次的成功、401、403、410 均不写入新账号状态。
-- 路由守卫（`src/router/authGuard.ts`，`router/index.ts` 注册全局 `beforeEach`）：`/` 与 `/submit` 标 `meta.requiresAuth`；受保护页先 `await` 初始化再分流——已登录放行、游客 `replace /login?returnTo=当前路径`、不可用或退出未确认 `replace /auth-unavailable?returnTo=…`；公开页不等待初始化（后台触发 `/me`），公开页探测 401 不跳登录。
+- 路由守卫（`src/router/authGuard.ts`，`router/index.ts` 注册全局 `beforeEach`）：`/`、`/submit` 和 `/interests` 标 `meta.requiresAuth`；受保护页先 `await` 初始化再分流——已登录放行、游客 `replace /login?returnTo=当前路径`、不可用或退出未确认 `replace /auth-unavailable?returnTo=…`；公开页不等待初始化（后台触发 `/me`），公开页探测 401 不跳登录。
 - 受保护请求（`src/auth/protectedRequest.ts`）：仅 `authenticated` 可发请求；仅“当前轮次的 HTTP 401”触发身份失效并合并为一次清理/导航；旧账号迟到的成功响应抛 AbortError；403 只提示不跳登录；410 保留对话失效语义、不清除有效登录态；登录/退出/发码//me 不走该封装。
 - 退出（`useAuth.logoutAuth`）：服务端确认才进入 `guest`；失败保持 `logout_pending`、清理页面账号数据并允许重试，绝不假称成功；退出/失效/换号均调用 `useChatSession().startNew()`，受保护页组件以含 `authRound` 的路由 key 重建，旧账号聊天与未提交草稿随组件销毁丢弃。
 - 临时故障（503/断网）期间：已登录用户的受保护页面实例与草稿保留，页面以 `inert`+`aria-hidden` 锁定并提示“身份服务暂时无法确认”，恢复后重验证为同一账号即解锁（`useAuthNavigation.ts` + `App.vue`）。
@@ -83,6 +86,13 @@
 - 浏览器兼容范围：Web Locks 需 Chrome 69+ / Edge 79+ / Safari 15.4+ / Firefox 96+；BroadcastChannel 需 Chrome 54+ / Edge 79+ / Safari 15.4+ / Firefox 38+。不满足时自动降级（实例内队列 + focus/可见性兜底），协调语义与安全行为不变；课程演示与验收目标浏览器（Edge/Chrome 最新版）均满足。
 - 样例模式：`sampleIdentity` 为模块级内存态，刷新即重置回游客（样例语义，页面可解释）；真实模式失败不自动降级为样例。
 - 回跳：守卫、页面内导航、恢复页与顶栏登录入口全部复用 `src/auth/returnTo.ts`，不另写回跳算法。
+
+### 2.6 兴趣管理与对话候选（P4-01）
+
+- 顶栏账号区进入 `/interests`。页面以服务端 GET/PUT 回包为准，多选项复用提交页研究方向词表，已保存兴趣归账号所有。
+- 可选的聊天候选字段见接口契约 §4.4。单条回复可打开候选面板，读取当前兴趣，预览勾选后的最终标签，再确认保存。候选仅随当前聊天保存在内存，忽略重复或词表外值。
+- 管理页与确认面板共用 `useInterestProfile`、`api/interests.ts` 和 `protectedRequest`。组件卸载时取消正在等待的请求；账号变更时由原有守卫切换受保护页面实例。
+- 离线样例的兴趣按模拟账号在内存中保存，刷新遵循样例登录态的重置规则。
 
 ## 3. 目录结构
 
