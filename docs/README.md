@@ -121,8 +121,8 @@
 | `docs/process/phase4/2026-11-25-p4-l1-mentor-batch-import.md` | P4-L1（Issue #85）首批真实导师两阶段细化、476 人受控入库、1024 维向量索引与回滚验收记录 | v1.0（2026-11-25，只增不改） |
 | `docs/process/phase4/2026-11-29-p4-l1-476-reconcile.md` | P4-L1 最终清单 476 条对账勘误（修正原记录 481 口径、筛选数与职称统一） | v1.0（2026-11-29，只增不改） |
 | `docs/process/phase4/2026-11-27-p4-01-doc-version-bumps.md` | 文档升版记录（P4-01：api.md v1.5 / database_schema.md v1.2 / frontend_architecture.md v0.7） | v1.0（2026-11-27，只增不改，随 PR #110） |
-| `docs/adr/0001-zero-ddl-controlled-batch-import.md` | ADR：零 DDL 受控批次直导与审核审计状态机对齐 | 已采纳（2026-11-25） |
-| `docs/adr/0002-evidenced-hybrid-mentor-extraction.md` | ADR：本地抓取、DOM 规则优先与原文子串强校验的混合细化抽取 | 已采纳（2026-11-25） |
+| `docs/spec/adr/0001-zero-ddl-controlled-batch-import.md` | ADR：零 DDL 受控批次直导与审核审计状态机对齐（2026-11-29 自 `docs/adr/` 迁入） | 已采纳（2026-11-25） |
+| `docs/spec/adr/0002-evidenced-hybrid-mentor-extraction.md` | ADR：本地抓取、DOM 规则优先与原文子串强校验的混合细化抽取（2026-11-29 自 `docs/adr/` 迁入） | 已采纳（2026-11-25） |
 
 ## 8. `docs/logs/` 开发日志
 
