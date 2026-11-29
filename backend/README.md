@@ -155,7 +155,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 ### 受控真实导师批次导入、隔离与回滚（P4-L1）
 
-定稿批次清单已随仓库归档在 `backend/data/batches/p4-l1-20261125/manifest.json`（无需重跑爬虫即可直接校验、导入和测试；全链路文件格式、展示说明与从零重建步骤见 `docs/spec/phase4/mentor_batch_guide.md`）。该入口通过 `python -m app.db.import_batch` 入库，遵循零 DDL 变更约定（详见 `docs/adr/0001-zero-ddl-controlled-batch-import.md`），使用 `mentors.created_by = 'batch:<batch_id>'` 与虚构种子（`seed`）及用户提交（`user:<UUID>`）严格隔离，并同步维护 `review_records` 审计链与 `mentor_embeddings` 向量索引：
+定稿批次清单已随仓库归档在 `backend/data/batches/p4-l1-20261125/manifest.json`（无需重跑爬虫即可直接校验、导入和测试；全链路文件格式、展示说明与从零重建步骤见 `docs/spec/phase4/mentor_batch_guide.md`）。该入口通过 `python -m app.db.import_batch` 入库，遵循零 DDL 变更约定（详见 `docs/spec/adr/0001-zero-ddl-controlled-batch-import.md`），使用 `mentors.created_by = 'batch:<batch_id>'` 与虚构种子（`seed`）及用户提交（`user:<UUID>`）严格隔离，并同步维护 `review_records` 审计链与 `mentor_embeddings` 向量索引：
 
 ```bash
 cd backend
