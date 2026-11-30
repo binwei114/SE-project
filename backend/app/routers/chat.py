@@ -197,10 +197,33 @@ class RagRetrieval:
     degraded: List[str]
     candidates: int
     metrics: Dict[str, float]
+    mentor_views: Optional[List[Any]] = None
 
     @property
     def mentors(self) -> List[Any]:
+        if self.mentor_views is not None:
+            return list(self.mentor_views)
         return [self.by_id[pick.mentor_id].mentor for pick in self.chosen]
+
+
+def _mentor_view(mentor: Any) -> Any:
+    """把 ORM 条目快照成纯数据对象（生成阶段脱离数据库会话后仍可读）。
+
+    流式路径在检索短事务结束（rollback）后不再持有数据库会话，ORM 实例会因
+    rollback 过期并脱管，生成层再访问属性会抛 `DetachedInstanceError`
+    （真实后端联调实测，见 `docs/tmp/phase4/pr115-test-report-draft.md`）。
+    """
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        name=getattr(mentor, "name", ""),
+        title=getattr(mentor, "title", ""),
+        college=getattr(mentor, "college", ""),
+        major=getattr(mentor, "major", ""),
+        research_directions=list(getattr(mentor, "research_directions", None) or []),
+        topics=list(getattr(mentor, "topics", None) or []),
+        description=getattr(mentor, "description", "") or "",
+    )
 
 
 async def _retrieve(
@@ -628,6 +651,12 @@ async def _prepare_stream(
                         len(wanted),
                         len(visible),
                     )
+            # 快照生成层输入：rollback 会让 ORM 实例过期并脱管，生成阶段只能用纯数据
+            retrieval.mentor_views = [
+                _mentor_view(retrieval.by_id[pick.mentor_id].mentor)
+                for pick in retrieval.chosen
+                if pick.mentor_id in retrieval.by_id
+            ]
             await session.rollback()
     except (SQLAlchemyError, OSError) as exc:
         logger.warning("chat.stream.retrieve_unavailable error=%s", exc)
@@ -701,7 +730,6 @@ async def _event_stream(
                 logger.warning(
                     "chat.stream.llm_unavailable_before_first_token error=%s", exc
                 )
-                degraded.append("generate")
         if not used_llm:
             degraded.append("generate")
             mock_reply = MockGenerator().generate(
