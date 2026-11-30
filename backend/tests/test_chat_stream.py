@@ -632,3 +632,39 @@ def test_stream_unexpected_failure_emits_internal_error(
     rows = _rows(user_client, error["session_id"])
     assert [r["role"] for r in rows] == ["user"]
     db_ops.cleanup(user_client, error["session_id"])
+
+
+# ---------------------------------------------- 真实检索（不 mock，回归脱管缺陷）
+
+
+def test_stream_real_retrieval_completes_without_detached_error(
+    user_client, db_ops, monkeypatch
+):
+    """不替换 `_retrieve`：真库真检索 + Mock 生成，走完整的"检索→释放→生成"链路。
+
+    回归点：检索短事务 `rollback` 后 ORM 实例过期脱管，生成层若仍读 ORM 属性
+    会抛 `DetachedInstanceError`，整条流以 `error(internal_error)` 结束
+    （2026-11-30 真后端联调发现）。本用例保证该链路始终有覆盖。
+    """
+    mentor = _approved_mentor(user_client)
+    monkeypatch.setattr(llm_service, "llm_configured", lambda: False)
+
+    response = _post_stream(user_client, mentor.name)
+    events = _stream_events(response)
+    names = [name for name, _ in events]
+
+    assert names[0] == "meta"
+    assert "error" not in names
+    assert names[-1] == "done"
+
+    text = "".join(data.get("text", "") for name, data in events if name == "delta")
+    assert text.strip(), "真实检索命中导师后应输出正文"
+
+    done = dict(events)["done"]
+    assert done["references"], "真实检索应命中 approved 导师并给出引用"
+    assert done["no_relevant_info"] is False
+
+    rows = _rows(user_client, done["session_id"])
+    assistant = [row for row in rows if row["role"] == "assistant"]
+    assert assistant and assistant[-1]["content"] == text
+    db_ops.cleanup(user_client, done["session_id"])
