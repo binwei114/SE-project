@@ -36,14 +36,19 @@ SE-project/
 ├── README.md
 ├── docs/              # 全部项目文档，入口见 docs/README.md
 │   ├── spec/          # 随项目演进的文档：需求、接口契约、前后端架构
+│   ├── spec/adr/      # 架构决策记录（ADR，2026-11-29 自 docs/adr/ 迁入）
 │   ├── spec/phase1/   # 阶段一产物：对话窗口切片
 │   ├── spec/phase2/   # 第二阶段产物：边界分析、OOA/OOD 模型、数据表、RAG 计划
+│   ├── spec/phase3/   # 第三阶段产物：认证契约与实现记录
+│   ├── spec/phase4/   # 第四阶段产物：导师批次格式、重建与入库指南
 │   ├── baseline/      # 项目基线：课程提交件、整体项目指南（含图）
 │   ├── deliverables/  # 阶段汇报材料（PPT 等）
 │   ├── process/       # 验收标准、决策/冻结记录、复跑记录（只增不改）
 │   └── logs/          # 开发日志，按 frontend/ backend/ 分层
+├── tools/             # 导师采集、补全、细化与批次导出工具（P4-L1）
+├── tests/             # 工具单测（mentor_collector / mentor_agent）
 ├── frontend/          # 前端工程（Vue 3 + Vite + TypeScript）
-├── backend/           # 后端工程（FastAPI）
+├── backend/           # 后端工程（FastAPI；data/batches/ 存定稿导师批次清单）
 └── scripts/           # 部署/演示脚本（bootstrap_pg.sh 等）
 ```
 
@@ -52,7 +57,7 @@ SE-project/
 - 前端：`cd frontend` 后 `npm run dev`（开发，默认 `localhost:5173`）、`npm run type-check`、`npm run build`
 - 后端：`cd backend` 后 `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
 - 数据库（最终服务器）：`bash scripts/bootstrap_pg.sh`（用户态编译 PostgreSQL 16 + pgvector，端口 55432）
-- 测试：暂无自动化测试与 CI；改动后以接口实测 + `npm run type-check` 为准；第二阶段补 pytest 冒烟测试
+- 测试：无 CI；后端 `cd backend` 后 `python -m pytest tests`，工具单测在仓库根目录 `python -m unittest discover -s tests -t .`，前端 `cd frontend` 后 `npm run type-check` / `npm test`
 
 ## 文档索引
 
@@ -64,11 +69,14 @@ SE-project/
 - 功能设计：`docs/spec/phase1/chat.md`（AI 对话窗口框架版，阶段一归档）
 - 第二阶段边界分析：`docs/spec/phase2/AI模块用户需求边界与分析.md`（v1.1）、`docs/spec/phase2/导师库模块用户需求边界与分析.md`（v1.1）
 - 第二阶段 OOA/OOD 模型：`docs/spec/phase2/analysis_models.md`（v1.0）、`docs/spec/整体模块与数据关系模型.md`（v1.2，2026-11-16 上移至 spec/）
-- 数据表/DDL：`docs/spec/database_schema.md`（v1.1，2026-11-16 上移至 spec/ 并追加认证五表；§1–§6 为 v1.0 冻结基线）
+- 数据表/DDL：`docs/spec/database_schema.md`（v1.2，§8 追加账号兴趣表，§7 为认证五表，§1–§6 为 v1.0 冻结基线）
 - 迭代一 RAG 方案：`docs/spec/phase2/backend_RAG开发计划.md`（v1.1）
 - 第二阶段决策/冻结：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase2/2026-10-30-freeze.md`
 - 项目指南：`docs/baseline/项目开发指南.md`、`docs/baseline/AI辅助开发指南.md`
 - 第一阶段验收：`docs/process/phase1/acceptance.md`（通过标准）、`docs/process/phase1/acceptance_record.md`（判定与复跑记录）
+- 导师批次入库：`docs/spec/phase4/mentor_batch_guide.md`（格式与从零重建）、`backend/data/batches/README.md`（定稿清单与命令）
+- 架构决策：`docs/spec/adr/0001-zero-ddl-controlled-batch-import.md`、`docs/spec/adr/0002-evidenced-hybrid-mentor-extraction.md`
+- P4-L1 验收与勘误：`docs/process/phase4/2026-11-25-p4-l1-mentor-batch-import.md`、`docs/process/phase4/2026-11-29-p4-l1-476-reconcile.md`
 - 项目基线：`docs/baseline/`（提交件：软件需求说明书、软件项目开发计划；现行指南：项目开发指南、AI 辅助开发指南；含图）；阶段汇报材料：`docs/deliverables/phase1/`（PPT）
 
 维护规则：

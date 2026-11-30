@@ -40,6 +40,7 @@ export interface ChatResponse {
   reply: string
   references: ChatReference[]
   no_relevant_info: boolean
+  interest_suggestions?: string[]
 }
 export interface AuthUser { id: string; email: string; display_name: string }
 export interface AuthIdentity { user: AuthUser; expires_at: string }

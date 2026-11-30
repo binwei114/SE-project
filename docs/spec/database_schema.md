@@ -1,9 +1,10 @@
-# 第二阶段数据库设计（PostgreSQL 16 + pgvector）
+# 数据库设计（PostgreSQL 16 + pgvector）
 
+> 当前版本：v1.2（2026-11-23，P4-01 / #96），新增 §8 账号兴趣画像。
 > 版本：v1.1（2026-11-16：路径自 `docs/spec/phase2/` 上移至 `docs/spec/`（当前阶段活跃规范），并追加 §7 第三阶段认证表；v1.0 为 2026-10-30 第二阶段执行基线，其冻结的 §1–§6 内容逐字未动）
 > 依据（v1.0 基线）：`docs/spec/api.md` v1.2、`docs/process/phase2/2026-10-30-decisions.md`；（v1.1 追加）：`docs/spec/phase3/auth_contract.md` 附录 A.4、迁移 `backend/migrations/versions/20261114_0002_auth.py`、迁移/解冻记录 `docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`。
 > 定位：本文件是 OOD“数据管理”部分的施工图；表结构、约束、索引与关键事务以本文件为准。概念模型见 `docs/spec/整体模块与数据关系模型.md`。
-> 范围：§1–§6 为 `mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages`（收藏/对比（F6）留迭代二）；§7 追加 `users`、`auth_sessions`、`auth_email_codes`、`auth_email_states`、`auth_rate_counters` 与 `sessions.user_id`。
+> 范围：§1–§6 为 `mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages`（收藏/对比（F6）留迭代二）；§7 追加 `users`、`auth_sessions`、`auth_email_codes`、`auth_email_states`、`auth_rate_counters` 与 `sessions.user_id`。§8 追加 `user_interests`。
 
 > 建表入口：以 Alembic 迁移（`backend/migrations/`）为唯一入口；`backend/sql/001_phase2.sql` 仅为对照文本，不保证与迁移同步，禁止用于实际建库。
 
@@ -343,3 +344,20 @@ CREATE INDEX idx_auth_rate_counters_window ON auth_rate_counters (window_start);
 ### 7.4 清理与事务
 
 - 清理规则（24 小时宽限、计数窗口 +2 小时、过期 `sending` 置 `failed`、`latest_code_id` 置空顺序）见契约附录 A.4.5；验证码消费、建号/取号、签发登录记录为同一事务，发送受理的固定锁序见契约附录 A.3.2 与 A.4.4。
+
+## 8. 账号兴趣画像（P4-01 / #96）
+
+`user_interests` 每个账号至多一行，Alembic `20261123_0003` 建表，`20261123_0004` 将外键重命名为 ORM 约定的名称。
+
+```sql
+CREATE TABLE user_interests (
+    user_id UUID CONSTRAINT pk_user_interests PRIMARY KEY
+        CONSTRAINT fk_user_interests_user_id REFERENCES users (id) ON DELETE CASCADE,
+    tags TEXT[] NOT NULL DEFAULT '{}'::text[]
+);
+```
+
+- 词表沿用接口契约 §1.5，由应用写入前校验。当前账号由现有登录身份解析。
+- 迁移只建表，既有账号保持原记录。画像缺行和已保存空数组均读取为 `[]`。
+- 保存先锁定对应 `users` 行，再校验可选的 `If-Match` 并通过主键 upsert 整体替换。事务提交成功后返回保存值。部署先迁移再启动新应用，旧应用可继续使用已迁移库。
+- 回退 `20261123_0004` 恢复外键的原名。继续回退 `20261123_0003` 会删除兴趣表及其中的数据。正式环境回退应用时可保留该表。
