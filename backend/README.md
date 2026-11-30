@@ -22,23 +22,29 @@ backend/
 │   ├── core/
 │   │   ├── config.py         # 环境变量配置（含 .env 加载、DB/embedding 配置）
 │   │   └── errors.py         # 统一信封与异常处理
-│   ├── routers/              # health / mentors / chat（当前用内存示例数据）
-│   ├── models/mentor.py      # Pydantic 模型
+│   ├── routers/              # health / mentors / chat / review / auth
+│   ├── models/               # Pydantic 模型（mentor / submission）
 │   ├── services/
-│   │   ├── retriever.py      # 检索层（VectorRetriever 占位待接线）
+│   │   ├── retriever.py      # 检索层（pgvector + 关键词降级）
+│   │   ├── indexer.py        # 单条 / 批量向量索引构建 CLI
 │   │   ├── generator.py      # 生成层
 │   │   └── embedding.py      # embedding provider（配置驱动，可降级）
 │   ├── data/
+│   │   ├── directions.py     # 14 个标准研究方向枚举
+│   │   ├── mentor_repository.py # 导师与审核共享异步仓储
 │   │   ├── seed_data.py      # 13 位虚构导师（种子源）
 │   │   └── vector_store.py   # pgvector 向量存取（含内存回退）
 │   └── db/                   # 数据层：唯一连接入口
 │       ├── base.py           # 声明基类 + 约束命名规则
-│       ├── models.py         # 5 张表 ORM 模型
+│       ├── models.py         # 业务五表 + 认证五表 ORM 模型
 │       ├── session.py        # 引擎 / 会话 / 事务边界
 │       ├── health.py         # 连接与结构探测
 │       ├── seed.py           # 种子导入（幂等）
+│       ├── import_batch.py   # 受控真实导师批次导入 / 状态核对 / 回滚 CLI
 │       ├── preflight.py      # 目标机预检 CLI
 │       └── selfcheck.py      # 数据层自检 CLI
+├── data/
+│   └── batches/              # 已定稿受控导师批次清单（如 p4-l1-20261125/manifest.json）
 ├── migrations/               # Alembic（env.py + versions/20261101_0001_init.py）
 ├── alembic.ini               # 纯 ASCII；连接串由 migrations/env.py 注入
 ├── requirements.txt
@@ -146,6 +152,51 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 - 可反复执行：只刷新字段，不产生重复条目，不改动既有审核记录；
 - 导入后自动 `setval` 同步 `mentors_id_seq`（否则后续 `POST /api/mentors` 会主键冲突）；
 - 只导数据不生成向量：`python -m app.db.seed --skip-embedding`。
+
+### 受控真实导师批次导入、隔离与回滚（P4-L1）
+
+定稿批次清单已随仓库归档在 `backend/data/batches/p4-l1-20261125/manifest.json`（无需重跑爬虫即可直接校验、导入和测试；全链路文件格式、展示说明与从零重建步骤见 `docs/spec/phase4/mentor_batch_guide.md`）。该入口通过 `python -m app.db.import_batch` 入库，遵循零 DDL 变更约定（详见 `docs/spec/adr/0001-zero-ddl-controlled-batch-import.md`），使用 `mentors.created_by = 'batch:<batch_id>'` 与虚构种子（`seed`）及用户提交（`user:<UUID>`）严格隔离，并同步维护 `review_records` 审计链与 `mentor_embeddings` 向量索引：
+
+```bash
+cd backend
+
+# 1) 离线预校验清单（不连数据库、不调模型，检查必填项、14 个标准方向枚举、链接格式与批次内去重）
+python -m app.db.import_batch import \
+  --manifest data/batches/p4-l1-20261125/manifest.json \
+  --dry-run --offline
+
+# 2) 在线预演（检查与库内既有记录冲突，回滚不落库）
+python -m app.db.import_batch import \
+  --manifest data/batches/p4-l1-20261125/manifest.json \
+  --withdraw-seed --dry-run
+
+# 3) 正式导入首批真实导师（默认 --mode approved 直导发布态 + 隔离 13 条虚构种子 + 生成向量索引）
+#    - 本地联调若未配置外部 Embedding Key，可在命令前加 EMBEDDING_PROVIDER=mock（或 none）
+#    - 使用阿里云百炼 text-embedding-v3（1024 维）时建议设置 EMBEDDING_BATCH_SIZE=10
+python -m app.db.import_batch import \
+  --manifest data/batches/p4-l1-20261125/manifest.json \
+  --batch-id p4-l1-20261125 \
+  --withdraw-seed \
+  --ledger-out /tmp/p4-l1-import-ledger.json
+
+#    可选：以待审模式（--mode pending）导入候选供 /api/review 管理后台联调
+#    python -m app.db.import_batch import --manifest <path> --batch-id <id> --mode pending
+
+# 4) 按来源分组核对 mentors 状态与 mentor_embeddings 向量计数
+python -m app.db.import_batch status
+python -m app.db.import_batch status --batch-id p4-l1-20261125 --json
+
+# 5) 按批次回滚（级联清理该批次的 mentors / review_records / mentor_embeddings，可选恢复虚构种子）
+python -m app.db.import_batch rollback \
+  --batch-id p4-l1-20261125 \
+  --restore-seed \
+  --ledger-out /tmp/p4-l1-rollback-ledger.json
+```
+
+特点：
+- **幂等重跑**：同一 `batch_id` 重复执行 `import` 按 `source_url` / `(name, college)` 原地更新，不重复插入条目或审核记录，且仅对文本发生变更或索引未就绪的条目重算向量；
+- **行级容错与对账**：清单中若含格式异常行或跨批次重复行，单行记入对账账本 `failures`，其余合法条目正常入库；
+- **事务分离**：业务入库与外部 embedding 调用分属独立事务，向量接口异常只置 `embedding_status='failed'`，绝不回滚已导入的导师数据，可通过重跑 `import` 或 `python -m app.services.indexer` 补建。
 
 ### embedding 已配置 / 未配置时的初始化步骤
 

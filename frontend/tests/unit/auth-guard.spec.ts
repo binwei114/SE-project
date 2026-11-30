@@ -1,7 +1,7 @@
 
 import { ref } from 'vue'
 import { expect, test, vi } from 'vitest'
-import type { AuthStatus } from '../../src/auth/useAuth'
+import { resolveReturnTo } from '../../src/auth/returnTo'
 import { checkAuthRoute } from '../../src/router/authGuard'
 
 function createAuth(initial: AuthStatus) {
@@ -147,4 +147,21 @@ test('访问公开页不等待身份初始化', async () => {
 
   expect(result).toBe(true)
   expect(auth.initializeAuth).toHaveBeenCalledTimes(1)
+})
+
+test('游客访问审核后台，应跳转登录并保留 /admin/review 回跳地址', async () => {
+  const auth = createAuth('guest')
+
+  const result = await checkAuthRoute(
+    route('/admin/review', true),
+    auth,
+  )
+
+  expect(result).toEqual({
+    name: 'login',
+    query: { returnTo: '/admin/review' },
+    replace: true,
+  })
+  expect(resolveReturnTo('/admin/review')).toBe('/admin/review')
+  expect(resolveReturnTo('/admin/review?foo=bar')).toBe('/admin/review')
 })

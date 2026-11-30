@@ -1,0 +1,453 @@
+{
+  "schema_version": 1,
+  "scope": "导师资料补全 20 人验证集；按目录记录计数，含跨院系重复",
+  "source": "collection_output/entrances-complete/entrances.json",
+  "coverage_requirements": [
+    "至少 3 人无条目页链接（software 四条全部来自 167 条无链接记录）",
+    "至少 1 人需要浏览器渲染",
+    "至少 1 人为图片邮箱",
+    "至少 1 人只有英文页面",
+    "至少 1 人个人主页位于 pku.edu.cn 之外",
+    "包含 2 组跨院系重复（王腾蛟、程和平），用于验证归并"
+  ],
+  "people": [
+    {
+      "sample_id": "computer/边凯归",
+      "entrance_id": "45750b6c38d6ed7357be",
+      "name": "边凯归",
+      "college_id": "computer",
+      "unit": "计算机学院",
+      "entry_urls": [
+        "https://cs.pku.edu.cn/info/1061/1602.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://cs.pku.edu.cn/szdw/jyxl/amz/ALL.htm",
+          "category_path": [
+            "教研系列"
+          ],
+          "artifact": "evidence/e35ba43963809f3bfb5ed915c6727ba0d34e2f0558b5e09ddd2d34ad823e34c9.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "computer/曹东刚",
+      "entrance_id": "2af4c38494561564e7ab",
+      "name": "曹东刚",
+      "college_id": "computer",
+      "unit": "计算机学院",
+      "entry_urls": [
+        "https://cs.pku.edu.cn/info/1062/3090.htm",
+        "https://cs.pku.edu.cn/info/1012/1106.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://cs.pku.edu.cn/szdw/jyxl/amz/ALL.htm",
+          "category_path": [
+            "教研系列"
+          ],
+          "artifact": "evidence/e35ba43963809f3bfb5ed915c6727ba0d34e2f0558b5e09ddd2d34ad823e34c9.html"
+        },
+        {
+          "url": "https://cs.pku.edu.cn/szdw/yjxl.htm",
+          "category_path": [
+            "研究系列"
+          ],
+          "artifact": "evidence/5cad624200f9b1d1cc48556b59ba30100b556f7d45a12f0cab0986637da89c9f.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "computer/王腾蛟",
+      "entrance_id": "e396b13f5dd39f79f0e7",
+      "name": "王腾蛟",
+      "college_id": "computer",
+      "unit": "计算机学院",
+      "entry_urls": [
+        "https://cs.pku.edu.cn/info/1083/1702.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://cs.pku.edu.cn/szdw/jyxl/amz/ALL/5.htm",
+          "category_path": [
+            "教研系列"
+          ],
+          "artifact": "evidence/829380e6890ac114c12197541022d1b629c4b8cbcb925cd1b4761250dd8db572.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "computer/陈薇",
+      "entrance_id": "8afb1276fdd98624bc15",
+      "name": "陈薇",
+      "college_id": "computer",
+      "unit": "计算机学院",
+      "entry_urls": [
+        "https://cs.pku.edu.cn/info/1062/1612.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://cs.pku.edu.cn/szdw/jyxl/amz/ALL.htm",
+          "category_path": [
+            "教研系列"
+          ],
+          "artifact": "evidence/e35ba43963809f3bfb5ed915c6727ba0d34e2f0558b5e09ddd2d34ad823e34c9.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "software/黄雨",
+      "entrance_id": "c004fe672e81ae91d61e",
+      "name": "黄雨",
+      "college_id": "software",
+      "unit": "软件与微电子学院",
+      "entry_urls": [],
+      "directories": [
+        {
+          "url": "https://ss.pku.edu.cn/sztd/xssbsz/index.htm",
+          "category_path": [
+            "工学博士"
+          ],
+          "artifact": "evidence/9c205854359be82379f47879fbb983d7b822b6ff59b72fbd77c1f8bb026b645f.html"
+        },
+        {
+          "url": "https://ss.pku.edu.cn/sztd/dzxxsssz/index.htm",
+          "category_path": [
+            "电子信息硕士"
+          ],
+          "artifact": "evidence/c7b5eb32506c88f73ced188011494e0dea6ebfa5da19dbaf950820d9847d8028.html"
+        },
+        {
+          "url": "https://ss.pku.edu.cn/sztd/gcglsssz/index.htm",
+          "category_path": [
+            "工程管理硕士"
+          ],
+          "artifact": "evidence/89ad7c50dcbe2bfee56f774438c4aec39020a06f1c21bd88fcc7fd63d052256f.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "software/柳军飞",
+      "entrance_id": "4c944df312aacb4e82c5",
+      "name": "柳军飞",
+      "college_id": "software",
+      "unit": "软件与微电子学院",
+      "entry_urls": [],
+      "directories": [
+        {
+          "url": "https://ss.pku.edu.cn/sztd/xssbsz/index.htm",
+          "category_path": [
+            "工学博士"
+          ],
+          "artifact": "evidence/9c205854359be82379f47879fbb983d7b822b6ff59b72fbd77c1f8bb026b645f.html"
+        },
+        {
+          "url": "https://ss.pku.edu.cn/sztd/qygcbssz/index.htm",
+          "category_path": [
+            "电子信息博士"
+          ],
+          "artifact": "evidence/69f92b233e2ef7139c038e1af92e8e4223bb8d61d00ef54f08cd48afa4443491.html"
+        },
+        {
+          "url": "https://ss.pku.edu.cn/sztd/dzxxsssz/index.htm",
+          "category_path": [
+            "电子信息硕士"
+          ],
+          "artifact": "evidence/c7b5eb32506c88f73ced188011494e0dea6ebfa5da19dbaf950820d9847d8028.html"
+        },
+        {
+          "url": "https://ss.pku.edu.cn/sztd/gcglsssz/index.htm",
+          "category_path": [
+            "工程管理硕士"
+          ],
+          "artifact": "evidence/89ad7c50dcbe2bfee56f774438c4aec39020a06f1c21bd88fcc7fd63d052256f.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "software/焦文品",
+      "entrance_id": "563f793839d8915acf09",
+      "name": "焦文品",
+      "college_id": "software",
+      "unit": "软件与微电子学院",
+      "entry_urls": [],
+      "directories": [
+        {
+          "url": "https://ss.pku.edu.cn/sztd/xssbsz/index.htm",
+          "category_path": [
+            "工学博士"
+          ],
+          "artifact": "evidence/9c205854359be82379f47879fbb983d7b822b6ff59b72fbd77c1f8bb026b645f.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "software/叶蔚",
+      "entrance_id": "d16857d0d85804a00f4d",
+      "name": "叶蔚",
+      "college_id": "software",
+      "unit": "软件与微电子学院",
+      "entry_urls": [],
+      "directories": [
+        {
+          "url": "https://ss.pku.edu.cn/sztd/xssbsz/index.htm",
+          "category_path": [
+            "工学博士"
+          ],
+          "artifact": "evidence/9c205854359be82379f47879fbb983d7b822b6ff59b72fbd77c1f8bb026b645f.html"
+        },
+        {
+          "url": "https://ss.pku.edu.cn/sztd/dzxxsssz/index.htm",
+          "category_path": [
+            "电子信息硕士"
+          ],
+          "artifact": "evidence/c7b5eb32506c88f73ced188011494e0dea6ebfa5da19dbaf950820d9847d8028.html"
+        },
+        {
+          "url": "https://ss.pku.edu.cn/sztd/gcglsssz/index.htm",
+          "category_path": [
+            "工程管理硕士"
+          ],
+          "artifact": "evidence/89ad7c50dcbe2bfee56f774438c4aec39020a06f1c21bd88fcc7fd63d052256f.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "interdisciplinary/包燕",
+      "entrance_id": "c2de2f1d178a8d85da36",
+      "name": "包燕",
+      "college_id": "interdisciplinary",
+      "unit": "前沿交叉学科研究院",
+      "entry_urls": [
+        "https://www.aais.pku.edu.cn/info/1359/3760.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://www.aais.pku.edu.cn/szdw/swyxkxkyjzx1.htm",
+          "category_path": [
+            "生物医学跨学科研究中心"
+          ],
+          "artifact": "evidence/1b8383c1f3550973ec2bce2a0644a4f66110b97dc19c04ac69050f9210ad064e.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "interdisciplinary/程和平",
+      "entrance_id": "fcc3ac93404aa6ca8f92",
+      "name": "程和平",
+      "college_id": "interdisciplinary",
+      "unit": "前沿交叉学科研究院",
+      "entry_urls": [
+        "https://www.aais.pku.edu.cn/info/1360/3814.htm",
+        "https://www.aais.pku.edu.cn/info/1387/2564.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://www.aais.pku.edu.cn/szdw/swyxkxkyjzx1.htm",
+          "category_path": [
+            "生物医学跨学科研究中心"
+          ],
+          "artifact": "evidence/1b8383c1f3550973ec2bce2a0644a4f66110b97dc19c04ac69050f9210ad064e.html"
+        },
+        {
+          "url": "https://www.aais.pku.edu.cn/szdw/smkxlhzx.htm",
+          "category_path": [
+            "生命科学联合中心"
+          ],
+          "artifact": "evidence/0391ade2d10ca7d65c0f999a52e957155f80864fdd7afe47cc4af85c3f70c55b.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "interdisciplinary/王腾蛟",
+      "entrance_id": "5c4da3ba9157da85dcaa",
+      "name": "王腾蛟",
+      "college_id": "interdisciplinary",
+      "unit": "前沿交叉学科研究院",
+      "entry_urls": [
+        "https://www.aais.pku.edu.cn/info/5290/17651.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://www.aais.pku.edu.cn/szdw/tzhyjy.htm",
+          "category_path": [
+            "碳中和研究院"
+          ],
+          "artifact": "evidence/c8942cd3f3cdea60e1273af3586657a1de519aa2d64667716b449521b4ce7dae.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "future/程和平",
+      "entrance_id": "463fece15cd0ed590d60",
+      "name": "程和平",
+      "college_id": "future",
+      "unit": "未来技术学院",
+      "entry_urls": [
+        "https://future.pku.edu.cn/szll/jyxln/c7ad805afc8244aab97a8ef92b9e63cc.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://future.pku.edu.cn/szll/jyxln/index.htm",
+          "category_path": [
+            "教研系列"
+          ],
+          "artifact": "evidence/2460af821c449a04b59e1e49b30acc9cf5482ae065a3ea3b4f01520dda869fd4.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "math/艾明要",
+      "entrance_id": "d749d86c0da14754520a",
+      "name": "艾明要",
+      "college_id": "math",
+      "unit": "数学科学学院",
+      "entry_urls": [
+        "https://math.pku.edu.cn/jsdw/js_20180628175159671361/a_20180628175159671361/1081math69875.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://math.pku.edu.cn/jsdw/js_20180628175159671361/index.htm",
+          "category_path": [
+            "教师"
+          ],
+          "artifact": "evidence/8ff10c41d614293de56b3042e4509ce2c34541afbc8e083577c677e773e83df9.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "math/陈松蹊",
+      "entrance_id": "fc246db70b6b0bcabe2c",
+      "name": "陈松蹊",
+      "college_id": "math",
+      "unit": "数学科学学院",
+      "entry_urls": [
+        "https://math.pku.edu.cn/jsdw/js_20180628175159671361/c_20180628175159671361/1081math118001.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://math.pku.edu.cn/jsdw/js_20180628175159671361/index.htm",
+          "category_path": [
+            "教师"
+          ],
+          "artifact": "evidence/8ff10c41d614293de56b3042e4509ce2c34541afbc8e083577c677e773e83df9.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "math/楚健春",
+      "entrance_id": "87ca45288d02b590636e",
+      "name": "楚健春",
+      "college_id": "math",
+      "unit": "数学科学学院",
+      "entry_urls": [
+        "https://math.pku.edu.cn/jsdw/js_20180628175159671361/c_20180628175159671361/1081math130674.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://math.pku.edu.cn/jsdw/js_20180628175159671361/index.htm",
+          "category_path": [
+            "教师"
+          ],
+          "artifact": "evidence/8ff10c41d614293de56b3042e4509ce2c34541afbc8e083577c677e773e83df9.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "intelligence/陈宝权",
+      "entrance_id": "7a44f3e68976faa2ed2b",
+      "name": "陈宝权",
+      "college_id": "intelligence",
+      "unit": "智能学院",
+      "entry_urls": [
+        "https://www.ist.pku.edu.cn/info/1362/2268.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://www.ist.pku.edu.cn/szdw/zzjs.htm",
+          "category_path": [
+            "专职教师"
+          ],
+          "artifact": "evidence/aa04650a44ed185558ff034c486f38b6ade9b87322ec87e090b24d7eeb44396c.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "intelligence/陈婧",
+      "entrance_id": "b4658783fee7f8d12b76",
+      "name": "陈婧",
+      "college_id": "intelligence",
+      "unit": "智能学院",
+      "entry_urls": [
+        "https://www.ist.pku.edu.cn/info/1362/2249.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://www.ist.pku.edu.cn/szdw/zzjs.htm",
+          "category_path": [
+            "专职教师"
+          ],
+          "artifact": "evidence/aa04650a44ed185558ff034c486f38b6ade9b87322ec87e090b24d7eeb44396c.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "electronics/曹宇",
+      "entrance_id": "a82cf645ccd647bbb6ef",
+      "name": "曹宇",
+      "college_id": "electronics",
+      "unit": "电子学院",
+      "entry_urls": [
+        "https://ele.pku.edu.cn/info/1023/1632.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://ele.pku.edu.cn/szdw/zzjs.htm",
+          "category_path": [
+            "在职教师"
+          ],
+          "artifact": "evidence/f71526d84193281a89a1cc8c9c07b4c80913f9dae72486d2784e549324ab459b.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "electronics/常林",
+      "entrance_id": "13d3fe4f734a8ce40b2d",
+      "name": "常林",
+      "college_id": "electronics",
+      "unit": "电子学院",
+      "entry_urls": [
+        "https://ele.pku.edu.cn/info/1023/1894.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://ele.pku.edu.cn/szdw/zzjs.htm",
+          "category_path": [
+            "在职教师"
+          ],
+          "artifact": "evidence/f71526d84193281a89a1cc8c9c07b4c80913f9dae72486d2784e549324ab459b.html"
+        }
+      ]
+    },
+    {
+      "sample_id": "circuits/安霞",
+      "entrance_id": "79f59b027963500de351",
+      "name": "安霞",
+      "college_id": "circuits",
+      "unit": "集成电路学院",
+      "entry_urls": [
+        "https://ic.pku.edu.cn/szdw/zzjs/jcwndzx1/ax/index.htm"
+      ],
+      "directories": [
+        {
+          "url": "https://ic.pku.edu.cn/szdw/zzjs/jcwndzx1/index.htm",
+          "category_path": [
+            "专职教师",
+            "集成微纳电子系"
+          ],
+          "artifact": "evidence/e801617426abb223f96bf31f1ccae9464d0cab10f1dda2e3472b123e0722804e.html"
+        }
+      ]
+    }
+  ]
+}

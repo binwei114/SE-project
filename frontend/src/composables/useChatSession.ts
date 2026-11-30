@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { requestChat, type ChatReference } from '../api/chat'
 import { ApiError } from '../api/request'
+import { researchDirections } from '../data/mentorSubmission'
 
 export interface ChatMessage {
   id: string
@@ -8,6 +9,7 @@ export interface ChatMessage {
   content: string
   status: 'done' | 'loading' | 'error'
   references: ChatReference[]
+  interestSuggestions?: string[]
   noRelevantInfo: boolean
   stopped: boolean
   error: string
@@ -68,6 +70,11 @@ export function useChatSession() {
         message.status = 'done'
         message.noRelevantInfo = data.no_relevant_info
         message.references = data.references
+        if (Array.isArray(data.interest_suggestions)) {
+          message.interestSuggestions = [...new Set(
+            data.interest_suggestions.filter(tag => researchDirections.includes(tag)),
+          )]
+        }
 
         // 无相关知识时由页面统一展示固定提示，
         // 不直接使用后端生成文本代替该状态。

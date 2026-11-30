@@ -12,6 +12,10 @@ export function safeWebUrl(value: string | undefined): string | undefined {
 }
 export function lines(value: string): string[] { return value.split(/\r?\n/).map(x => x.trim()).filter(Boolean) }
 const length = (value: string) => [...value].length
+export function normalizeResearchDirections(tags: string[]): string[] {
+  return [...new Set(tags.map(tag => tag.trim()))]
+}
+
 export function validateSubmission(input: MentorSubmission): Record<string, string> {
   const errors: Record<string, string> = {}
   for (const [key, max] of [['name', 100], ['title', 50], ['college', 100], ['major', 100], ['description', 2000]] as const) {

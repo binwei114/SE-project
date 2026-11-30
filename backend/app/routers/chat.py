@@ -16,9 +16,10 @@ import json
 import logging
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Dict, List, Optional, Sequence, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -54,6 +55,31 @@ NO_RELEVANT_INFO_REPLY = "知识库中暂无相关信息"
 DB_UNAVAILABLE_MESSAGE = "知识库暂时不可用，请稍后再试"
 SESSION_EXPIRED_MESSAGE = "会话已失效，请开启新会话"
 SESSION_FORBIDDEN_MESSAGE = "无权访问该对话"
+
+# 历史接口分页上限（`api.md` §3.1，与 `/api/mentors` 口径一致）
+HISTORY_DEFAULT_PAGE_SIZE = 20
+HISTORY_MAX_PAGE_SIZE = 100
+
+
+def _paging(page: int, page_size: int) -> Tuple[int, int]:
+    """历史接口分页校验：`page >= 1`、`1 <= page_size <= 100`，越界 400。"""
+    if page < 1:
+        raise HTTPException(status_code=400, detail="page 必须大于等于 1")
+    if page_size < 1 or page_size > HISTORY_MAX_PAGE_SIZE:
+        raise HTTPException(
+            status_code=400, detail=f"page_size 必须在 1–{HISTORY_MAX_PAGE_SIZE} 之间"
+        )
+    return page, page_size
+
+
+def _isoformat(moment: datetime) -> str:
+    """UTC ISO 8601（与认证接口口径一致，秒级精度、`Z` 后缀）。"""
+    return (
+        moment.astimezone(timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
 
 
 class ChatRequest(BaseModel):
@@ -444,7 +470,7 @@ async def chat(
 # 开流前（鉴权/参数/会话/检索）失败仍按 JSON 信封返回 HTTP 状态码；开流后
 # 只能以 `error` 事件表达失败，半截正文不落库、不发 `done`。
 #
-# 事务（`backend_architecture.md` §9）：
+# 事务（`backend_architecture.md` §10）：
 #   提交点 A（会话）→ 提交点 B（user 消息）→ 检索短事务（结束即释放）
 #   → 生成（不持有任何数据库会话）→ 复核可见性 → 提交点 C（assistant+引用）
 #   → `done`。与 `POST /api/chat` 的差别：C 由流生成器在短会话内提交，
@@ -818,3 +844,98 @@ async def _safe_event_stream(
             yield _sse_event("error", _stream_error(plan, STREAM_ERR_INTERNAL))
         except Exception:  # noqa: BLE001 - 连接已断时发不出 error 属预期
             pass
+
+
+@router.get("/sessions")
+async def list_chat_sessions(
+    page: int = Query(1, description="页码，从 1 开始"),
+    page_size: int = Query(HISTORY_DEFAULT_PAGE_SIZE, description="每页条数，1–100"),
+    identity: Identity = Depends(require_identity),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    """列出本人**有效**会话（P4-10，`api.md` §3.1）。
+
+    - 鉴权：需有效登录（401）；只返回本人且 `expires_at > now()` 的会话；
+    - 排序：最近活动倒序，`session_id` 兜底保证稳定；`page`/`page_size` 分页；
+    - **只读**：不续期、不更新 `last_active_at` / `expires_at`；
+    - 数据库不可用 → 503 信封。
+    """
+    page, page_size = _paging(page, page_size)
+    try:
+        rows, total = await conversation.list_sessions(
+            session, identity.user_id, page=page, page_size=page_size
+        )
+    except (SQLAlchemyError, OSError) as exc:
+        logger.warning("chat.history_list_unavailable error=%s", exc)
+        raise HTTPException(status_code=503, detail=DB_UNAVAILABLE_MESSAGE) from exc
+
+    return ok(
+        {
+            "items": [
+                {
+                    "session_id": str(row.session_id),
+                    "created_at": _isoformat(row.created_at),
+                    "last_active_at": _isoformat(row.last_active_at),
+                    "expires_at": _isoformat(row.expires_at),
+                    "message_count": row.message_count,
+                    "last_message": row.last_message,
+                }
+                for row in rows
+            ],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+    )
+
+
+@router.get("/sessions/{session_id}")
+async def get_chat_session(
+    session_id: str,
+    page: int = Query(1, description="页码，从 1 开始"),
+    page_size: int = Query(HISTORY_DEFAULT_PAGE_SIZE, description="每页条数，1–100"),
+    identity: Identity = Depends(require_identity),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict:
+    """读取本人有效会话详情（P4-10，`api.md` §3.1）。
+
+    - 鉴权：需有效登录（401）；他人或历史匿名会话 403；不存在/非法 ID 或本人
+      已过期 410（归属先于 TTL）；
+    - 消息按 `id` 升序分页返回，含完整 `content` 与 `citations`；配合 `total`
+      可翻页取回全部历史（`load_context()` 只取模型上下文，不用于本接口）；
+    - **只读**：读取不续期，`expires_at` / `last_active_at` 保持不变。
+    """
+    page, page_size = _paging(page, page_size)
+    try:
+        info, messages, total = await conversation.get_session_messages(
+            session, session_id, identity.user_id, page=page, page_size=page_size
+        )
+    except conversation.SessionExpired as exc:
+        raise HTTPException(status_code=410, detail=SESSION_EXPIRED_MESSAGE) from exc
+    except conversation.SessionForbidden as exc:
+        raise HTTPException(status_code=403, detail=SESSION_FORBIDDEN_MESSAGE) from exc
+    except (SQLAlchemyError, OSError) as exc:
+        logger.warning("chat.history_detail_unavailable error=%s", exc)
+        raise HTTPException(status_code=503, detail=DB_UNAVAILABLE_MESSAGE) from exc
+
+    return ok(
+        {
+            "session_id": str(info.session_id),
+            "created_at": _isoformat(info.created_at),
+            "last_active_at": _isoformat(info.last_active_at),
+            "expires_at": _isoformat(info.expires_at),
+            "items": [
+                {
+                    "id": message.id,
+                    "role": message.role,
+                    "content": message.content,
+                    "citations": message.citations,
+                    "created_at": _isoformat(message.created_at),
+                }
+                for message in messages
+            ],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+    )

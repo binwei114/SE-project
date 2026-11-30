@@ -147,6 +147,7 @@ const userLabel = computed(() => userName.value || '已登录用户')
           </span>
         </RouterLink>
       </div>
+      <slot name="interest-suggestions" />
     </div>
   </article>
 </template>

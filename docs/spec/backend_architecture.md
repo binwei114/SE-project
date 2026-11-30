@@ -1,6 +1,6 @@
 # 后端架构说明
 
-> 版本：v0.6（2026-10-30：部署环境改为 PAI-DSW x86_64 非特权容器，确定用户态源码编译 PostgreSQL 16 + pgvector；补审核/会话/embedding 模块；Top-K 改为召回 10/展示 3；2026-10-29 组内确认 embedding 1024 维 + OpenAI 兼容、频控用内存计数）
+> 版本：v0.6（2026-10-30：部署环境改为 PAI-DSW x86_64 非特权容器，确定用户态源码编译 PostgreSQL 16 + pgvector；补审核/会话/embedding 模块；Top-K 改为召回 10/展示 3；2026-10-29 组内确认 embedding 1024 维 + OpenAI 兼容、频控用内存计数）；2026-11-01 追加 §7、2026-11-14 追加 §8、2026-11-22 追加 §9（会话历史读取，P4-10），均未改版本号，待评审
 > 历史：v0.5（2026-10-29 更新遗留项）；v0.4（2026-10-28 数据库选型结论）；v0.3（第二阶段 RAG 细化）；v0.2（第一阶段选型结论）。
 > 2026-11-01 追加：§2 目录树按落地文件补齐 `app/db/` 与 `migrations/`，新增 §7「数据层实现」。**仅记录实现，不改动 §1–§6 的既有结论**；待组内评审后再决定是否升版本号。
 
@@ -34,6 +34,7 @@ backend/
 │   │   └── errors.py        # 统一信封与异常处理
 │   ├── routers/
 │   │   ├── health.py        # /test/hello
+│   │   ├── auth.py       	 # /api/auth
 │   │   ├── mentors.py       # GET/POST /api/mentors
 │   │   ├── review.py        # /api/review/**（本期只做 API）
 │   │   └── chat.py          # POST /api/chat
@@ -120,7 +121,7 @@ backend/
 - `POST /api/chat`：单轮/多轮、410、无结果、`reason`、降级；
 - 统一信封与错误码。
 
-> 已落地：`backend/tests/`（pytest）覆盖 `POST /api/chat` 的会话创建/续用、410、输入错误、429 与 503；其余接口随接线补。2026-11-02 起 `python -m pytest tests` 可在 `backend/` 下直接运行（数据库不可用时自动 skip）。
+> 已落地：`backend/tests/`（pytest）覆盖 `POST /api/chat` 的会话创建/续用、410、输入错误、429 与 503；其余接口随接线补。2026-11-02 起 `python -m pytest tests` 可在 `backend/` 下直接运行（数据库不可用时自动 skip）。2026-11-22 新增 `test_chat_history.py` 覆盖会话历史读取（排序/分页/归属/TTL/只读/续聊）。
 
 ## 6. 与前端/契约的对应
 
@@ -252,12 +253,47 @@ from app.routers.auth import (
 - 启动时 `log_auth_readiness()` 只记录不含秘密的配置问题，并按能力关闭（SMTP / 验证码 key / 限流 key / 来源白名单 / 管理员凭证）；
 - 手工清理：`python -m app.db.maintenance`。
 
-## 9. 流式最终生成（2026-11-25 追加，P4-03）
+## 9. 会话历史读取（2026-11-22 追加，P4-10）
+
+> 对外契约：`docs/spec/api.md` §3.1（v1.6 冻结）；设计与证据：`docs/spec/phase4/P4-10-会话历史读取.md`、`docs/process/phase4/2026-11-22-p4-10-evidence.md`。本节只记录实现落位，**不改动 §1–§8 的结论**。
+
+### 9.1 模块落位
+
+```text
+app/
+├── routers/chat.py           # GET /api/chat/sessions、GET /api/chat/sessions/{session_id}
+│                            # 分页校验（page/page_size）、ISO 时间、403/410 映射、503 信封
+└── services/conversation.py # SessionInfo / SessionSummary / HistoryMessage
+                             # list_sessions() / get_session_messages()
+                             # _require_active_owner()：归属 → TTL（只读）
+```
+
+- 路由仍**不写 SQL**，`sessions` / `messages` 的读写只经 `conversation.py`；
+- 历史读取独立于 `load_context()`：后者只取送入模型的上下文（有 `limit` 与后续截断），前者按 `id` 升序分页返回完整消息与 `citations`。
+
+### 9.2 行为约定
+
+| 项 | 实现口径 |
+|---|---|
+| 列表过滤 | `sessions.user_id = 当前用户 AND expires_at > now()`；他人、历史匿名（`user_id IS NULL`）、本人过期均不返回 |
+| 列表排序 | `last_active_at DESC, session_id DESC`（最近活动优先，ID 兜底保证分页稳定） |
+| 列表分页 | `page`（默认 1，<1 → 400）、`page_size`（默认 20，1–100，越界 → 400）；`total` 为有效会话总数 |
+| 列表附属字段 | `message_count`（聚合计数）与 `last_message`（按 `id` 取最后一条，去空白后截断 100 字） |
+| 详情校验顺序 | 身份 401 → 分页 400 → 归属 403（先于 TTL）→ 本人过期/不存在/非法 ID 410 |
+| 详情消息 | `ORDER BY id ASC` 分页；`citations` 为落库 `references` 原样；`total` 为消息总数，翻页可取全量 |
+| 只读语义 | 不 `commit`、不改 `last_active_at` / `expires_at`；不触发 RAG；读取后 `POST /api/chat` 仍可续聊 |
+| 失败降级 | 数据库不可用 → 503 信封（`知识库暂时不可用，请稍后再试`），不返回部分数据 |
+
+### 9.3 测试
+
+`backend/tests/test_chat_history.py`（12 例）：排序与稳定兜底、分页不重不漏、列表字段与 100 字预览、他人/匿名 403、不存在/非法/过期 410、TTL 边界、消息顺序与 `citations`、长会话翻页取全量、分页参数 400、读取不续期、读取后既有 `POST /api/chat` 续聊。
+
+## 10. 流式最终生成（2026-11-30 追加，P4-03）
 
 `POST /api/chat/stream`（契约见 `api.md` §3.2）把最终答案正文按 SSE 逐段发给浏览器。
 检索、重排、鉴权、会话写入全部复用既有实现；本节补充流式路径的事务与部署链路约定。
 
-### 9.1 模块落位
+### 10.1 模块落位
 
 | 模块 | 职责 |
 |---|---|
@@ -268,7 +304,7 @@ from app.routers.auth import (
 | `app/services/generator.py::build_generation_messages` | 生成 prompt 组装（阻塞/流式共用，两条路径上下文一致） |
 | `app/routers/chat.py::_retrieve` / `_generate` | 由 `_run_rag` 拆出：⑦–⑨ 检索与 ⑩ 阻塞生成，`POST /api/chat` 行为不变 |
 
-### 9.2 事务流程（与 `POST /api/chat` 的对照）
+### 10.2 事务流程（与 `POST /api/chat` 的对照）
 
 ```text
 JSON 路径：  A(会话) → B(user) → 检索 → 生成 → C(assistant+引用, 持读锁终检) → 信封
@@ -287,7 +323,7 @@ JSON 路径：  A(会话) → B(user) → 检索 → 生成 → C(assistant+引�
   user 消息（未完成正文不写成助手回复）；
 - `done` 严格在提交点 C 之后发送；客户端收到 `done` 即可从历史读取完整正文与引用。
 
-### 9.3 降级与失败语义（与冻结降级矩阵的关系）
+### 10.3 降级与失败语义（与冻结降级矩阵的关系）
 
 - 未配置 LLM、或**首 token 前**生成失败：沿用矩阵降级为 Mock 拼装并按 40 字分片流式输出，
   `done.degraded` 含 `generate`；
@@ -296,7 +332,7 @@ JSON 路径：  A(会话) → B(user) → 检索 → 生成 → C(assistant+引�
 - 落库失败（503 类）：`error(storage_failed)`，不假称成功；
 - 客户端断开（每段 delta 前探测 `request.is_disconnected()`）：停止生成、不落库。
 
-### 9.4 部署链路与代理配置
+### 10.4 部署链路与代理配置
 
 - 响应头固定 `Cache-Control: no-store`、`Connection: keep-alive`、`X-Accel-Buffering: no`；
 - 经 nginx 反代时需对该路由**关闭响应缓冲**，否则 delta 会被攒成一整段发出（等于没做流式）：
@@ -317,4 +353,3 @@ location /api/chat/stream {
   自身不做响应缓冲；若后续加 nginx/网关，按上表配置；
 - 验证方法与目标环境结论见 `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md`
   （目标环境复跑命令：`python scripts/verify_chat_stream.py --base-url <部署地址>`）。
-

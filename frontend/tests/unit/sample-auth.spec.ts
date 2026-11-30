@@ -60,3 +60,35 @@ test('样例登录、身份查询和退出形成闭环', async () => {
   )
   expect(afterLogout.status).toBe(401)
 })
+
+test('样例兴趣拒绝畸形请求，并按登录账号隔离读写', async () => {
+  const path = '/api/me/interests'
+  const post = (url: string, data: unknown) =>
+    sampleRequest(url, { method: 'POST', body: JSON.stringify(data) })
+  const put = (tags: string[]) =>
+    sampleRequest(path, { method: 'PUT', body: JSON.stringify({ tags }) })
+  const current = async () => (await (await sampleRequest(path, {})).json()).data.tags
+  async function signIn(email: string) {
+    expect((await post('/api/auth/email-code', { email })).status).toBe(200)
+    expect((await post('/api/auth/login', { email, code: '246810' })).status).toBe(200)
+  }
+  const a = 'sampleinteresta@stu.pku.edu.cn'
+  const b = 'sampleinterestb@stu.pku.edu.cn'
+
+  try {
+    await signIn(a)
+    expect((await sampleRequest(path, { method: 'PUT', body: '{' })).status).toBe(422)
+    expect((await put(Array(15).fill('人工智能'))).status).toBe(422)
+    expect((await put([' 人工智能 ', '人工智能'])).status).toBe(200)
+    expect(await current()).toEqual(['人工智能'])
+
+    await signIn(b)
+    expect(await current()).toEqual([])
+    expect((await put(['人机交互'])).status).toBe(200)
+
+    await signIn(a)
+    expect(await current()).toEqual(['人工智能'])
+  } finally {
+    await sampleRequest('/api/auth/logout', { method: 'POST' })
+  }
+})
