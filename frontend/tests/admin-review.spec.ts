@@ -342,3 +342,46 @@ test('空理由拦截、409 状态/版本冲突刷新、通过（含索引失败
   await page.getByRole('button', { name: '退出登录' }).click()
   await expect(page).toHaveURL(/\/login/)
 })
+
+test('409 后条目已被驳回时，冲突提示仍留在详情顶部', async ({ page }) => {
+  await mockAuth(page, ADMIN_USER)
+  let detail = makeMentor(41, { name: '冲突刷新导师' })
+  let records: Record<string, unknown>[] = []
+  let pending = [detail]
+
+  await page.route('**/api/review/pending*', async (route) => {
+    await jsonOk(route, { items: pending, total: pending.length, page: 1, page_size: 20 })
+  })
+  await page.route('**/api/review/41', async (route) => {
+    await jsonOk(route, { item: detail, review_records: records })
+  })
+  await page.route('**/api/review/41/approve', async (route) => {
+    detail = { ...detail, status: 'rejected', updated_at: '2026-11-25T11:00:00Z' }
+    records = [
+      {
+        id: 201,
+        mentor_id: 41,
+        decision: 'reject',
+        reason: '另一管理员已驳回',
+        reviewer: OTHER_USER_KEY,
+        previous_status: 'pending',
+        new_status: 'rejected',
+        created_at: '2026-11-25T10:59:00Z',
+      },
+    ]
+    pending = []
+    await jsonError(route, 409, '当前状态不允许此操作', { status: 'rejected' })
+  })
+
+  await page.goto('/admin/review')
+  await page.getByLabel('管理员凭证').fill('valid-admin-token')
+  await page.getByRole('button', { name: '验证并进入审核后台' }).click()
+  await page.getByRole('button', { name: /冲突刷新导师/ }).click()
+  await page.getByRole('button', { name: '通过并发布' }).click()
+  await page.getByRole('button', { name: '确认通过' }).click()
+
+  await expect(page.getByRole('alert')).toContainText('条目状态或版本已变更')
+  await expect(page.getByText('已驳回', { exact: false }).first()).toBeVisible()
+  await expect(page.getByText('另一管理员已驳回')).toBeVisible()
+  await expect(page.getByRole('button', { name: '通过并发布' })).toHaveCount(0)
+})

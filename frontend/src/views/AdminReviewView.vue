@@ -652,6 +652,10 @@ onUnmounted(() => {
               {{ detailError }}
             </div>
 
+            <div v-if="conflictNotice" class="alert alert--warning" role="alert">
+              {{ conflictNotice }}
+            </div>
+
             <div class="detail-header">
               <div>
                 <p class="detail-eyebrow">条目 #{{ detail.item.id }} · {{ detail.item.college }}</p>
@@ -804,10 +808,6 @@ onUnmounted(() => {
 
             <div v-if="detail.item.status === 'pending'" class="action-panel">
               <h3>审核决定</h3>
-
-              <div v-if="conflictNotice" class="alert alert--warning" role="alert">
-                {{ conflictNotice }}
-              </div>
 
               <div v-if="actionError" class="alert alert--error" role="alert">
                 {{ actionError }}
