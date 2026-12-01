@@ -1,3 +1,7 @@
+import { watch } from 'vue'
+import { requestSse } from '../api/stream/requestSse'
+import type { ChatSseFrame } from '../api/stream/chatSseParser'
+
 
 import {
   ApiError,
@@ -74,5 +78,101 @@ export async function protectedRequest<T>(
 
     // 保留原始错误，让业务页面继续处理提示。
     throw error
+  }
+}
+
+
+/**
+ * Protected SSE request.
+ * Check the identity before sending and before delivering
+ * each frame. Abort the stream when the account changes.
+ */
+export async function protectedStreamRequest(
+  path: string,
+  options: RequestOptions,
+  onFrame: (frame: ChatSseFrame) => void,
+): Promise<void> {
+  const auth = useAuth()
+
+  if (auth.status.value !== 'authenticated') {
+    throw new ApiError(
+      0,
+      '当前尚未确认登录身份，请先完成认证',
+      'business',
+    )
+  }
+
+  const requestRound = auth.authRound.value
+
+  const controller = new AbortController()
+  const callerSignal = options.signal
+
+  const cancel = () => controller.abort()
+
+  const isCurrent = () =>
+    auth.authRound.value === requestRound &&
+    auth.status.value === 'authenticated'
+
+  function ensureCurrent() {
+    if (!isCurrent() || controller.signal.aborted) {
+      throw new DOMException(
+        '请求已取消或账号身份已经变化',
+        'AbortError',
+      )
+    }
+  }
+
+  if (callerSignal?.aborted) cancel()
+
+  callerSignal?.addEventListener(
+    'abort',
+    cancel,
+    { once: true },
+  )
+
+  const stopWatching = watch(
+    [auth.authRound, auth.status],
+    () => {
+      if (!isCurrent()) cancel()
+    },
+    { flush: 'sync' },
+  )
+
+  try {
+    ensureCurrent()
+
+    await requestSse(
+      path,
+      {
+        ...options,
+        credentials: 'same-origin',
+        signal: controller.signal,
+      },
+      (frame) => {
+        ensureCurrent()
+        onFrame(frame)
+      },
+    )
+
+    ensureCurrent()
+  } catch (error) {
+    if (
+      isCurrent() &&
+      !controller.signal.aborted &&
+      error instanceof ApiError &&
+      error.kind === 'http' &&
+      error.status === 401
+    ) {
+      invalidateAuthFromProtected401(requestRound)
+    }
+
+    throw error
+  } finally {
+    stopWatching()
+
+    callerSignal?.removeEventListener(
+      'abort',
+      cancel,
+    )
   }
 }

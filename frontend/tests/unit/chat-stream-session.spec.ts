@@ -1,0 +1,314 @@
+﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useChatSession } from '../../src/composables/useChatSession'
+import { ApiError } from '../../src/api/request'
+import { ChatStreamError } from '../../src/api/stream/chatStreamProtocol'
+import type { ChatStreamDone } from '../../src/api/stream/chatStreamProtocol'
+import type { ChatIncrementalHandlers } from '../../src/api/chat'
+
+const { stream } = vi.hoisted(() => ({
+  stream: vi.fn(),
+}))
+
+vi.mock('../../src/api/chat', () => ({
+  requestChatStream: stream,
+}))
+
+const chat = useChatSession()
+
+const done: ChatStreamDone = {
+  session_id: 'session-a',
+  references: [{
+    mentor_id: 12,
+    mentor_name: 'Example mentor',
+    field: 'research_directions',
+    snippet: 'GIS',
+    reason: 'Relevant research',
+    url: '/mentors/12',
+  }],
+  no_relevant_info: false,
+  degraded: [],
+}
+
+function deferred() {
+  let resolve!: (value: ChatStreamDone) => void
+  let reject!: (reason: unknown) => void
+
+  const promise = new Promise<ChatStreamDone>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+
+  return { promise, resolve, reject }
+}
+
+function assistant() {
+  return chat.messages.value.at(-1)!
+}
+
+function handlers(): ChatIncrementalHandlers {
+  return stream.mock.calls.at(-1)![2]
+}
+
+beforeEach(() => {
+  chat.startNew()
+  stream.mockReset()
+})
+
+afterEach(() => {
+  chat.startNew()
+})
+
+describe('P4-04 incremental chat session', () => {
+  it('renders deltas before completion and publishes final references', async () => {
+    const pending = deferred()
+    stream.mockReturnValue(pending.promise)
+
+    const sending = chat.send('GIS mentors')
+
+    expect(chat.loading.value).toBe(true)
+    expect(assistant().status).toBe('loading')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('地理')
+
+    expect(assistant().content).toBe('地理')
+    expect(assistant().references).toEqual([])
+
+    handlers().onDelta('信息科学')
+
+    expect(assistant().content).toBe('地理信息科学')
+    expect(assistant().status).toBe('loading')
+
+    pending.resolve(done)
+    await sending
+
+    expect(assistant().status).toBe('done')
+    expect(assistant().references).toEqual(done.references)
+    expect(chat.sessionId.value).toBe('session-a')
+    expect(chat.loading.value).toBe(false)
+  })
+
+  it('stops immediately and ignores late deltas and completion', async () => {
+    const pending = deferred()
+    stream.mockReturnValue(pending.promise)
+
+    const sending = chat.send('question')
+    const oldHandlers = handlers()
+    const signal = stream.mock.calls[0][1] as AbortSignal
+
+    oldHandlers.onSession('session-a')
+    oldHandlers.onDelta('partial')
+
+    chat.stop()
+
+    expect(signal.aborted).toBe(true)
+    expect(chat.loading.value).toBe(false)
+    expect(assistant().status).toBe('stopped')
+
+    oldHandlers.onDelta(' late')
+    pending.resolve(done)
+
+    await sending
+
+    expect(assistant().content).toBe('partial')
+    expect(assistant().status).toBe('stopped')
+    expect(assistant().references).toEqual([])
+  })
+
+  it('isolates old events when a new conversation starts', async () => {
+    const first = deferred()
+    const second = deferred()
+
+    stream
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+
+    const sendingA = chat.send('old question')
+    const oldHandlers = handlers()
+
+    oldHandlers.onSession('session-a')
+    oldHandlers.onDelta('old answer')
+
+    chat.startNew()
+
+    expect(chat.messages.value).toEqual([])
+    expect(chat.sessionId.value).toBe('')
+
+    const sendingB = chat.send('new question')
+    const newHandlers = handlers()
+
+    newHandlers.onSession('session-b')
+    newHandlers.onDelta('new answer')
+
+    oldHandlers.onSession('session-a')
+    oldHandlers.onDelta('late answer')
+    first.resolve(done)
+
+    await sendingA
+
+    expect(chat.loading.value).toBe(true)
+    expect(chat.sessionId.value).toBe('session-b')
+    expect(assistant().content).toBe('new answer')
+
+    second.resolve({
+      ...done,
+      session_id: 'session-b',
+    })
+
+    await sendingB
+
+    expect(chat.messages.value).toHaveLength(2)
+    expect(assistant().status).toBe('done')
+  })
+
+  it('retries failed generation as a new attempt', async () => {
+    const first = deferred()
+    const second = deferred()
+
+    stream
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+
+    const sending = chat.send('GIS question')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('failed draft')
+
+    first.reject(new ChatStreamError(
+      'generation_failed',
+      '生成中断，请重试',
+      'session-a',
+      true,
+    ))
+
+    await sending
+
+    expect(assistant().status).toBe('error')
+    expect(assistant().content).toBe('failed draft')
+    expect(assistant().retryable).toBe(true)
+
+    const retrying = chat.retry()
+
+    expect(stream).toHaveBeenCalledTimes(2)
+    expect(stream.mock.calls[1][0]).toEqual({
+      message: 'GIS question',
+      session_id: 'session-a',
+    })
+
+    expect(chat.messages.value).toHaveLength(2)
+    expect(assistant().content).toBe('')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('successful answer')
+    second.resolve(done)
+
+    await retrying
+
+    expect(assistant().content).toBe('successful answer')
+    expect(assistant().status).toBe('done')
+  })
+
+  it('clears an expired session before retrying HTTP 410', async () => {
+    const first = deferred()
+    stream.mockReturnValueOnce(first.promise)
+
+    const sending = chat.send('first question')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('first answer')
+    first.resolve(done)
+
+    await sending
+
+    stream.mockRejectedValueOnce(
+      new ApiError(410, 'Session expired'),
+    )
+
+    await chat.send('second question')
+
+    expect(chat.sessionId.value).toBe('')
+    expect(assistant().status).toBe('error')
+
+    const next = deferred()
+    stream.mockReturnValueOnce(next.promise)
+
+    const retrying = chat.retry()
+
+    expect(stream.mock.calls[2][0]).toEqual({
+      message: 'second question',
+    })
+
+    handlers().onSession('session-b')
+    handlers().onDelta('new answer')
+    next.resolve({ ...done, session_id: 'session-b' })
+
+    await retrying
+
+    expect(chat.sessionId.value).toBe('session-b')
+    expect(assistant().status).toBe('done')
+  })
+
+  it('does not retry a non-retryable stream error', async () => {
+    stream.mockRejectedValue(
+      new ChatStreamError(
+        'internal_error',
+        'Request rejected',
+        'session-a',
+        false,
+      ),
+    )
+
+    await chat.send('question')
+    await chat.retry()
+
+    expect(assistant().status).toBe('error')
+    expect(assistant().retryable).toBe(false)
+    expect(stream).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves the no-relevant-information display', async () => {
+    const pending = deferred()
+    stream.mockReturnValue(pending.promise)
+
+    const sending = chat.send('unrelated question')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('知识库中暂无相关信息')
+
+    pending.resolve({
+      ...done,
+      references: [],
+      no_relevant_info: true,
+    })
+
+    await sending
+
+    expect(assistant().status).toBe('done')
+    expect(assistant().noRelevantInfo).toBe(true)
+    expect(assistant().content).toBe('')
+    expect(assistant().references).toEqual([])
+  })
+
+  it('removes incomplete content when reference visibility changes', async () => {
+    const pending = deferred()
+    stream.mockReturnValue(pending.promise)
+
+    const sending = chat.send('question')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('draft with withdrawn mentor')
+
+    pending.reject(new ChatStreamError(
+      'visibility_changed',
+      '引用的导师条目已下架，请重新提问',
+      'session-a',
+      true,
+    ))
+
+    await sending
+
+    expect(assistant().status).toBe('error')
+    expect(assistant().content).toBe('')
+    expect(assistant().references).toEqual([])
+  })
+})

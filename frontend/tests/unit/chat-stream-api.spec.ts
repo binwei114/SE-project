@@ -1,0 +1,234 @@
+﻿import { ref } from 'vue'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import { requestChatStream } from '../../src/api/chat'
+
+const status = ref('authenticated')
+const authRound = ref(1)
+
+vi.mock('../../src/auth/useAuth', () => ({
+  useAuth: () => ({ status, authRound }),
+  invalidateAuthFromProtected401: vi.fn(),
+}))
+
+const encoder = new TextEncoder()
+const fetchMock = vi.fn<typeof fetch>()
+
+function frame(event: string, data: unknown) {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+}
+
+const meta = frame('meta', {
+  session_id: 'session-a',
+})
+
+const finalData = {
+  session_id: 'session-a',
+  references: [{
+    mentor_id: 12,
+    mentor_name: 'Example mentor',
+    field: 'research_directions',
+    snippet: 'GIS',
+    url: '/mentors/12',
+    reason: 'Relevant research',
+  }],
+  no_relevant_info: false,
+  degraded: [],
+  interest_suggestions: ['人工智能'],
+}
+
+function response(text: string) {
+  return new Response(text, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+    },
+  })
+}
+
+beforeEach(() => {
+  vi.stubEnv('MODE', 'development')
+  vi.stubGlobal('fetch', fetchMock)
+  fetchMock.mockReset()
+  status.value = 'authenticated'
+  authRound.value = 1
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+describe('P4-04 chat stream API integration', () => {
+  it('delivers incremental text and completes without waiting for EOF', async () => {
+    let source!: ReadableStreamDefaultController<Uint8Array>
+
+    const cancel = vi.fn()
+
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        source = controller
+      },
+      cancel,
+    })
+
+    fetchMock.mockResolvedValue(new Response(body, {
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+      },
+    }))
+
+    const abort = new AbortController()
+
+    const onSession = vi.fn()
+    const onDelta = vi.fn()
+
+    const pending = requestChatStream(
+      { message: 'GIS mentors' },
+      abort.signal,
+      { onSession, onDelta },
+    )
+
+    const outcome = pending.then(
+      value => ({ value }),
+      error => ({ error }),
+    )
+
+    try {
+      source.enqueue(encoder.encode(meta))
+
+      source.enqueue(encoder.encode(
+        frame('delta', { text: '地理' }),
+      ))
+
+      await vi.waitFor(() => {
+        expect(onSession).toHaveBeenCalledWith('session-a')
+        expect(onDelta).toHaveBeenCalledExactlyOnceWith('地理')
+      })
+
+      expect(cancel).not.toHaveBeenCalled()
+
+      source.enqueue(encoder.encode(
+        frame('delta', { text: '信息科学' }),
+      ))
+
+      await vi.waitFor(() => {
+        expect(onDelta).toHaveBeenCalledTimes(2)
+      })
+
+      source.enqueue(encoder.encode(
+        frame('done', finalData),
+      ))
+
+      // Deliberately leave the server stream open.
+      // The client must finish upon receiving done.
+      await vi.waitFor(() => {
+        expect(cancel).toHaveBeenCalledTimes(1)
+      })
+
+      expect(await outcome).toEqual({
+        value: finalData,
+      })
+
+      expect(onDelta.mock.calls).toEqual([
+        ['地理'],
+        ['信息科学'],
+      ])
+
+      expect(fetchMock.mock.calls[0][0])
+        .toMatch(/\/api\/chat\/stream$/)
+    } finally {
+      abort.abort()
+      await outcome
+    }
+  })
+
+  it('rejects EOF without a done event', async () => {
+    fetchMock.mockResolvedValue(response(
+      meta + frame('delta', { text: 'Partial answer' }),
+    ))
+
+    const onDelta = vi.fn()
+
+    await expect(requestChatStream(
+      { message: 'GIS' },
+      new AbortController().signal,
+      {
+        onSession: vi.fn(),
+        onDelta,
+      },
+    )).rejects.toMatchObject({
+      kind: 'protocol',
+    })
+
+    expect(onDelta).toHaveBeenCalledWith('Partial answer')
+  })
+
+  it('preserves stream-level generation errors', async () => {
+    fetchMock.mockResolvedValue(response(
+      meta +
+      frame('delta', { text: 'Partial answer' }) +
+      frame('error', {
+        session_id: 'session-a',
+        code: 'generation_failed',
+        message: 'Generation interrupted',
+        retryable: true,
+      }),
+    ))
+
+    const onDelta = vi.fn()
+
+    await expect(requestChatStream(
+      { message: 'GIS' },
+      new AbortController().signal,
+      {
+        onSession: vi.fn(),
+        onDelta,
+      },
+    )).rejects.toMatchObject({
+      name: 'ChatStreamError',
+      streamCode: 'generation_failed',
+      retryable: true,
+    })
+
+    expect(onDelta).toHaveBeenCalledWith('Partial answer')
+  })
+
+  it('never falls back to JSON chat after an HTTP failure', async () => {
+    fetchMock.mockResolvedValue(new Response(
+      JSON.stringify({
+        code: 503,
+        message: 'Service unavailable',
+        data: {},
+      }),
+      {
+        status: 503,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      },
+    ))
+
+    await expect(requestChatStream(
+      { message: 'GIS' },
+      new AbortController().signal,
+      {
+        onSession: vi.fn(),
+        onDelta: vi.fn(),
+      },
+    )).rejects.toMatchObject({
+      status: 503,
+      kind: 'http',
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    expect(fetchMock.mock.calls[0][0])
+      .toMatch(/\/api\/chat\/stream$/)
+  })
+})

@@ -1,3 +1,10 @@
+import { isSampleMode } from './mode'
+import { protectedStreamRequest } from '../auth/protectedRequest'
+import {
+  ChatStreamProtocol,
+  type ChatStreamDone,
+} from './stream/chatStreamProtocol'
+
 
 import { CHAT_TIMEOUT_MS } from './request'
 import { protectedRequest } from '../auth/protectedRequest'
@@ -81,4 +88,80 @@ export async function streamChat(
     data.references,
     data.no_relevant_info,
   )
+}
+
+
+export interface ChatIncrementalHandlers {
+  onSession: (sessionId: string) => void
+  onDelta: (text: string) => void
+}
+
+/**
+ * P4-04 incremental chat.
+ * Real mode consumes the P4-03 SSE endpoint.
+ * Explicit sample mode retains the existing JSON sample.
+ */
+export async function requestChatStream(
+  input: ChatRequest,
+  signal: AbortSignal,
+  handlers: ChatIncrementalHandlers,
+): Promise<ChatStreamDone> {
+  function ensureActive() {
+    if (signal.aborted) {
+      throw new DOMException('请求已取消', 'AbortError')
+    }
+  }
+
+  ensureActive()
+
+  if (isSampleMode()) {
+    const data = await requestChat(input, signal)
+
+    ensureActive()
+    handlers.onSession(data.session_id)
+
+    ensureActive()
+    handlers.onDelta(data.reply)
+
+    ensureActive()
+
+    return {
+      session_id: data.session_id,
+      references: data.references,
+      no_relevant_info: data.no_relevant_info,
+      degraded: [],
+      interest_suggestions: data.interest_suggestions,
+    }
+  }
+
+  const protocol = new ChatStreamProtocol(
+    input.session_id ?? '',
+  )
+
+  await protectedStreamRequest(
+    '/api/chat/stream',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+      signal,
+      timeoutMs: CHAT_TIMEOUT_MS,
+    },
+    frame => {
+      ensureActive()
+
+      const event = protocol.accept(frame)
+
+      if (event.event === 'meta') {
+        handlers.onSession(event.data.session_id)
+      }
+
+      if (event.event === 'delta') {
+        handlers.onDelta(event.data.text)
+      }
+    },
+  )
+
+  ensureActive()
+
+  return protocol.finish()
 }

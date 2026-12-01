@@ -1,3 +1,4 @@
+import { fulfillChat } from './helpers/chatBrowser'
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 const FIRST = '人工智能'
@@ -82,7 +83,7 @@ test('登录回跳并保存、刷新、编辑和清空兴趣', async ({ page }) 
 
 test('收到候选、打开和取消不写入，确认前预览且保存失败保留选中项', async ({ page }) => {
   const { writes, reject } = await mockProfile(page, { authenticated: true, initial: [FIRST] })
-  await page.route('**/api/chat', route => fulfill(route, {
+  await page.route('**/api/chat/stream', route => fulfillChat(route, {
     session_id: 'candidate-review',
     reply: '这里是测试用回答。',
     references: [],
@@ -127,7 +128,7 @@ test('候选快照过期后显示新画像，再确认才保存', async ({ page 
     authenticated: true,
     initial: [FIRST],
   })
-  await page.route('**/api/chat', route => fulfill(route, {
+  await page.route('**/api/chat/stream', route => fulfillChat(route, {
     session_id: 'stale-profile',
     reply: '测试用回答。',
     references: [],

@@ -1,5 +1,6 @@
+import { ChatStreamError } from '../api/stream/chatStreamProtocol'
 import { computed, ref } from 'vue'
-import { requestChat, type ChatReference } from '../api/chat'
+import { requestChatStream, type ChatReference } from '../api/chat'
 import { ApiError } from '../api/request'
 import { researchDirections } from '../data/mentorSubmission'
 
@@ -7,9 +8,10 @@ export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
-  status: 'done' | 'loading' | 'error'
+  status: 'done' | 'loading' | 'error' | 'stopped'
   references: ChatReference[]
   interestSuggestions?: string[]
+  retryable?: boolean
   noRelevantInfo: boolean
   stopped: boolean
   error: string
@@ -31,108 +33,178 @@ export function useChatSession() {
     return text.length > 22 ? `${text.slice(0, 22)}…` : text
   })
 
-  async function send(rawText: string) {
+  async function send(rawText: string): Promise<string | undefined> {
     const text = rawText.trim()
     if (!text || loading.value) return
 
     const ticket = ++runId
+    const abort = new AbortController()
 
     const userMessage = createMessage('user', text)
     const assistantMessage = createMessage('assistant', '')
+
     assistantMessage.status = 'loading'
 
+    const assistantId = assistantMessage.id
+
     messages.value.push(userMessage, assistantMessage)
+
+    currentAbort = abort
     loading.value = true
 
-    const assistantId = assistantMessage.id
-    const abort = new AbortController()
-    currentAbort = abort
+    const isCurrent = () =>
+      ticket === runId && !abort.signal.aborted
 
     try {
-      const data = await requestChat(
+      const data = await requestChatStream(
         {
           message: text,
-          ...(sessionId.value ? { session_id: sessionId.value } : {}),
+          ...(sessionId.value
+            ? { session_id: sessionId.value }
+            : {}),
         },
         abort.signal,
+        {
+          onSession(id) {
+            if (!isCurrent()) return
+
+            sessionId.value = id
+          },
+          onDelta(chunk) {
+            if (!isCurrent()) return
+
+            updateMessage(assistantId, message => {
+              message.content += chunk
+            })
+          },
+        },
       )
 
-      if (ticket !== runId) return
+      if (!isCurrent()) return
 
-      if (!data.session_id) {
-        throw new Error('对话服务没有返回会话标识。')
-      }
-
-      // session_id 只能采用后端返回值，前端不得自行生成。
       sessionId.value = data.session_id
 
-      updateMessage(assistantId, (message) => {
+      updateMessage(assistantId, message => {
         message.status = 'done'
         message.noRelevantInfo = data.no_relevant_info
         message.references = data.references
-        if (Array.isArray(data.interest_suggestions)) {
-          message.interestSuggestions = [...new Set(
-            data.interest_suggestions.filter(tag => researchDirections.includes(tag)),
-          )]
+        message.stopped = false
+        message.error = ''
+
+        if (data.no_relevant_info) {
+          message.content = ''
         }
 
-        // 无相关知识时由页面统一展示固定提示，
-        // 不直接使用后端生成文本代替该状态。
-        message.content = data.no_relevant_info ? '' : data.reply
+        if (Array.isArray(data.interest_suggestions)) {
+          message.interestSuggestions = [...new Set(
+            data.interest_suggestions.filter(
+              tag => researchDirections.includes(tag),
+            ),
+          )]
+        }
       })
     } catch (error) {
       if (ticket !== runId) return
 
-      if (isAbortError(error)) {
-        updateMessage(assistantId, (message) => {
-          message.status = 'done'
+      if (abort.signal.aborted || isAbortError(error)) {
+        updateMessage(assistantId, message => {
+          message.status = 'stopped'
           message.stopped = true
+          message.references = []
         })
-        return
+
+        return assistantId
       }
 
       const messageText = handleChatError(error)
 
-      updateMessage(assistantId, (message) => {
+      updateMessage(assistantId, message => {
         message.status = 'error'
         message.error = messageText
+        message.references = []
+        message.retryable =
+          !(error instanceof ChatStreamError) || error.retryable
+
+        // Withdrawn references must not remain presented as
+        // a valid answer after a visibility failure.
+        if (
+          error instanceof ChatStreamError &&
+          error.streamCode === 'visibility_changed'
+        ) {
+          message.content = ''
+        }
       })
     } finally {
-      if (currentAbort === abort) currentAbort = null
-      if (ticket === runId) loading.value = false
+      if (currentAbort === abort) {
+        currentAbort = null
+      }
+
+      if (ticket === runId) {
+        loading.value = false
+      }
     }
+
+    return ticket === runId ? assistantId : undefined
   }
 
   function stop() {
-    currentAbort?.abort()
+    if (!currentAbort) return
+
+    const abort = currentAbort
+
+    runId += 1
+    currentAbort = null
+
+    const assistant = messages.value.at(-1)
+
+    if (
+      assistant?.role === 'assistant' &&
+      assistant.status === 'loading'
+    ) {
+      assistant.status = 'stopped'
+      assistant.stopped = true
+      assistant.references = []
+    }
+
+    loading.value = false
+    abort.abort()
   }
 
   function startNew() {
-    currentAbort?.abort()
-    currentAbort = null
+    const abort = currentAbort
+
     runId += 1
+    currentAbort = null
 
     sessionId.value = ''
     messages.value = []
     loading.value = false
+
+    abort?.abort()
   }
 
   async function retry() {
+    if (loading.value) return
+
     const assistant = messages.value.at(-1)
     const user = messages.value.at(-2)
 
     if (
       !assistant ||
       !user ||
+      assistant.role !== 'assistant' ||
       assistant.status !== 'error' ||
+      assistant.retryable === false ||
       user.role !== 'user'
     ) {
       return
     }
 
     const text = user.content
+
     messages.value.splice(messages.value.length - 2, 2)
-    await send(text)
+
+    return send(text)
   }
 
   return {
