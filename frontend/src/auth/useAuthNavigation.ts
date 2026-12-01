@@ -82,7 +82,9 @@ export function useAuthNavigation(
     () =>
       route.meta.requiresAuth
         ? `private:${route.fullPath}:${auth.authRound.value}`
-        : `public:${route.fullPath}`,
+        : route.name === 'mentors'
+          ? 'public:/mentors'
+          : `public:${route.fullPath}`,
   )
 
   watch(
