@@ -101,7 +101,7 @@
 - 路由与可见性：`/admin/review` 标记 `meta.requiresAuth: true` 并纳入 `src/auth/returnTo.ts` 白名单；不在普通学生侧栏或顶栏露出入口，通过地址直达访问；
 - 双凭证与内存态（`src/auth/useAdminReviewToken.ts`）：页面进入后先校验内存中的 `X-Admin-Token`，未解锁时通过 `GET /api/review/pending` 验证；凭证仅保存在与 `authRound` 绑定的响应式内存中，绝不写入 `localStorage`、`sessionStorage`、Cookie 或 URL；刷新页面、手动锁定、退出登录、换号、401 失效及跨标签页退出均立即清零；
 - 核验与自审拦截：桌面端左右双栏展示待审队列与导师详情（含研究方向、课题、简介、`source_url` / `homepage_url` / `papers` 外链、`review_records` 与 `embedding_status`）；前端识别 `created_by === 'user:' + user.id` 标注“本人提交”并禁用操作按钮；错误处理严格区分“本人限制 403”（不清空内存凭证）与“无审核权限 403”（清空并退回解锁面板）；
-- 状态冲突与结果回执：`approve` / `reject` 请求体携带当前详情的 `expected_updated_at`（`reject` 同时校验 1–500 字理由）；收到 HTTP `409` 时在详情顶部提示冲突并自动重新拉取最新详情与队列，提示不随审核面板消失；`expected_updated_at` 为预留版本字段，版本比对依赖 #99 落地，当前 409 只表示状态冲突；审核完成后队列移除该条目，右侧保留最新回执（当 `approve` 返回 `embedding_status === 'failed'` 时显示显眼警示横幅）；
+- 状态冲突与结果回执：`approve` / `reject` 请求体携带当前详情的 `expected_updated_at`（`reject` 同时校验 1–500 字理由）；收到 HTTP `409` 时在详情顶部提示冲突并自动重新拉取最新详情与队列，提示不随审核面板消失；`expected_updated_at` 版本比对已随 P4-07 / #99 落地，过期版本返回 409；审核完成后队列移除该条目，右侧保留最新回执（当 `approve` 返回 `embedding_status === 'failed'` 时显示显眼警示横幅）；
 - 样例模式与配置前提：离线样例模式（`npm run dev:sample`）不伪造审核响应，页面明确提示不支持管理审核；真实联调需在后端 `.env` 配置非空 `ADMIN_TOKEN`（见 `backend/.env.example`）。
 
 ## 3. 目录结构

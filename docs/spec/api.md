@@ -1,15 +1,16 @@
 # 接口文档
 
-> 当前版本：v1.9（2026-12-01，P4-05 / #116）。在 v1.8 基础上写入 §5 个人导师收藏契约（列表、状态、收藏、取消）并更新 §0 权限矩阵“收藏/对比”行；对比页仍由页面管理选择。
-> 历史版本：v1.8（2026-11-30，P4-03 流式最终生成）：新增 `POST /api/chat/stream`（SSE），§0 增设 SSE 例外、§3 新增 §3.2 事件协议。v1.6（2026-11-27，P4-10 会话历史，评审冻结）：§3 新增 §3.1 会话列表与详情读取。v1.5（2026-11-23，P4-01 / #96）：新增 §4.4 账号兴趣画像、§0 权限矩阵条目与 §4.3 的兴趣写入来源约定。v1.4（2026-11-18）：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；v1.4 在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态。
-> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为第三阶段实现依据；v1.5 为 P4-01 实现依据；v1.6 为审核与对话接口的实现依据（2026-11-27 评审冻结）；v1.7 仅同步页面实现状态，接口契约仍以 v1.6 为准；v1.8 为流式接口实现依据；v1.9 为个人收藏接口实现依据（P4-05 / #116）。
-> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话（含 v1.6 追加的 §3.1 会话历史、v1.8 追加的 §3.2 流式），以及文末冻结记录（v1.2 冻结；v1.3 对 §0、v1.4 对 §0–§3、v1.5 对 §0/§4.3/§4.4、v1.6 对 §3、v1.8 对 §0/§3 的改动均经评审升版）。
+> 当前版本：v1.10（2026-12-01，P4-07 / #117）。在 v1.9 基础上新增 §1.6 本人提交与补正（列表、详情、重提），§2 状态机补 `rejected → pending`，approve/reject 支持可选的 `expected_updated_at` 版本比对。
+> 历史版本：v1.9（2026-12-01，P4-05 / #116）：新增 §5 个人导师收藏契约并更新 §0 权限矩阵。v1.8（2026-11-30，P4-03 流式最终生成）：新增 `POST /api/chat/stream`（SSE），§0 增设 SSE 例外、§3 新增 §3.2 事件协议。v1.6（2026-11-27，P4-10 会话历史，评审冻结）：§3 新增 §3.1 会话列表与详情读取。v1.5（2026-11-23，P4-01 / #96）：新增 §4.4 账号兴趣画像、§0 权限矩阵条目与 §4.3 的兴趣写入来源约定。v1.4（2026-11-18）：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；v1.4 在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态。
+> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为第三阶段实现依据；v1.5 为 P4-01 实现依据；v1.6 为审核与对话接口的实现依据（2026-11-27 评审冻结）；v1.7 仅同步页面实现状态，接口契约仍以 v1.6 为准；v1.8 为流式接口实现依据；v1.9 为个人收藏接口实现依据（P4-05 / #116）；v1.10 为本人提交与补正接口实现依据（P4-07 / #117）。
+> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话（含 v1.6 追加的 §3.1 会话历史、v1.8 追加的 §3.2 流式），以及文末冻结记录（v1.2 冻结；v1.3 对 §0、v1.4 对 §0–§3、v1.5 对 §0/§4.3/§4.4、v1.6 对 §3、v1.8 对 §0/§3、v1.10 对 §1/§2 的改动均经评审升版）。
 > 第 4 节用户与认证：v1.2 时仅声明范围（未冻结），随 v1.3 写入实现契约（2026-11-14 PR #88 落地）；第 5 节在 v1.9 写入个人收藏契约；对比页不建独立接口，由页面管理所选导师。
-> 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`、`docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`、`docs/process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
+> 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`、`docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`、`docs/process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
 > v1.4 变更（2026-11-18，P3-B2 业务接线，经评审升版）：§0 权限矩阵更新 AI 对话/提交/审核三行、§0 审核开关改为 Cookie + `X-Admin-Token` 双凭证鉴权、§1/§2/§3 补服务端提交者与会话归属规则、§4 实现状态更新。契约权威来源 `docs/spec/phase3/auth_contract.md`。
 > v1.5 变更（2026-11-23，P4-01 账号兴趣）：§0 权限矩阵新增账号兴趣条目、§4.3 补兴趣写入来源检查、新增 §4.4；升版记录见 `docs/process/phase4/2026-11-27-p4-01-doc-version-bumps.md`。
 > v1.6 变更（2026-11-27，P4-10 会话历史，评审冻结）：§3 新增 `GET /api/chat/sessions` 与 `GET /api/chat/sessions/{session_id}`（列表字段、排序、分页、消息分页、只读不续期、403/410 口径），并更新 §3 中“本期不提供会话列表/读取接口”的表述、权限矩阵与附录 A 对照表。设计与测试证据见 `docs/spec/phase4/P4-10-会话历史读取.md`、`docs/process/phase4/2026-11-22-p4-10-evidence.md`；评审记录见 `docs/process/phase4/2026-11-27-api-md-v1.6-chat-history.md`。
 > v1.8 变更（2026-11-30，P4-03 流式最终生成，Issue #98，升版随 PR #115 提交评审）：`2026-10-30-decisions.md` D14「本期不做 SSE」按第四阶段任务需求解除，限定为 `/api/chat/stream` 单一入口；§0 数据格式增设 SSE 例外；§3 接口表新增流式行，并修正 `/api/chat` 行权限列与 §0 矩阵不一致的历史遗留（v1.4 起实际要求有效登录，原「公开（游客可用）」为 v1.2 前旧文案）；新增 §3.2 事件协议（`meta`/`delta`/`done`/`error`）、开流前错误口径、落库先于 `done`、半截不显示为成功等行为约定。验证记录见 `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md`；升版记录见 `docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`。
+> v1.10 变更（2026-12-01，P4-07 / #117，升版随 PR 提交评审）：新增 §1.6 本人提交与补正（`GET /api/me/submissions`、`GET /api/me/submissions/{id}`、`POST /api/me/submissions/{id}/resubmit`）；§2 状态机补 `rejected → pending`；approve/reject 增加可选 `expected_updated_at`，补正过的条目必须携带版本。升版记录见 `docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`。
 
 ## 0. 通用约定
 
@@ -257,6 +258,20 @@ Content-Type: application/json
 - `tags` 仍为自由值，但筛选时精确匹配；
 - 新增/改名方向须同时更新词表与已有序目，属于迭代一数据维护任务。
 
+### 1.6 本人提交与补正（P4-07，#99）
+
+各接口均从登录 Cookie 解析提交者。未登录返回 401；详情和重提对不存在或其他账号的条目统一返回 404。游客导师查询接口继续只展示 approved。
+
+| 方法与路径 | 成功信封中的 data |
+|---|---|
+| GET `/api/me/submissions?page=1&page_size=20` | `{items,total,page,page_size}`，按 id 倒序，page ≥ 1，page_size 为 1–100。 |
+| GET `/api/me/submissions/{id}` | 原导师条目字段（含 status、updated_at）及 latest_rejection_reason；无驳回记录时为 null。 |
+| POST `/api/me/submissions/{id}/resubmit` | `{id,status:"pending",updated_at}`，保留原 id。要求合法 Origin，并沿用提交频控。 |
+
+列表每项与本人详情同形。列表与详情的条目字段为 `mentors` 整行（含 `embedding_status`；`homepage_url`、`source_url` 为空时为 `null`），另加 `latest_rejection_reason`。编辑页回填 name、title、college、major、research_directions、topics、description、homepage_url、papers、tags、source_url；重提以完整业务表单替换旧内容，校验同首次提交。请求另带 `expected_updated_at`（详情返回的含时区时间戳，原样传回）。服务端管理身份与状态。仅本人当前 rejected 版本可重提；状态或版本不符返回 409，客户端应重新读取详情。最新驳回理由在重提后仍可回看。
+
+审核页 approve 和 reject 的 JSON 请求体支持相同的 `expected_updated_at`；reject 同时传 reason。锁内比对失败返回 409，应刷新详情后重新决定。首次提交沿用无版本审核兼容行为；有过补正的条目必须携带版本，缺失同样返回 409。版本检查在本人审核限制之后、幂等判断之前执行。
+
 ## 2. 审核（F4，P4-09 起提供管理页面）
 
 > `/admin/review` 管理页面由 P4-09 实现（见 `frontend_architecture.md` §2.7）；接口契约不变，仍可用脚本/curl 或 API 调试工具演示并保留日志与截图。审核接口的 `{id}` 一律指导师条目 id（单表）。
@@ -276,12 +291,13 @@ Content-Type: application/json
 ```text
 (提交) → pending
 pending → approved | rejected
+rejected → pending（原提交者补正）
 approved → withdrawn
 withdrawn → pending
 ```
 
 - 非合法迁移返回 409，并在 `data.status` 回带当前状态；
-- 同一结论重复调用（如已 approved 再 approve、已 rejected 再 reject）返回 200，不重复写审核记录、不重复发布；
+- 通过版本检查后，同一结论重复调用（如已 approved 再 approve、已 rejected 再 reject）返回 200，不重复写审核记录、不重复发布；
 - 本人限制（v1.4 起）：approve/reject/withdraw/restore 对本人提交一律 403"不能审核本人提交的资料"，且先于幂等状态返回执行；管理员可以查看本人提交；
 - 审核记录只追加，不覆盖；`review_records` 见 2.7。
 
@@ -332,7 +348,7 @@ withdrawn → pending
 
 ### 2.3 `POST /api/review/{id}/approve`
 
-无请求体。成功（HTTP 200）：
+无请求体；可选携带版本 `{ "expected_updated_at": "2026-12-01T10:00:00Z" }`（语义见 §1.6）。成功（HTTP 200）：
 
 ```json
 {
@@ -357,6 +373,7 @@ withdrawn → pending
 ```
 
 - `reason` 必填，去首尾空白后不得为空；长度 ≤ 500；否则 400；
+- `expected_updated_at` 可选，语义同 §1.6；补正过的条目必须携带，缺失或过期返回 409；
 - 仅 `pending` 可 reject；已 `rejected` 重复调用返回 200（不覆盖原理由）；`approved`/`withdrawn` 返回 409；
 - 成功：
 
