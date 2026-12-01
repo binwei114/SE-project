@@ -384,6 +384,7 @@ __all__ = [
     "AuthEmailCode",
     "AuthEmailState",
     "AuthRateCounter",
+    "MentorFavorite",
 ]
 
 
