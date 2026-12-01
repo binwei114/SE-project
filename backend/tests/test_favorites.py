@@ -63,6 +63,9 @@ def test_persistence_isolation_and_pagination(client, auth_env, mentors):
         assert data["total"] == 2
         assert data["items"] == [client.get(f"/api/mentors/{mentor_id}").json()["data"]]
     assert client.get(BASE, params={"page": 0}).status_code == 400
+    assert client.get(BASE, params={"page_size": 0}).status_code == 400
+    assert client.get(BASE, params={"page_size": 101}).status_code == 400
+    assert client.get(BASE, params={"page_size": 100}).status_code == 200
     logout_user(client)
     login_user(client, f"fav-{uuid4().hex[:10]}@stu.pku.edu.cn")
     assert client.get(BASE).json()["data"]["total"] == 0
@@ -88,8 +91,26 @@ def test_unpublished_and_missing(client, auth_env, mentors):
     client.portal.call(withdraw)
     data = client.get(BASE).json()["data"]
     assert data["total"] == 0 and data["items"] == []
-    for mentor_id in (first, pending, -1):
-        url = f"{BASE}/{mentor_id}"
-        assert client.get(url).status_code == 404
-        assert client.put(url, headers=ORIGIN_HEADERS).status_code == 404
-        assert client.delete(url, headers=ORIGIN_HEADERS).json()["data"]["is_favorite"] is False
+    url = f"{BASE}/{first}"
+    assert client.get(url).status_code == 404
+    assert client.put(url, headers=ORIGIN_HEADERS).status_code == 404
+    for mentor_id in (pending, -1):
+        assert client.delete(f"{BASE}/{mentor_id}", headers=ORIGIN_HEADERS).json()["data"]["is_favorite"] is False
+
+    async def restore():
+        async with session_scope() as db:
+            await db.execute(update(Mentor).where(Mentor.id == first).values(status="approved"))
+
+    client.portal.call(restore)
+    restored = client.get(BASE).json()["data"]
+    assert restored["total"] == 1 and [item["id"] for item in restored["items"]] == [first]
+    assert client.get(f"{BASE}/{first}").json()["data"]["is_favorite"] is True
+
+
+def test_seed_mode_requires_database(client, auth_env, mentors, monkeypatch):
+    login_user(client, f"fav-{uuid4().hex[:10]}@stu.pku.edu.cn")
+    monkeypatch.setattr(settings, "USE_SEED_DATA", True)
+    assert client.get(BASE).status_code == 503
+    assert client.put(f"{BASE}/{mentors[0]}", headers=ORIGIN_HEADERS).status_code == 503
+    logout_user(client)
+    assert client.get(BASE).status_code == 401
