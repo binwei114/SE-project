@@ -12,12 +12,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional, Sequence, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -27,7 +30,7 @@ from app.core.config import settings
 from app.core.errors import ok
 from app.data.vector_store import PgVectorStore
 from app.db.models import Mentor as MentorORM
-from app.db.session import get_db_session
+from app.db.session import get_db_session, get_session_factory
 from app.dependencies import chat_rate_limit, require_trusted_origin
 from app.routers.auth import Identity, require_identity
 from app.services import conversation
@@ -35,7 +38,12 @@ from app.services import llm as llm_service
 from app.services import query_rewriter, reranker
 from app.services.conversation import ContextMessage
 from app.services.embedding import EmbeddingError, get_embedding_provider
-from app.services.generator import BaseGenerator, LLMGenerator, MockGenerator
+from app.services.generator import (
+    BaseGenerator,
+    LLMGenerator,
+    MockGenerator,
+    build_generation_messages,
+)
 from app.services.retriever import KeywordRetriever
 
 logger = logging.getLogger(__name__)
@@ -174,22 +182,65 @@ async def _keyword_candidates(
     ]
 
 
-async def _run_rag(
-    session: AsyncSession, context: Sequence[ContextMessage], message: str
-) -> Tuple[str, List[Reference], bool, List[str]]:
-    """RAG 管线 ⑦–⑩：意图总结 → 检索 → 重排 → 生成。
+@dataclass
+class RagRetrieval:
+    """RAG 管线 ⑦–⑨ 的检索结果（只读；生成层 ⑩ 的输入）。
 
-    返回 `(reply, references, no_relevant_info, degraded)`；`degraded` 为
-    `vector|rewrite|rerank|generate` 标记集合（§7.8 日志口径）。
-    各层失败均按冻结降级矩阵回退（§7.6），响应结构不变；本函数只读不写
-    （不触碰 `sessions` / `messages`，提交点仍由路由控制）。
+    P4-03 拆出本结构：`POST /api/chat/stream` 需要先把检索做完并释放数据库
+    事务，再去流式生成；`POST /api/chat` 继续复用同一段检索代码。
+    """
+
+    search_query: str
+    by_id: Dict[int, reranker.Candidate]
+    chosen: List[reranker.RerankedPick]
+    references: List[Reference]
+    degraded: List[str]
+    candidates: int
+    metrics: Dict[str, float]
+    mentor_views: Optional[List[Any]] = None
+
+    @property
+    def mentors(self) -> List[Any]:
+        if self.mentor_views is not None:
+            return list(self.mentor_views)
+        return [self.by_id[pick.mentor_id].mentor for pick in self.chosen]
+
+
+def _mentor_view(mentor: Any) -> Any:
+    """把 ORM 条目快照成纯数据对象（生成阶段脱离数据库会话后仍可读）。
+
+    流式路径在检索短事务结束（rollback）后不再持有数据库会话，ORM 实例会因
+    rollback 过期并脱管，生成层再访问属性会抛 `DetachedInstanceError`
+    （真实后端联调实测，见 `docs/tmp/phase4/pr115-test-report-draft.md`）。
+    """
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        name=getattr(mentor, "name", ""),
+        title=getattr(mentor, "title", ""),
+        college=getattr(mentor, "college", ""),
+        major=getattr(mentor, "major", ""),
+        research_directions=list(getattr(mentor, "research_directions", None) or []),
+        topics=list(getattr(mentor, "topics", None) or []),
+        description=getattr(mentor, "description", "") or "",
+    )
+
+
+async def _retrieve(
+    session: AsyncSession, context: Sequence[ContextMessage], message: str
+) -> RagRetrieval:
+    """RAG 管线 ⑦–⑨：意图总结 → 检索 → 重排（含 approved 复核与引用组装）。
+
+    本函数只读不写（不触碰 `sessions` / `messages`）；生成（⑩）由
+    `_generate()`（阻塞）或 `POST /api/chat/stream`（流式）单独执行。
     """
     degraded: List[str] = []
+    metrics: Dict[str, float] = {}
 
     # ⑦ 意图总结：失败/未配置 → 用原始 message 检索（结构不变）
     started = time.perf_counter()
     rewrite = await query_rewriter.summarize(context, message)
-    rewrite_ms = (time.perf_counter() - started) * 1000
+    metrics["rewrite_ms"] = (time.perf_counter() - started) * 1000
     if rewrite.degraded:
         degraded.append("rewrite")
     search_query = rewrite.search_query
@@ -220,14 +271,14 @@ async def _run_rag(
     if vector_failed:
         degraded.append("vector")
         candidates = await _keyword_candidates(session, search_query, settings.RAG_RECALL_K)
-    retrieve_ms = (time.perf_counter() - started) * 1000
+    metrics["retrieve_ms"] = (time.perf_counter() - started) * 1000
 
     # ⑨ 重排：只从候选内挑选；逐条复核 status="approved"；失败 → 距离/匹配度排序
     started = time.perf_counter()
     picks, rerank_degraded = await reranker.rerank(
         query=search_query, candidates=candidates, top_k=settings.RAG_RETURN_K
     )
-    rerank_ms = (time.perf_counter() - started) * 1000
+    metrics["rerank_ms"] = (time.perf_counter() - started) * 1000
     if rerank_degraded:
         degraded.append("rerank")
 
@@ -240,37 +291,6 @@ async def _run_rag(
         if getattr(candidate.mentor, "status", None) != "approved":
             continue  # 返回前复核可见性：非 approved 条目不可引用
         chosen.append(pick)
-
-    # ⑩ 生成：无候选 → 固定文案，不调用 LLM；LLM 失败 → MockGenerator
-    generate_ms = 0.0
-    if not chosen:
-        logger.info(
-            "chat.rag rewrite_ms=%.0f retrieve_ms=%.0f rerank_ms=%.0f generate_ms=%.0f "
-            "candidates=%s degraded=%s no_info=true",
-            rewrite_ms, retrieve_ms, rerank_ms, generate_ms, len(candidates), degraded,
-        )
-        return NO_RELEVANT_INFO_REPLY, [], True, degraded
-
-    mentors = [by_id[pick.mentor_id].mentor for pick in chosen]
-    started = time.perf_counter()
-    mock_reply = MockGenerator().generate(search_query, mentors)
-    if llm_service.llm_configured():
-        generator: BaseGenerator = LLMGenerator(
-            settings.LLM_API_KEY, settings.LLM_API_BASE, settings.LLM_MODEL
-        )
-        try:
-            reply = await asyncio.to_thread(generator.generate, search_query, mentors)
-            if reply == mock_reply:
-                # LLMGenerator 内部失败时会静默回退 Mock 拼装；如实标记降级
-                degraded.append("generate")
-        except Exception as exc:  # noqa: BLE001 - 生成失败必须降级，不外抛
-            logger.warning("生成失败，降级 MockGenerator：%s", exc)
-            reply = mock_reply
-            degraded.append("generate")
-    else:
-        reply = mock_reply
-        degraded.append("generate")
-    generate_ms = (time.perf_counter() - started) * 1000
 
     references = []
     for pick in chosen:
@@ -286,12 +306,76 @@ async def _run_rag(
                 reason=pick.reason,
             )
         )
+    return RagRetrieval(
+        search_query=search_query,
+        by_id=by_id,
+        chosen=chosen,
+        references=references,
+        degraded=degraded,
+        candidates=len(candidates),
+        metrics=metrics,
+    )
+
+
+async def _generate(retrieval: RagRetrieval) -> Tuple[str, List[str], float]:
+    """RAG 管线 ⑩（阻塞版，`POST /api/chat` 编排用）。
+
+    无候选 → 固定文案，不调用 LLM；LLM 失败 → MockGenerator。
+    返回 `(reply, extra_degraded, generate_ms)`。
+    """
+    if not retrieval.chosen:
+        return NO_RELEVANT_INFO_REPLY, [], 0.0
+    started = time.perf_counter()
+    mock_reply = MockGenerator().generate(retrieval.search_query, retrieval.mentors)
+    generate_degraded: List[str] = []
+    if llm_service.llm_configured():
+        generator: BaseGenerator = LLMGenerator(
+            settings.LLM_API_KEY, settings.LLM_API_BASE, settings.LLM_MODEL
+        )
+        try:
+            reply = await asyncio.to_thread(
+                generator.generate, retrieval.search_query, retrieval.mentors
+            )
+            if reply == mock_reply:
+                # LLMGenerator 内部失败时会静默回退 Mock 拼装；如实标记降级
+                generate_degraded.append("generate")
+        except Exception as exc:  # noqa: BLE001 - 生成失败必须降级，不外抛
+            logger.warning("生成失败，降级 MockGenerator：%s", exc)
+            reply = mock_reply
+            generate_degraded.append("generate")
+    else:
+        reply = mock_reply
+        generate_degraded.append("generate")
+    return reply, generate_degraded, (time.perf_counter() - started) * 1000
+
+
+async def _run_rag(
+    session: AsyncSession, context: Sequence[ContextMessage], message: str
+) -> Tuple[str, List[Reference], bool, List[str]]:
+    """RAG 管线 ⑦–⑩：意图总结 → 检索 → 重排 → 生成（`POST /api/chat` 编排用）。
+
+    返回 `(reply, references, no_relevant_info, degraded)`；`degraded` 为
+    `vector|rewrite|rerank|generate` 标记集合（§7.8 日志口径）。
+    各层失败均按冻结降级矩阵回退（§7.6），响应结构不变；本函数只读不写
+    （不触碰 `sessions` / `messages`，提交点仍由路由控制）。
+    """
+    retrieval = await _retrieve(session, context, message)
+    reply, generate_degraded, generate_ms = await _generate(retrieval)
+    degraded = retrieval.degraded + generate_degraded
+    no_relevant_info = not retrieval.chosen
+    metrics = {**retrieval.metrics, "generate_ms": generate_ms}
     logger.info(
         "chat.rag rewrite_ms=%.0f retrieve_ms=%.0f rerank_ms=%.0f generate_ms=%.0f "
-        "candidates=%s degraded=%s no_info=false",
-        rewrite_ms, retrieve_ms, rerank_ms, generate_ms, len(candidates), degraded,
+        "candidates=%s degraded=%s no_info=%s",
+        metrics["rewrite_ms"],
+        metrics["retrieve_ms"],
+        metrics["rerank_ms"],
+        metrics["generate_ms"],
+        retrieval.candidates,
+        degraded,
+        no_relevant_info,
     )
-    return reply, references, False, degraded
+    return reply, list(retrieval.references), no_relevant_info, degraded
 
 
 @router.post("")
@@ -400,6 +484,394 @@ async def chat(
             "no_relevant_info": no_relevant_info,
         }
     )
+
+
+# ---------------------------------------------------------------------------
+# P4-03：流式最终生成 `POST /api/chat/stream`
+#
+# 协议（`api.md` §3.2）：`meta → delta* → done`；任何失败发 `error` 后终止。
+# 开流前（鉴权/参数/会话/检索）失败仍按 JSON 信封返回 HTTP 状态码；开流后
+# 只能以 `error` 事件表达失败，半截正文不落库、不发 `done`。
+#
+# 事务（`backend_architecture.md` §10）：
+#   提交点 A（会话）→ 提交点 B（user 消息）→ 检索短事务（结束即释放）
+#   → 生成（不持有任何数据库会话）→ 复核可见性 → 提交点 C（assistant+引用）
+#   → `done`。与 `POST /api/chat` 的差别：C 由流生成器在短会话内提交，
+#   `done` 严格在提交之后发送。
+
+STREAM_MEDIA_TYPE = "text/event-stream; charset=utf-8"
+STREAM_RESPONSE_HEADERS = {
+    "Cache-Control": "no-store",
+    "Connection": "keep-alive",
+    # 反向代理（nginx 等）默认整段缓冲 SSE；显式关闭，保证 delta 逐段到达浏览器
+    "X-Accel-Buffering": "no",
+}
+# 未配置 LLM 的环境用 Mock 文案分片，保证流式路径可本地/演示联调
+STREAM_MOCK_CHUNK_CHARS = 40
+
+_StreamErrorSpec = Tuple[str, str]
+STREAM_ERR_GENERATION: _StreamErrorSpec = ("generation_failed", "生成中断，请重试")
+STREAM_ERR_EMPTY: _StreamErrorSpec = ("empty_generation", "生成结果为空，请重试")
+STREAM_ERR_VISIBILITY: _StreamErrorSpec = (
+    "visibility_changed",
+    "引用的导师条目已下架，请重新提问",
+)
+STREAM_ERR_STORAGE: _StreamErrorSpec = ("storage_failed", DB_UNAVAILABLE_MESSAGE)
+STREAM_ERR_INTERNAL: _StreamErrorSpec = ("internal_error", "服务器内部错误，请稍后再试")
+
+
+def _sse_event(event: str, data: dict) -> str:
+    """编码一帧 SSE：`event:` + 单行 `data:` JSON + 空行。
+
+    JSON 序列化会转义换行，保证 `data` 恒为单行（SSE 按行分帧）；中文不
+    转义，UTF-8 原样输出。跨网络分片由客户端按空行重组（见 `api.md` §3.2）。
+    """
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    return f"event: {event}\ndata: {payload}\n\n"
+
+
+def _chunk_text(text: str, size: int = STREAM_MOCK_CHUNK_CHARS) -> List[str]:
+    """Mock 文案分片：按固定字符数切段（不足一段时返回单段）。"""
+    if not text:
+        return [""]
+    return [text[i : i + size] for i in range(0, len(text), size)]
+
+
+async def _client_disconnected(request: Request) -> bool:
+    """客户端是否已断开；检测本身失败时按未断开处理（不中断生成）。"""
+    try:
+        return await request.is_disconnected()
+    except Exception:  # noqa: BLE001 - 断连探测失败不等于断连
+        return False
+
+
+@dataclass
+class StreamPlan:
+    """开流前完成的副作用与检索结果；生成阶段不再依赖数据库会话。"""
+
+    session_id: Any
+    user_id: Any
+    message: str
+    context: List[ContextMessage]
+    retrieval: RagRetrieval
+    degraded: List[str]
+
+    @property
+    def no_relevant_info(self) -> bool:
+        return not self.retrieval.references
+
+
+def _restrict_to_visible(retrieval: RagRetrieval, visible_ids: set) -> None:
+    """把检索结果限制在仍可见（approved）的条目内（开流前/终检共用）。"""
+    retrieval.chosen = [
+        pick for pick in retrieval.chosen if pick.mentor_id in visible_ids
+    ]
+    retrieval.references = [
+        ref for ref in retrieval.references if ref.mentor_id in visible_ids
+    ]
+
+
+async def _visible_reference_ids(
+    session: AsyncSession, references: Sequence[Reference]
+) -> set:
+    """复核引用条目当前是否仍为 approved（只读，不加锁：生成期间不能持锁）。"""
+    if not references:
+        return set()
+    rows = await session.execute(
+        select(MentorORM.id).where(
+            MentorORM.id.in_([ref.mentor_id for ref in references]),
+            MentorORM.status == "approved",
+        )
+    )
+    return set(rows.scalars())
+
+
+async def _prepare_stream(
+    message: str, raw_session_id: str, identity: Identity
+) -> StreamPlan:
+    """开流前完成：会话解析（A）、user 消息（B）、检索与开流前可见性复核。
+
+    三段都是短事务，结束即释放——生成期间不持有任何数据库会话（任务红线）。
+    失败在这里抛 `HTTPException`，端点尚未返回 200，错误按 JSON 信封下发。
+    """
+    factory = get_session_factory()
+
+    # 提交点 A + B：与 `POST /api/chat` 完全一致（归属校验 → 续期/创建 → 落 user 消息）
+    async with factory() as session:
+        try:
+            if raw_session_id:
+                session_id = await conversation.touch_session(
+                    session, raw_session_id, identity.user_id
+                )
+            else:
+                session_id = await conversation.create_session(
+                    session, identity.user_id
+                )
+            await session.commit()
+
+            history = await conversation.load_context(
+                session, session_id, identity.user_id
+            )
+            context = conversation.truncate_context(history)
+
+            await conversation.append_message(
+                session, session_id, "user", message, identity.user_id
+            )
+            await session.commit()
+        except conversation.SessionExpired as exc:
+            await session.rollback()
+            raise HTTPException(
+                status_code=410, detail=SESSION_EXPIRED_MESSAGE
+            ) from exc
+        except conversation.SessionForbidden as exc:
+            await session.rollback()
+            raise HTTPException(
+                status_code=403, detail=SESSION_FORBIDDEN_MESSAGE
+            ) from exc
+        except (SQLAlchemyError, OSError) as exc:
+            await session.rollback()
+            logger.warning("chat.stream.prepare_unavailable error=%s", exc)
+            raise HTTPException(
+                status_code=503, detail=DB_UNAVAILABLE_MESSAGE
+            ) from exc
+
+    # 检索（只读短事务）：结束前复核可见性并 rollback 释放，事务不进生成阶段
+    degraded: List[str] = []
+    try:
+        async with factory() as session:
+            retrieval = await _retrieve(session, context, message)
+            if retrieval.references:
+                visible = await _visible_reference_ids(session, retrieval.references)
+                wanted = {ref.mentor_id for ref in retrieval.references}
+                if visible != wanted:
+                    _restrict_to_visible(retrieval, visible)
+                    degraded.append("visibility")
+                    logger.info(
+                        "chat.stream.preflight_visibility refs=%s visible=%s",
+                        len(wanted),
+                        len(visible),
+                    )
+            # 快照生成层输入：rollback 会让 ORM 实例过期并脱管，生成阶段只能用纯数据
+            retrieval.mentor_views = [
+                _mentor_view(retrieval.by_id[pick.mentor_id].mentor)
+                for pick in retrieval.chosen
+                if pick.mentor_id in retrieval.by_id
+            ]
+            await session.rollback()
+    except (SQLAlchemyError, OSError) as exc:
+        logger.warning("chat.stream.retrieve_unavailable error=%s", exc)
+        raise HTTPException(status_code=503, detail=DB_UNAVAILABLE_MESSAGE) from exc
+
+    return StreamPlan(
+        session_id=session_id,
+        user_id=identity.user_id,
+        message=message,
+        context=context,
+        retrieval=retrieval,
+        degraded=degraded,
+    )
+
+
+def _stream_error(plan: StreamPlan, spec: _StreamErrorSpec) -> dict:
+    """`error` 事件载荷：稳定机器码 + 可读中文原因 + 会话标识。"""
+    code, message = spec
+    return {
+        "code": code,
+        "message": message,
+        "session_id": str(plan.session_id),
+        "retryable": True,
+    }
+
+
+async def _event_stream(
+    plan: StreamPlan, request: Request
+) -> AsyncIterator[str]:
+    """SSE 事件生成器：`meta → delta* → (commit C) → done`，失败发 `error` 终止。"""
+    started = time.perf_counter()
+    degraded = list(plan.degraded)
+    parts: List[str] = []
+    yield _sse_event("meta", {"session_id": str(plan.session_id)})
+
+    if plan.no_relevant_info:
+        # 无候选：固定文案（不允许编造），单段 delta，随后走落库与 done
+        parts.append(NO_RELEVANT_INFO_REPLY)
+        yield _sse_event("delta", {"text": NO_RELEVANT_INFO_REPLY})
+    else:
+        used_llm = False
+        if llm_service.llm_configured():
+            try:
+                messages = build_generation_messages(
+                    plan.retrieval.search_query, plan.retrieval.mentors
+                )
+                async for text in llm_service.stream_chat_completion(messages):
+                    if not text:
+                        continue
+                    if await _client_disconnected(request):
+                        logger.info(
+                            "chat.stream_aborted session_id=%s reason=client_disconnect",
+                            plan.session_id,
+                        )
+                        return
+                    used_llm = True
+                    parts.append(text)
+                    yield _sse_event("delta", {"text": text})
+            except llm_service.LLMError as exc:
+                if used_llm:
+                    # 已有正文流出：不能静默换内容，明确终止且不落库
+                    # （半截不得显示为成功）
+                    logger.warning(
+                        "chat.stream.generation_failed session_id=%s error=%s",
+                        plan.session_id,
+                        exc,
+                    )
+                    yield _sse_event("error", _stream_error(plan, STREAM_ERR_GENERATION))
+                    return
+                # 首 token 前失败：沿用冻结降级矩阵，改走 Mock 分片并标记降级
+                logger.warning(
+                    "chat.stream.llm_unavailable_before_first_token error=%s", exc
+                )
+        if not used_llm:
+            degraded.append("generate")
+            mock_reply = MockGenerator().generate(
+                plan.retrieval.search_query, plan.retrieval.mentors
+            )
+            for text in _chunk_text(mock_reply):
+                if await _client_disconnected(request):
+                    logger.info(
+                        "chat.stream_aborted session_id=%s reason=client_disconnect",
+                        plan.session_id,
+                    )
+                    return
+                parts.append(text)
+                yield _sse_event("delta", {"text": text})
+
+    reply = "".join(parts)
+    if not reply.strip():
+        logger.warning("chat.stream.empty_generation session_id=%s", plan.session_id)
+        yield _sse_event("error", _stream_error(plan, STREAM_ERR_EMPTY))
+        return
+
+    # 客户端已断开：不再落库（未完成正文不写成助手回复），静默结束
+    if await _client_disconnected(request):
+        logger.info(
+            "chat.stream_aborted session_id=%s reason=client_disconnect_before_persist",
+            plan.session_id,
+        )
+        return
+
+    # 提交点 C：生成结束后的短会话——先终检可见性，再写 assistant + citations
+    citations: List[dict] = []
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            references = plan.retrieval.references
+            if references:
+                visible = await _visible_reference_ids(session, references)
+                if visible != {ref.mentor_id for ref in references}:
+                    # 生成中条目下架：正文已流出无法撤回 → 终止且不落库
+                    await session.rollback()
+                    logger.warning(
+                        "chat.stream.visibility_changed session_id=%s refs=%s visible=%s",
+                        plan.session_id,
+                        len(references),
+                        len(visible),
+                    )
+                    yield _sse_event(
+                        "error", _stream_error(plan, STREAM_ERR_VISIBILITY)
+                    )
+                    return
+            citations = [ref.model_dump() for ref in references]
+            await conversation.append_message(
+                session,
+                plan.session_id,
+                "assistant",
+                reply,
+                plan.user_id,
+                citations=citations,
+            )
+            await session.commit()
+    except (SQLAlchemyError, OSError) as exc:
+        logger.warning("chat.stream.persist_unavailable error=%s", exc)
+        yield _sse_event("error", _stream_error(plan, STREAM_ERR_STORAGE))
+        return
+
+    # done 严格在提交点 C 之后：客户端收到 done 即可从历史读到完整正文与引用
+    yield _sse_event(
+        "done",
+        {
+            "session_id": str(plan.session_id),
+            "references": citations,
+            "no_relevant_info": plan.no_relevant_info,
+            "degraded": sorted(set(degraded)),
+        },
+    )
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    logger.info(
+        "chat.stream_done session_id=%s message_len=%s context_msgs=%s refs=%s "
+        "no_info=%s degraded=%s reply_chars=%s elapsed_ms=%.0f",
+        plan.session_id,
+        len(plan.message),
+        len(plan.context),
+        len(citations),
+        plan.no_relevant_info,
+        sorted(set(degraded)),
+        len(reply),
+        elapsed_ms,
+    )
+
+
+@router.post("/stream")
+async def chat_stream(
+    request: Request,
+    payload: ChatRequest,
+    identity: Identity = Depends(require_identity),
+    _origin: None = Depends(require_trusted_origin),
+    _rate_limit: None = Depends(chat_rate_limit),
+) -> StreamingResponse:
+    """发送用户消息，正文以 SSE 逐段返回（P4-03；请求体与 `/api/chat` 一致）。
+
+    鉴权顺序与 `/api/chat` 相同：身份（401）→ 来源（403）→ 频控（429）→
+    参数（400/422）→ 会话（403/410）→ 检索（503）。这些失败发生在开流前，
+    仍按 JSON 信封返回状态码；开流后失败只能用 `error` 事件表达。
+
+    注意不注入 `get_db_session`：FastAPI 的 yield 依赖在返回 StreamingResponse
+    时即清理，而流生成器要到响应体阶段才执行；数据库会话由 `_prepare_stream`
+    与 `_event_stream` 各自开短会话，生成期间不持有任何数据库会话。
+    """
+    message = _normalize_message(payload.message)
+    raw_session_id = (payload.session_id or "").strip()
+    plan = await _prepare_stream(message, raw_session_id, identity)
+    return StreamingResponse(
+        _safe_event_stream(plan, request),
+        media_type=STREAM_MEDIA_TYPE,
+        headers=STREAM_RESPONSE_HEADERS,
+    )
+
+
+async def _safe_event_stream(
+    plan: StreamPlan, request: Request
+) -> AsyncIterator[str]:
+    """`_event_stream` 的兜底包装：未预期异常转为 `error(internal_error)`。
+
+    已知失败路径（生成/可见性/落库）在 `_event_stream` 内各自发对应 `error`；
+    这里只兜“没料到的异常”——开流后无法再改 HTTP 状态码，静默断流会让
+    客户端把半截当作网络抖动，必须显式发 `error` 终止（api.md §3.2）。
+    `asyncio.CancelledError`（客户端断开）是 BaseException，不会被吞。
+    """
+    stream = _event_stream(plan, request)
+    try:
+        async for frame in stream:
+            yield frame
+    except Exception as exc:  # noqa: BLE001 - 未知失败必须显式终止，不无声断流
+        logger.warning(
+            "chat.stream.internal_error session_id=%s error=%s",
+            plan.session_id,
+            exc,
+        )
+        try:
+            yield _sse_event("error", _stream_error(plan, STREAM_ERR_INTERNAL))
+        except Exception:  # noqa: BLE001 - 连接已断时发不出 error 属预期
+            pass
 
 
 @router.get("/sessions")

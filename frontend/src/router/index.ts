@@ -10,6 +10,7 @@ import ChatView from '../views/ChatView.vue'
 import HelloView from '../views/HelloView.vue'
 import SubmitView from '../views/SubmitView.vue'
 import LoginView from '../views/LoginView.vue'
+import AdminReviewView from '../views/AdminReviewView.vue'
 import InterestsView from '../views/InterestsView.vue'
 
 // P3-F2 新增：身份异常及恢复页面
@@ -58,6 +59,14 @@ const router = createRouter({
       path: '/interests',
       name: 'interests',
       component: InterestsView,
+      meta: { requiresAuth: true },
+    },
+
+    // 管理员审核后台：必须登录（页内再校验 X-Admin-Token）
+    {
+      path: '/admin/review',
+      name: 'admin-review',
+      component: AdminReviewView,
       meta: { requiresAuth: true },
     },
 

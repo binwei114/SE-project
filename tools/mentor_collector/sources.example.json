@@ -1,0 +1,38 @@
+{
+  "scope": [
+    "计算机学院",
+    "智能学院",
+    "电子学院",
+    "集成电路学院",
+    "软件与微电子学院",
+    "数学科学学院",
+    "未来技术学院",
+    "前沿交叉学科研究院"
+  ],
+  "notes": "仅计算机学院入口已作页面结构验证；其他单位由维护者确认官方入口和选择器后加入 sources。",
+  "max_pdf_pages": 3,
+  "sources": [
+    {
+      "url": "https://cs.pku.edu.cn/szdw/jyxl/amz/ALL.htm",
+      "type": "directory",
+      "unit": "计算机学院",
+      "category_path": [
+        "教研系列",
+        "按名字"
+      ],
+      "refresh": "profile",
+      "teacher_selector": ".list15s > li > a",
+      "pagination_selector": ".p_next a",
+      "name_selector": ".zuzhi_d .con h3 big",
+      "content_selector": ".zuzhi_d .con",
+      "max_pages": 2,
+      "image_transcriptions": {
+        "c88282714047c1a61956accc1abba0d770a7e38d47d97f2ad17198699745bb07": {
+          "text": "@",
+          "reference_url": "https://cs.pku.edu.cn/_mediafile/jsjxyx/f_h_pic.png",
+          "basis": "用户提供的公开页面截图与原始字符图对照；机器候选，待独立复核"
+        }
+      }
+    }
+  ]
+}

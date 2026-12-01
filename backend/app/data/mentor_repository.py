@@ -35,6 +35,39 @@ class MentorRepository:
             raise HTTPException(404, '导师条目不存在')
         return dict(item)
 
+    def owned_query(self, owner):
+        latest_reason = (select(ReviewRecord.reason)
+                         .where(ReviewRecord.mentor_id == Mentor.id, ReviewRecord.decision == 'reject')
+                         .order_by(ReviewRecord.id.desc()).limit(1).scalar_subquery())
+        return select(Mentor.__table__, latest_reason.label('latest_rejection_reason')).where(
+            Mentor.created_by == owner)
+
+    async def owned_list(self, owner, page, page_size):
+        await self.session.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
+        total = await self.session.scalar(select(func.count()).select_from(Mentor).where(Mentor.created_by == owner))
+        query = self.owned_query(owner).order_by(Mentor.id.desc()).offset((page-1)*page_size).limit(page_size)
+        rows = (await self.session.execute(query)).mappings()
+        return dict(items=[dict(row) for row in rows], total=total, page=page, page_size=page_size)
+
+    async def owned_detail(self, owner, mentor_id):
+        row = (await self.session.execute(self.owned_query(owner).where(Mentor.id == mentor_id))).mappings().first()
+        if row is None:
+            raise HTTPException(404, '提交记录不存在')
+        return dict(row)
+
+    async def resubmit(self, owner, mentor_id, fields, expected):
+        row = (await self.session.execute(select(Mentor.status, Mentor.updated_at).where(
+            Mentor.id == mentor_id, Mentor.created_by == owner).with_for_update())).first()
+        if row is None:
+            raise HTTPException(404, '提交记录不存在')
+        if row.status != 'rejected' or row.updated_at != expected:
+            raise HTTPException(409, '状态或版本已变化，请刷新详情')
+        version = await self.session.scalar(update(Mentor).where(Mentor.id == mentor_id).values(
+            **fields, status='pending', embedding_status='not_applicable').returning(Mentor.updated_at))
+        await self.record(mentor_id, 'submit', '', owner, 'rejected', 'pending')
+        await self.session.commit()
+        return dict(id=mentor_id, status='pending', updated_at=version)
+
     async def detail(self, mentor_id):
         await self.session.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
         item = await self.get(mentor_id)
@@ -56,7 +89,7 @@ class MentorRepository:
     async def record(self, mentor_id, action, reason, reviewer, previous, target):
         await self.session.execute(insert(ReviewRecord).values(mentor_id=mentor_id, decision=action, reason=reason, reviewer=reviewer, previous_status=previous, new_status=target))
 
-    async def transition(self, mentor_id, action, reason, reviewer):
+    async def transition(self, mentor_id, action, reason, reviewer, expected=None):
         """状态迁移；`reviewer` 为审核操作者内部标识（`user:<UUID>`）。
 
         契约 §4.1 顺序：资源存在性（404）→ 本人限制（403）→ 幂等/状态机。
@@ -69,6 +102,15 @@ class MentorRepository:
         item = dict(item)
         if reviewer and item['created_by'] == reviewer:
             raise HTTPException(403, '不能审核本人提交的资料')
+        if action in ('approve', 'reject'):
+            if expected is None:
+                revised = await self.session.scalar(select(ReviewRecord.id).where(
+                    ReviewRecord.mentor_id == mentor_id, ReviewRecord.decision == 'submit',
+                    ReviewRecord.previous_status == 'rejected').limit(1))
+                if revised:
+                    raise HTTPException(409, '补正后的审核需要最新详情版本')
+            elif expected != item['updated_at']:
+                raise HTTPException(409, '条目版本已变化，请刷新详情')
         if item['status'] == target:
             original_reason = await self.session.scalar(select(ReviewRecord.reason).where(ReviewRecord.mentor_id == mentor_id, ReviewRecord.decision == action).order_by(ReviewRecord.id.desc()).limit(1))
             return self.result(item, action, original_reason or '')
