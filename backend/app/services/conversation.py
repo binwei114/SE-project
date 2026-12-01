@@ -8,13 +8,16 @@
 - 会话不存在、已过期或 `session_id` 非法 → 统一抛 `SessionExpired`，由路由映射为 410；
 - 归属校验失败（他人或历史匿名会话）→ 抛 `SessionForbidden`，由路由映射为 403；
   归属检查先于续期、上下文读取与消息追加；被拒绝的请求不产生任何写入。
+- 历史读取（`list_sessions` / `get_session_messages`）为**只读**：先校验归属、再校验
+  有效期，不续期、不修改 `expires_at` / `last_active_at`（P4-10）。
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Iterable, List, Optional, Sequence
+from datetime import datetime
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from uuid import UUID
 
 from sqlalchemy import delete, func, select, text, update
@@ -24,6 +27,9 @@ from app.core.config import settings
 from app.db.models import MESSAGE_ROLES, ChatSession, Message
 
 logger = logging.getLogger(__name__)
+
+# 列表项 `last_message` 预览长度上限（`api.md` §3.1）
+HISTORY_PREVIEW_CHARS = 100
 
 
 @dataclass(frozen=True)
@@ -49,6 +55,40 @@ class SessionForbidden(Exception):
     def __init__(self, session_id: Any) -> None:
         self.session_id = session_id
         super().__init__(f"session_id={session_id} 不属于当前用户")
+
+
+@dataclass(frozen=True)
+class SessionInfo:
+    """会话元数据（只读历史接口用，不绑定 ORM 对象）。"""
+
+    session_id: UUID
+    created_at: datetime
+    last_active_at: datetime
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class SessionSummary(SessionInfo):
+    """会话列表项：元数据 + 消息条数 + 最后一条消息预览。"""
+
+    message_count: int
+    last_message: str
+
+
+@dataclass(frozen=True)
+class HistoryMessage:
+    """历史消息（完整内容与 `citations`，供详情接口按 id 升序返回）。"""
+
+    id: int
+    role: str
+    content: str
+    citations: List[dict]
+    created_at: datetime
+
+
+def _preview(content: Optional[str]) -> str:
+    """最后一条消息预览：去首尾空白后截断至 `HISTORY_PREVIEW_CHARS` 字。"""
+    return (content or "").strip()[:HISTORY_PREVIEW_CHARS]
 
 
 def _ttl_interval() -> Any:
@@ -119,6 +159,187 @@ async def touch_session(
         logger.info("conversation.session_expired session_id=%s", sid)
         raise SessionExpired(session_id)
     return sid
+
+
+async def _require_active_owner(
+    session: AsyncSession, session_id: Any, user_id: Any
+) -> SessionInfo:
+    """只读归属 + 有效期校验（P4-10）。
+
+    顺序固定：id 非法/不存在 → `SessionExpired`；他人或历史匿名会话 →
+    `SessionForbidden`（即使已过期也先 403）；本人已过期 → `SessionExpired`。
+    有效期判定使用数据库时钟（`expires_at > now()`），与写路径一致；
+    本函数**不续期、不写任何字段**。
+    """
+    try:
+        sid = UUID(str(session_id))
+        uid = UUID(str(user_id))
+    except (ValueError, AttributeError, TypeError):
+        raise SessionExpired(session_id) from None
+
+    row = (
+        await session.execute(
+            select(
+                ChatSession.user_id,
+                ChatSession.created_at,
+                ChatSession.last_active_at,
+                ChatSession.expires_at,
+                (ChatSession.expires_at > func.now()).label("active"),
+            ).where(ChatSession.session_id == sid)
+        )
+    ).first()
+    if row is None:
+        logger.info("conversation.session_not_found session_id=%s", sid)
+        raise SessionExpired(session_id)
+    if row.user_id is None or row.user_id != uid:
+        logger.info("conversation.session_forbidden session_id=%s", sid)
+        raise SessionForbidden(session_id)
+    if not row.active:
+        logger.info("conversation.session_expired session_id=%s", sid)
+        raise SessionExpired(session_id)
+    return SessionInfo(
+        session_id=sid,
+        created_at=row.created_at,
+        last_active_at=row.last_active_at,
+        expires_at=row.expires_at,
+    )
+
+
+async def list_sessions(
+    session: AsyncSession,
+    user_id: Any,
+    page: int = 1,
+    page_size: int = 20,
+) -> Tuple[List[SessionSummary], int]:
+    """列出本人**有效**会话（只读，不续期）。
+
+    - 过滤：`user_id = 当前用户 AND expires_at > now()`（他人与历史匿名会话不出现）；
+    - 排序：`last_active_at DESC, session_id DESC`（最近活动优先，会话 ID 稳定兜底）；
+    - 分页：`page` 从 1 开始，`page_size` 由调用方校验（1–100）；
+    - 返回 `(当前页会话, 有效会话总数)`。
+    """
+    uid = UUID(str(user_id))
+    filters = (ChatSession.user_id == uid, ChatSession.expires_at > func.now())
+
+    total = int(
+        (
+            await session.execute(
+                select(func.count()).select_from(ChatSession).where(*filters)
+            )
+        ).scalar_one()
+    )
+    rows = list(
+        (
+            await session.execute(
+                select(ChatSession)
+                .where(*filters)
+                .order_by(ChatSession.last_active_at.desc(), ChatSession.session_id.desc())
+                .limit(page_size)
+                .offset((page - 1) * page_size)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
+        return [], total
+
+    session_ids = [row.session_id for row in rows]
+    counts: Dict[UUID, int] = {
+        sid: int(count)
+        for sid, count in (
+            await session.execute(
+                select(Message.session_id, func.count())
+                .where(Message.session_id.in_(session_ids))
+                .group_by(Message.session_id)
+            )
+        ).all()
+    }
+    # 每个会话最后一条消息（按 id 降序取第一名），避免逐条查询
+    ranked = (
+        select(
+            Message.session_id.label("session_id"),
+            Message.content.label("content"),
+            func.row_number()
+            .over(partition_by=Message.session_id, order_by=Message.id.desc())
+            .label("rn"),
+        )
+        .where(Message.session_id.in_(session_ids))
+        .subquery()
+    )
+    previews: Dict[UUID, str] = {
+        sid: _preview(content)
+        for sid, content in (
+            await session.execute(
+                select(ranked.c.session_id, ranked.c.content).where(ranked.c.rn == 1)
+            )
+        ).all()
+    }
+
+    return [
+        SessionSummary(
+            session_id=row.session_id,
+            created_at=row.created_at,
+            last_active_at=row.last_active_at,
+            expires_at=row.expires_at,
+            message_count=counts.get(row.session_id, 0),
+            last_message=previews.get(row.session_id, ""),
+        )
+        for row in rows
+    ], total
+
+
+async def get_session_messages(
+    session: AsyncSession,
+    session_id: Any,
+    user_id: Any,
+    page: int = 1,
+    page_size: int = 20,
+) -> Tuple[SessionInfo, List[HistoryMessage], int]:
+    """读取本人有效会话的完整消息页（只读，不续期）。
+
+    - `load_context()` 只取模型上下文的一部分，本函数按 `id` 升序返回完整消息，
+      供历史详情使用；`page`/`page_size` 翻页可逐步取回全部历史；
+    - 校验顺序：归属（403）→ TTL（410）；读取不改变 `expires_at` / `last_active_at`；
+    - 返回 `(会话元数据, 当前页消息, 消息总数)`。
+    """
+    info = await _require_active_owner(session, session_id, user_id)
+    total = int(
+        (
+            await session.execute(
+                select(func.count()).select_from(Message).where(
+                    Message.session_id == info.session_id
+                )
+            )
+        ).scalar_one()
+    )
+    rows = list(
+        (
+            await session.execute(
+                select(Message)
+                .where(Message.session_id == info.session_id)
+                .order_by(Message.id.asc())
+                .limit(page_size)
+                .offset((page - 1) * page_size)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return (
+        info,
+        [
+            HistoryMessage(
+                id=int(row.id),
+                role=row.role,
+                content=row.content,
+                citations=list(row.citations or []),
+                created_at=row.created_at,
+            )
+            for row in rows
+        ],
+        total,
+    )
 
 
 async def append_message(
@@ -236,12 +457,18 @@ def describe(messages: Sequence[ContextMessage]) -> str:
 
 __all__ = [
     "ContextMessage",
+    "HistoryMessage",
     "SessionExpired",
     "SessionForbidden",
+    "SessionInfo",
+    "SessionSummary",
+    "HISTORY_PREVIEW_CHARS",
     "create_session",
     "touch_session",
     "append_message",
     "load_context",
+    "list_sessions",
+    "get_session_messages",
     "prune_expired",
     "estimate_tokens",
     "truncate_context",

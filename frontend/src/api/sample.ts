@@ -1,4 +1,5 @@
 import { normalizeCampusEmail } from '../auth/email'
+import { normalizeResearchDirections, researchDirections } from '../data/mentorSubmission'
 import records from './sampleMentors.json'
 import type { AuthIdentity, ChatRequest, MentorDto } from './types'
 
@@ -7,10 +8,50 @@ let nextSubmissionId = Math.max(...mentors.map(item => item.id)) + 1
 const SAMPLE_CODE = '246810'
 const sampleCodes = new Map<string, { code: string; acceptedAt: number }>()
 const sampleUsers = new Map<string, string>()
+const sampleInterests = new Map<string, string[]>()
 // 仅供离线样例演示使用，不是真实登录凭证
 let sampleIdentity: AuthIdentity | null = null
 function response(data: unknown, status = 200, message = 'ok') {
   return new Response(JSON.stringify({ code: status < 400 ? 0 : status, message, data }), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+function interestEtag(userId: string, tags: string[]) {
+  return '"' + encodeURIComponent(JSON.stringify([userId, tags])) + '"'
+}
+
+function sampleInterestRequest(userId: string, init: RequestInit): Response {
+  const current = sampleInterests.get(userId) ?? []
+  let tags = current
+  if (init.method === 'PUT') {
+    let input: unknown
+    try {
+      input = JSON.parse(String(init.body))
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+      return response({}, 422, '请求体不是合法 JSON')
+    }
+    if (
+      !input || typeof input !== 'object' || Object.keys(input).length !== 1 ||
+      !('tags' in input) || !Array.isArray(input.tags) ||
+      input.tags.length > researchDirections.length ||
+      !input.tags.every(tag => typeof tag === 'string' && Array.from(tag).length <= 50)
+    ) return response({}, 422, '请求参数不合法')
+
+    tags = normalizeResearchDirections(input.tags)
+    if (tags.some(tag => !researchDirections.includes(tag))) {
+      return response({}, 400, 'tags 包含未收录的研究方向')
+    }
+    const expected = new Headers(init.headers).get('If-Match')
+    if (expected !== null && expected !== interestEtag(userId, current)) {
+      return response({}, 412, '兴趣已在其他窗口变更，请重新确认')
+    }
+    sampleInterests.set(userId, tags)
+  } else if ((init.method ?? 'GET') !== 'GET') {
+    return response({}, 405, '请求方法不允许')
+  }
+  const result = response({ tags })
+  result.headers.set('ETag', interestEtag(userId, tags))
+  return result
 }
 
 export async function sampleRequest(path: string, init: RequestInit): Promise<Response> {
@@ -36,6 +77,12 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
   ) {
     sampleIdentity = null
     return response({})
+  }
+
+  if (url.pathname === '/api/me/interests') {
+    const userId = sampleIdentity?.user.id
+    if (!userId) return response({}, 401, '登录已失效，请重新登录')
+    return sampleInterestRequest(userId, init)
   }
 
   if (url.pathname === '/api/mentors' && (init.method ?? 'GET') === 'GET') {

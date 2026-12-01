@@ -1,7 +1,8 @@
 """提交者查看和补正自己的导师资料。"""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime
 
+from app.core.config import settings
 from app.core.errors import ok
 from app.core.submission_limit import submission_limit
 from app.data.mentor_repository import get_repository
@@ -10,8 +11,14 @@ from app.models.submission import Submission
 from app.routers.auth import Identity, actor_key, require_identity
 from app.routers.mentors import pagination
 
+
+def require_database_mode():
+    if settings.USE_SEED_DATA:
+        raise HTTPException(503, "本人提交接口需要数据库模式，请设置 USE_SEED_DATA=false")
+
+
 router = APIRouter(prefix="/api/me/submissions", tags=["submissions"],
-                   dependencies=[Depends(require_identity)])
+                   dependencies=[Depends(require_identity), Depends(require_database_mode)])
 
 
 class Revision(Submission):

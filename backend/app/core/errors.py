@@ -12,7 +12,9 @@ from typing import Any, Optional
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
 def ok(data: Any) -> dict:
@@ -60,17 +62,38 @@ def _validation_message(errors: list[dict]) -> str:
     return "请求参数不合法"
 
 
-def _auth_headers(path: str) -> dict:
-    """认证响应与携带本人身份的响应禁止缓存（契约 §3.1）。"""
-    return {"Cache-Control": "no-store"} if path.startswith("/api/auth") else {}
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+def is_private_api_path(path: str) -> bool:
+    return any(path == prefix or path.startswith(prefix + "/") for prefix in ("/api/auth", "/api/me"))
+
+
+class PrivateCacheControlMiddleware:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not is_private_api_path(scope["path"]):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_private(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message).update(_NO_STORE)
+            await send(message)
+
+        await self.app(scope, receive, send_private)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
     """注册全局异常处理，保证错误响应统一为信封格式。"""
 
+    app.add_middleware(PrivateCacheControlMiddleware)
+
     @app.exception_handler(ApiError)
     async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
-        headers = _auth_headers(request.url.path)
+        headers = {}
         retry_after = exc.data.get("retry_after_seconds")
         if exc.status_code == 429 and isinstance(retry_after, int):
             headers["Retry-After"] = str(retry_after)
@@ -91,7 +114,6 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content={"code": exc.status_code, "message": message, "data": {}},
-            headers=_auth_headers(request.url.path),
         )
 
     @app.exception_handler(RequestValidationError)
@@ -104,7 +126,6 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=status,
             content={"code": status, "message": _validation_message(exc.errors()), "data": {}},
-            headers=_auth_headers(request.url.path),
         )
 
     @app.exception_handler(Exception)
@@ -112,4 +133,5 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=500,
             content={"code": 500, "message": "服务器内部错误", "data": {}},
+            headers=_NO_STORE if is_private_api_path(request.url.path) else None,
         )
