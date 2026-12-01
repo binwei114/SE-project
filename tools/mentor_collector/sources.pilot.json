@@ -1,0 +1,79 @@
+{
+  "scope": [
+    "计算机学院"
+  ],
+  "notes": "两人改进批次。曹东刚英文个人页由搜索发现，并与学院中文个人页核对姓名、单位、履历后由维护者明确关联；搜索摘要不直接作为采集事实。",
+  "sources": [
+    {
+      "url": "https://cs.pku.edu.cn/info/1061/1602.htm",
+      "type": "profile",
+      "unit": "计算机学院",
+      "category_path": [
+        "教研系列",
+        "按名字"
+      ],
+      "refresh": "profile",
+      "name_selector": ".zuzhi_d .con h3 big",
+      "content_selector": ".zuzhi_d .con",
+      "image_transcriptions": {
+        "c88282714047c1a61956accc1abba0d770a7e38d47d97f2ad17198699745bb07": {
+          "text": "@",
+          "reference_url": "https://cs.pku.edu.cn/_mediafile/jsjxyx/f_h_pic.png",
+          "basis": "用户提供的公开页面截图与原始字符图对照；机器候选，待独立复核"
+        }
+      },
+      "supplementary_sources": [
+        {
+          "url": "https://kevinbkg.github.io/kg.github.io/",
+          "content_selector": "body",
+          "kind": "publication_index",
+          "reason": "个人主页姓名、北京大学单位和 bkg 联系邮箱与官网对应，含本人论文列表。"
+        },
+        {
+          "url": "https://ijcai.org/authors/kaigui-bian/",
+          "content_selector": "main",
+          "kind": "publication_index",
+          "reason": "IJCAI 官方作者论文索引，与个人主页列出的同名论文对应。"
+        }
+      ]
+    },
+    {
+      "url": "https://cs.pku.edu.cn/info/1062/3090.htm",
+      "type": "profile",
+      "unit": "计算机学院",
+      "category_path": [
+        "教研系列",
+        "按名字"
+      ],
+      "refresh": "profile",
+      "name_selector": ".zuzhi_d .con h3 big",
+      "content_selector": ".zuzhi_d .con",
+      "supplementary_sources": [
+        {
+          "url": "https://cs.pku.edu.cn/info/1160/1831.htm",
+          "content_selector": ".zuzhi_d .con",
+          "reason": "搜索发现的同一教师学院英文个人页；与中文个人页姓名、单位及教育履历对应。"
+        },
+        {
+          "url": "https://hcst.pku.edu.cn/xsyj/lw/a2021.htm",
+          "content_selector": "#vsb_content li:-soup-contains(\"XiUOS\")",
+          "kind": "publication",
+          "reason": "实验室官网论文目录中 XiUOS 条目明确署名 Donggang Cao，仅选该条。"
+        },
+        {
+          "url": "https://arxiv.org/abs/2603.07080",
+          "content_selector": ".leftcolumn",
+          "kind": "publication",
+          "reason": "论文作者列表含 Donggang Cao，使用与本人研究方向及单位对应的署名记录。"
+        }
+      ],
+      "image_transcriptions": {
+        "c88282714047c1a61956accc1abba0d770a7e38d47d97f2ad17198699745bb07": {
+          "text": "@",
+          "reference_url": "https://cs.pku.edu.cn/_mediafile/jsjxyx/f_h_pic.png",
+          "basis": "用户提供的公开页面截图与原始字符图对照；机器候选，待独立复核"
+        }
+      }
+    }
+  ]
+}

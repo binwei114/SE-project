@@ -3,7 +3,7 @@
 auth_email_states / auth_rate_counters（权威定义见
 `docs/spec/phase3/auth_contract.md` 附录 A.4）。
 
-业务表与 `docs/spec/database_schema.md`（v1.1，§1–§6 为 v1.0 基线）一一对应；字段、约束、
+账号兴趣见 `docs/spec/database_schema.md` §8。模型与该文档一一对应；字段、约束、
 索引的权威来源是该文档，本文件只是它的 Python 表述。表结构说明见 `docs/spec/ORM.md`。
 """
 
@@ -257,6 +257,19 @@ class User(Base):
     )
 
 
+class UserInterest(Base):
+    """Confirmed research directions for one account."""
+
+    __tablename__ = "user_interests"
+
+    user_id: Mapped[UUID] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    tags: Mapped[List[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
+    )
+
+
 class AuthSession(Base):
     """登录记录：只存凭证摘要，支持固定到期与服务端撤销（契约 U02–U05/A.2.1）。"""
 
@@ -366,6 +379,7 @@ __all__ = [
     "ChatSession",
     "Message",
     "User",
+    "UserInterest",
     "AuthSession",
     "AuthEmailCode",
     "AuthEmailState",

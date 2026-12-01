@@ -57,6 +57,7 @@ def test_static_files_and_spa_fallback(tmp_path, app_client):
         )
         assert "SPA" in client.get("/mentors/12").text
         assert "SPA" in client.get("/submit").text
+        assert "SPA" in client.get("/interests").text
         assert client.get("/assets/app.js").text == 'console.log("static-ok")'
         assert "Swagger UI" in client.get("/docs").text
         assert client.get("/test/hello").json() == {"message": "hello world"}

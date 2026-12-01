@@ -40,7 +40,38 @@ export interface ChatResponse {
   reply: string
   references: ChatReference[]
   no_relevant_info: boolean
+  interest_suggestions?: string[]
 }
 export interface AuthUser { id: string; email: string; display_name: string }
 export interface AuthIdentity { user: AuthUser; expires_at: string }
 export interface CodeSent { retry_after_seconds: number }
+
+export type EmbeddingStatus = 'not_applicable' | 'pending' | 'ready' | 'failed'
+export type ReviewDecision = 'submit' | 'approve' | 'reject' | 'withdraw' | 'restore' | 'resubmit'
+export interface ReviewMentorDto extends MentorDto {
+  embedding_status: EmbeddingStatus
+}
+export interface ReviewRecordDto {
+  id: number
+  mentor_id: number
+  decision: ReviewDecision | string
+  reason: string
+  reviewer: string
+  previous_status: MentorStatus | null
+  new_status: MentorStatus
+  created_at: string
+}
+export interface ReviewDetailResult {
+  item: ReviewMentorDto
+  review_records: ReviewRecordDto[]
+}
+export interface ReviewApproveResult {
+  id: number
+  status: MentorStatus
+  embedding_status: EmbeddingStatus
+}
+export interface ReviewRejectResult {
+  id: number
+  status: MentorStatus
+  reason: string
+}

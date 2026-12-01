@@ -60,6 +60,8 @@ export function resolveReturnTo(raw: unknown): string {
   if (path === '/' ) return '/'
   if (path === '/login' || path.startsWith('/login/')) return '/'
   if (path === '/submit') return '/submit'
+  if (path === '/admin/review') return '/admin/review'
+  if (path === '/interests') return '/interests'
   if (path === '/mentors') return libraryTarget(url)
   const mentor = path.match(/^\/mentors\/([1-9]\d*)$/)
   if (!mentor) return '/'

@@ -1,0 +1,155 @@
+{
+  "scope": "PRD 八院系公开在职师资入口；本轮不按研究方向筛选，不推断招生资格。",
+  "sources": [
+    {
+      "college_id": "computer",
+      "unit": "计算机学院",
+      "url": "https://cs.pku.edu.cn/szdw/jyxl/amz/ALL.htm",
+      "category_path": [
+        "教研系列"
+      ],
+      "person_selector": ".list15s > li > a",
+      "max_pages": 100,
+      "name_selector": "h3 big",
+      "pagination_selector": ".p_next a"
+    },
+    {
+      "college_id": "computer",
+      "unit": "计算机学院",
+      "url": "https://cs.pku.edu.cn/szdw/yjxl.htm",
+      "category_path": [
+        "研究系列"
+      ],
+      "person_selector": ".list15s > li > a",
+      "max_pages": 100,
+      "name_selector": "h3 big",
+      "pagination_selector": ".p_next a"
+    },
+    {
+      "college_id": "computer",
+      "unit": "计算机学院",
+      "url": "https://cs.pku.edu.cn/szdw/jxxl.htm",
+      "category_path": [
+        "教学系列"
+      ],
+      "person_selector": ".list15s > li > a",
+      "max_pages": 100,
+      "name_selector": "h3 big",
+      "pagination_selector": ".p_next a"
+    },
+    {
+      "college_id": "computer",
+      "unit": "计算机学院",
+      "url": "https://cs.pku.edu.cn/szdw/gcxl.htm",
+      "category_path": [
+        "工程系列"
+      ],
+      "person_selector": ".list15s > li > a",
+      "max_pages": 100,
+      "name_selector": "h3 big",
+      "pagination_selector": ".p_next a"
+    },
+    {
+      "college_id": "intelligence",
+      "unit": "智能学院",
+      "url": "https://www.ist.pku.edu.cn/szdw/zzjs.htm",
+      "category_path": [
+        "专职教师"
+      ],
+      "person_selector": ".ltjs_nr a",
+      "max_pages": 100,
+      "name_selector": "h3",
+      "pagination_selector": ".p_next a"
+    },
+    {
+      "college_id": "electronics",
+      "unit": "电子学院",
+      "url": "https://ele.pku.edu.cn/szdw/zzjs.htm",
+      "category_path": [
+        "在职教师"
+      ],
+      "person_selector": "h4 a[href]",
+      "max_pages": 100,
+      "pagination_selector": ".p_next a"
+    },
+    {
+      "college_id": "circuits",
+      "unit": "集成电路学院",
+      "url": "https://ic.pku.edu.cn/szdw/zzjs/jcwndzx1/index.htm",
+      "category_path": [
+        "专职教师",
+        "集成微纳电子系"
+      ],
+      "person_selector": ".list03 > li > a",
+      "max_pages": 100,
+      "name_selector": ".name b",
+      "category_selector": ".letterList a",
+      "category_prefix": [
+        "专职教师"
+      ]
+    },
+    {
+      "college_id": "software",
+      "unit": "软件与微电子学院",
+      "url": "https://ss.pku.edu.cn/sztd/xssbsz/index.htm",
+      "category_path": [
+        "工学博士"
+      ],
+      "person_selector": ".tab-content-list a",
+      "max_pages": 100,
+      "name_selector": ".name-text",
+      "category_selector": ".aside-menu a:not(:-soup-contains(\"退休\"))",
+      "category_prefix": []
+    },
+    {
+      "college_id": "math",
+      "unit": "数学科学学院",
+      "url": "https://math.pku.edu.cn/jsdw/js_20180628175159671361/index.htm",
+      "category_path": [
+        "教师"
+      ],
+      "person_selector": ".left_info h3 a",
+      "max_pages": 100,
+      "pagination_selector": ".pages a.next"
+    },
+    {
+      "college_id": "future",
+      "unit": "未来技术学院",
+      "url": "https://future.pku.edu.cn/szll/jyxln/index.htm",
+      "category_path": [
+        "教研系列"
+      ],
+      "person_selector": ".sub_0211b a",
+      "max_pages": 100,
+      "name_selector": ".info_box .title",
+      "pagination_selector": ".gp-page a.next, .pages a.next"
+    },
+    {
+      "college_id": "future",
+      "unit": "未来技术学院",
+      "url": "https://future.pku.edu.cn/szll/yjxln/index.htm",
+      "category_path": [
+        "研究技术系列"
+      ],
+      "person_selector": ".sub_022 a",
+      "max_pages": 100,
+      "pagination_selector": ".gp-page a.next, .pages a.next"
+    },
+    {
+      "college_id": "interdisciplinary",
+      "unit": "前沿交叉学科研究院",
+      "url": "https://www.aais.pku.edu.cn/szdw/swyxkxkyjzx1.htm",
+      "category_path": [
+        "生物医学跨学科研究中心"
+      ],
+      "person_selector": ".list_szdw_bottom a",
+      "max_pages": 100,
+      "name_selector": "h3",
+      "pagination_selector": ".p_next a",
+      "category_selector": ".change a",
+      "category_prefix": [],
+      "allow_empty": true,
+      "empty_follow_selector": ".list_szdw_top a"
+    }
+  ]
+}

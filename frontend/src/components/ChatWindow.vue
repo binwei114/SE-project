@@ -4,6 +4,7 @@ import { useChatSession } from '../composables/useChatSession'
 import ChatComposer from './ChatComposer.vue'
 import ChatMessage from './ChatMessage.vue'
 import ChatSidebar from './ChatSidebar.vue'
+import InterestSuggestionReview from './InterestSuggestionReview.vue'
 
 const suggestions = [
   '帮我寻找导师',
@@ -14,6 +15,7 @@ const suggestions = [
 const draft = ref('')
 const stickToBottom = ref(true)
 const sidebarOpen = ref(false)
+const reviewingSuggestionId = ref<string | null>(null)
 const scroller = useTemplateRef('scroller')
 
 const {
@@ -87,6 +89,7 @@ function ask(text: string) {
 
 function newChat() {
   startNew()
+  reviewingSuggestionId.value = null
   sidebarOpen.value = false
   stickToBottom.value = true
 }
@@ -130,7 +133,24 @@ function newChat() {
             :no-relevant-info="message.noRelevantInfo"
             :can-retry="message.status === 'error' && index === messages.length - 1 && !loading"
             @retry="retry"
-          />
+          >
+            <template v-if="message.interestSuggestions?.length" #interest-suggestions>
+              <InterestSuggestionReview
+                v-if="reviewingSuggestionId === message.id"
+                :suggestions="message.interestSuggestions"
+                @close="reviewingSuggestionId = null"
+              />
+              <button
+                v-else
+                class="interest-suggestions"
+                type="button"
+                :disabled="reviewingSuggestionId !== null"
+                @click="reviewingSuggestionId = message.id"
+              >
+                查看候选兴趣
+              </button>
+            </template>
+          </ChatMessage>
         </div>
       </div>
       <div class="dock">
@@ -160,6 +180,17 @@ function newChat() {
   position: relative;
   background: var(--color-background);
 }
+.interest-suggestions {
+  justify-self: start;
+  padding: .35rem .65rem;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+.interest-suggestions:disabled { opacity: .5; cursor: default; }
 .chat-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .chat-top {
   height: 56px;
