@@ -1,0 +1,683 @@
+﻿import {
+  expect,
+  test,
+  type Page,
+  type Route,
+} from '@playwright/test'
+
+import {
+  mockChatIdentity,
+  fulfillChat,
+} from './helpers/chatBrowser'
+
+const A = '00000000-0000-4000-8000-000000000101'
+const B = '00000000-0000-4000-8000-000000000102'
+
+const LIST_URL = /\/api\/chat\/sessions(?:\?.*)?$/
+const DETAIL_URL = /\/api\/chat\/sessions\/[^/?]+(?:\?.*)?$/
+
+const created = '2026-11-29T01:00:00Z'
+const active = '2026-11-29T01:05:00Z'
+const expires = '2026-12-06T01:05:00Z'
+
+const reference = {
+  mentor_id: 12,
+  mentor_name: '历史测试导师',
+  field: 'research_directions',
+  snippet: '研究方向：空间分析',
+  url: '/mentors/12',
+  reason: '匹配研究兴趣',
+}
+
+function summary(
+  id: string,
+  label: string,
+  count = 2,
+) {
+  return {
+    session_id: id,
+    created_at: created,
+    last_active_at: active,
+    expires_at: expires,
+    message_count: count,
+    last_message: `${label}历史摘要`,
+  }
+}
+
+function rows(label: string) {
+  return [
+    {
+      id: 101,
+      role: 'user',
+      content: `${label}历史问题`,
+      citations: [],
+      created_at: created,
+    },
+    {
+      id: 102,
+      role: 'assistant',
+      content: `${label}历史**回答**`,
+      citations: [reference],
+      created_at: active,
+    },
+  ]
+}
+
+function pagination(route: Route) {
+  const url = new URL(route.request().url())
+
+  return {
+    page: Number(url.searchParams.get('page') || 1),
+    page_size: Number(url.searchParams.get('page_size') || 20),
+  }
+}
+
+function success(route: Route, data: unknown) {
+  return route.fulfill({
+    status: 200,
+    json: {
+      code: 0,
+      message: 'ok',
+      data,
+    },
+  })
+}
+
+function failure(
+  route: Route,
+  status: number,
+  message: string,
+) {
+  return route.fulfill({
+    status,
+    json: {
+      code: status,
+      message,
+      data: null,
+    },
+  })
+}
+
+function respondList(
+  route: Route,
+  items: ReturnType<typeof summary>[],
+) {
+  const { page, page_size } = pagination(route)
+  const offset = (page - 1) * page_size
+
+  return success(route, {
+    items: items.slice(offset, offset + page_size),
+    total: items.length,
+    page,
+    page_size,
+  })
+}
+
+function respondDetail(
+  route: Route,
+  id: string,
+  messages: ReturnType<typeof rows>,
+) {
+  const { page, page_size } = pagination(route)
+  const offset = (page - 1) * page_size
+
+  return success(route, {
+    session_id: id,
+    created_at: created,
+    last_active_at: active,
+    expires_at: expires,
+    items: messages.slice(offset, offset + page_size),
+    total: messages.length,
+    page,
+    page_size,
+  })
+}
+
+async function mockList(
+  page: Page,
+  items = [summary(A, 'A'), summary(B, 'B')],
+) {
+  await page.route(LIST_URL, route =>
+    respondList(route, items),
+  )
+}
+
+async function mockDetails(page: Page) {
+  await page.route(DETAIL_URL, route => {
+    const id = new URL(
+      route.request().url(),
+    ).pathname.split('/').at(-1)!
+
+    return respondDetail(
+      route,
+      id,
+      rows(id === A ? 'A' : 'B'),
+    )
+  })
+}
+
+function historyButton(page: Page, label: string) {
+  return page.locator('.history').getByRole('button', {
+    name: new RegExp(`${label}历史摘要`),
+  })
+}
+
+function composer(page: Page) {
+  return page.getByRole('textbox', {
+    name: '输入问题',
+  })
+}
+
+async function send(page: Page, text: string) {
+  await composer(page).fill(text)
+
+  await page.getByRole('button', {
+    name: '发送',
+    exact: true,
+  }).click()
+}
+
+function deferred() {
+  let resolve!: () => void
+
+  const promise = new Promise<void>(res => {
+    resolve = res
+  })
+
+  return { promise, resolve }
+}
+
+test.beforeEach(async ({ page }) => {
+  await mockChatIdentity(page)
+})
+
+test('shows an empty history list', async ({ page }) => {
+  await mockList(page, [])
+
+  await page.goto('/')
+
+  await expect(
+    page.getByText('暂无历史对话', { exact: true }),
+  ).toBeVisible()
+
+  await expect(composer(page)).toBeEnabled()
+})
+
+test('retries a failed history list request', async ({ page }) => {
+  let attempts = 0
+
+  await page.route(LIST_URL, route => {
+    attempts += 1
+
+    if (attempts === 1) {
+      return failure(route, 503, '服务暂不可用')
+    }
+
+    return respondList(route, [summary(A, 'A')])
+  })
+
+  await page.goto('/')
+
+  await expect(
+    page.getByText('历史列表服务暂时不可用，请重试。'),
+  ).toBeVisible()
+
+  await page.getByRole('button', {
+    name: '重试加载列表',
+  }).click()
+
+  await expect(historyButton(page, 'A')).toBeVisible()
+  await expect(page.getByRole('button', {
+    name: '重试加载列表',
+  })).toHaveCount(0)
+})
+
+test('restores history after reload and continues the same session', async ({ page }) => {
+  const stored = rows('A')
+  const requests: unknown[] = []
+
+  await page.route(LIST_URL, route =>
+    respondList(route, [
+      summary(A, 'A', stored.length),
+    ]),
+  )
+
+  await page.route(DETAIL_URL, route =>
+    respondDetail(route, A, stored),
+  )
+
+  await page.route('**/api/chat/stream', async route => {
+    const body = route.request().postDataJSON()
+    requests.push(body)
+
+    expect(body.session_id).toBe(A)
+
+    stored.push(
+      {
+        id: 103,
+        role: 'user',
+        content: body.message,
+        citations: [],
+        created_at: active,
+      },
+      {
+        id: 104,
+        role: 'assistant',
+        content: '续聊成功的新回答',
+        citations: [reference],
+        created_at: active,
+      },
+    )
+
+    await fulfillChat(route, {
+      session_id: A,
+      reply: '续聊成功的新回答',
+      references: [reference],
+      no_relevant_info: false,
+    })
+  })
+
+  await page.goto('/')
+  await expect(historyButton(page, 'A')).toBeVisible()
+
+  await page.reload()
+  await historyButton(page, 'A').click()
+
+  const log = page.getByRole('log', {
+    name: '对话记录',
+  })
+
+  await expect(log.locator('.user'))
+    .toContainText('A历史问题')
+
+  await expect(log.locator('.assistant strong'))
+    .toHaveText('回答')
+
+  await expect(log.getByRole('link', {
+    name: /历史测试导师/,
+  })).toHaveAttribute('href', '/mentors/12')
+
+  await expect(historyButton(page, 'A'))
+    .toHaveAttribute('aria-current', 'true')
+
+  await send(page, '恢复后继续提问')
+
+  await expect(log.locator('.assistant').last())
+    .toContainText('续聊成功的新回答')
+
+  await expect(log.locator('.assistant').last())
+    .toHaveAttribute('aria-busy', 'false')
+
+  expect(requests).toEqual([{
+    message: '恢复后继续提问',
+    session_id: A,
+  }])
+
+  await expect(historyButton(page, 'A'))
+    .toContainText('4 条消息')
+
+  await page.reload()
+  await historyButton(page, 'A').click()
+
+  await expect(log.locator('.turn')).toHaveCount(4)
+
+  await expect(log.locator('.assistant').last())
+    .toContainText('续聊成功的新回答')
+})
+
+test('retries failed history detail and blocks sending until recovery', async ({ page }) => {
+  await mockList(page)
+
+  let attempts = 0
+
+  await page.route(DETAIL_URL, route => {
+    attempts += 1
+
+    if (attempts === 1) {
+      return failure(route, 503, '服务暂不可用')
+    }
+
+    return respondDetail(route, A, rows('A'))
+  })
+
+  await page.goto('/')
+  await historyButton(page, 'A').click()
+
+  await expect(
+    page.getByText('历史对话服务暂时不可用，请稍后重试。'),
+  ).toBeVisible()
+
+  await expect(composer(page)).toBeDisabled()
+
+  await page.getByRole('button', {
+    name: '重试加载历史',
+  }).click()
+
+  await expect(
+    page.locator('.thread .user'),
+  ).toContainText('A历史问题')
+
+  await expect(composer(page)).toBeEnabled()
+})
+
+test('handles expired history without restoring invalid messages', async ({ page }) => {
+  let expired = false
+
+  await page.route(LIST_URL, route =>
+    respondList(
+      route,
+      expired ? [summary(B, 'B')] : [
+        summary(A, 'A'),
+        summary(B, 'B'),
+      ],
+    ),
+  )
+
+  await page.route(DETAIL_URL, route => {
+    const id = new URL(
+      route.request().url(),
+    ).pathname.split('/').at(-1)
+
+    if (id === A) {
+      expired = true
+      return failure(route, 410, '会话已失效')
+    }
+
+    return respondDetail(route, B, rows('B'))
+  })
+
+  await page.goto('/')
+  await historyButton(page, 'A').click()
+
+  await expect(page.getByText(
+    '该历史会话已过期或不存在，请选择其他会话或新建对话。',
+  )).toBeVisible()
+
+  await expect(composer(page)).toBeDisabled()
+  await expect(historyButton(page, 'A')).toHaveCount(0)
+
+  await expect(page.getByRole('button', {
+    name: '重试加载历史',
+  })).toHaveCount(0)
+
+  await historyButton(page, 'B').click()
+
+  await expect(page.locator('.thread .user'))
+    .toContainText('B历史问题')
+
+  await expect(composer(page)).toBeEnabled()
+})
+
+test('handles forbidden history without leaving the previous conversation visible', async ({ page }) => {
+  await mockList(page)
+
+  await page.route(DETAIL_URL, route => {
+    const id = new URL(
+      route.request().url(),
+    ).pathname.split('/').at(-1)
+
+    if (id === B) {
+      return failure(route, 403, '无权访问')
+    }
+
+    return respondDetail(route, A, rows('A'))
+  })
+
+  await page.goto('/')
+  await historyButton(page, 'A').click()
+
+  await expect(page.locator('.thread .user'))
+    .toContainText('A历史问题')
+
+  await historyButton(page, 'B').click()
+
+  await expect(
+    page.getByText('无法访问该历史会话，请选择其他会话。'),
+  ).toBeVisible()
+
+  await expect(page.locator('.thread .turn'))
+    .toHaveCount(0)
+
+  await expect(composer(page)).toBeDisabled()
+
+  await page.getByRole('button', {
+    name: '开启新对话',
+    exact: true,
+  }).click()
+
+  await expect(composer(page)).toBeEnabled()
+})
+
+test('keeps the newest selection when an earlier detail response is delayed', async ({ page }) => {
+  await mockList(page)
+
+  const release = deferred()
+  let started = false
+  let settled = false
+
+  await page.route(DETAIL_URL, async route => {
+    const id = new URL(
+      route.request().url(),
+    ).pathname.split('/').at(-1)
+
+    if (id === A) {
+      started = true
+      await release.promise
+
+      try {
+        await respondDetail(route, A, rows('A'))
+      } catch {
+        // The browser may already have aborted this request.
+      } finally {
+        settled = true
+      }
+
+      return
+    }
+
+    await respondDetail(route, B, rows('B'))
+  })
+
+  await page.goto('/')
+
+  try {
+    await historyButton(page, 'A').click()
+
+    await expect.poll(() => started).toBe(true)
+
+    await expect(composer(page)).toBeDisabled()
+
+    await historyButton(page, 'B').click()
+
+    await expect(page.locator('.thread .user'))
+      .toContainText('B历史问题')
+
+    release.resolve()
+
+    await expect.poll(() => settled).toBe(true)
+
+    await expect(page.locator('.thread .user'))
+      .toContainText('B历史问题')
+
+    await expect(page.getByText('A历史问题', {
+      exact: true,
+    })).toHaveCount(0)
+
+    await expect(composer(page)).toBeEnabled()
+  } finally {
+    release.resolve()
+  }
+})
+
+test('cancels an active SSE stream when opening another history', async ({ page }) => {
+  await mockList(page)
+  await mockDetails(page)
+
+  await page.addInitScript(() => {
+    const state = window as Window & {
+      __historyStreamCancelled: boolean
+    }
+
+    state.__historyStreamCancelled = false
+
+    const nativeFetch = window.fetch.bind(window)
+
+    window.fetch = async (input, init) => {
+      const url = new URL(
+        input instanceof Request
+          ? input.url
+          : String(input),
+        location.href,
+      )
+
+      if (url.pathname !== '/api/chat/stream') {
+        return nativeFetch(input, init)
+      }
+
+      const encoder = new TextEncoder()
+
+      const frame = (event: string, data: unknown) =>
+        encoder.encode(
+          `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
+        )
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(frame('meta', {
+            session_id: 'active-stream-session',
+          }))
+
+          controller.enqueue(frame('delta', {
+            text: '正在生成的旧会话草稿',
+          }))
+        },
+        cancel() {
+          state.__historyStreamCancelled = true
+        },
+      })
+
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+        },
+      })
+    }
+  })
+
+  await page.goto('/')
+
+  await send(page, '生成中的旧问题')
+
+  await expect(page.locator('.assistant').last())
+    .toContainText('正在生成的旧会话草稿')
+
+  await historyButton(page, 'B').click()
+
+  await expect.poll(() => page.evaluate(
+    () => (window as Window & {
+      __historyStreamCancelled: boolean
+    }).__historyStreamCancelled,
+  )).toBe(true)
+
+  await expect(page.locator('.thread .user'))
+    .toContainText('B历史问题')
+
+  await expect(
+    page.getByText('正在生成的旧会话草稿'),
+  ).toHaveCount(0)
+
+  await expect(page.locator('.thread .assistant'))
+    .toHaveCount(1)
+
+  await expect(composer(page)).toBeEnabled()
+})
+
+test('clears old history and draft after changing accounts', async ({ page }) => {
+  let account = 'A'
+
+  await page.route(LIST_URL, route =>
+    respondList(route, account === 'A'
+      ? [summary(A, 'A')]
+      : [summary(B, 'B')],
+    ),
+  )
+
+  await mockDetails(page)
+
+  await page.goto('/')
+  await historyButton(page, 'A').click()
+
+  await expect(page.locator('.thread .user'))
+    .toContainText('A历史问题')
+
+  await composer(page).fill('账号A未发送的草稿')
+
+  account = 'B'
+
+  await page.route('**/api/auth/me', route =>
+    success(route, {
+      user: {
+        id: 'history-account-b',
+        email: 'history-b@stu.pku.edu.cn',
+        display_name: '历史测试账号B',
+      },
+      expires_at: new Date(
+        Date.now() + 86_400_000,
+      ).toISOString(),
+    }),
+  )
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'))
+  })
+
+  await expect(page.locator('.sidebar .account-name'))
+    .toHaveText('历史测试账号B')
+
+  await expect(historyButton(page, 'B')).toBeVisible()
+  await expect(historyButton(page, 'A')).toHaveCount(0)
+
+  await expect(page.locator('.thread .turn'))
+    .toHaveCount(0)
+
+  await expect(composer(page)).toHaveValue('')
+
+  await historyButton(page, 'B').click()
+
+  await expect(page.locator('.thread .user'))
+    .toContainText('B历史问题')
+})
+
+test('loads additional history list pages', async ({ page }) => {
+  const items = Array.from(
+    { length: 21 },
+    (_, index) => summary(
+      `session-${index + 1}`,
+      `会话${index + 1}`,
+    ),
+  )
+
+  await mockList(page, items)
+
+  await page.goto('/')
+
+  await expect(page.locator('.history-item'))
+    .toHaveCount(20)
+
+  await page.getByRole('button', {
+    name: '加载更多',
+    exact: true,
+  }).click()
+
+  await expect(page.locator('.history-item'))
+    .toHaveCount(21)
+
+  await expect(
+    historyButton(page, '会话21'),
+  ).toBeVisible()
+
+  await expect(page.getByRole('button', {
+    name: '加载更多',
+    exact: true,
+  })).toHaveCount(0)
+})

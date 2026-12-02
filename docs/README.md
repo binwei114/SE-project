@@ -35,7 +35,7 @@
 | `docs/spec/backend_architecture.md` | 活文档 | 后端分层、RAG 流程、选型与部署；§7 数据层实现；§8 认证模块；§9 会话历史读取；§10 流式最终生成 | v0.6 冻结（2026-10-30；2026-10-29 组内确认）；2026-11-01 追加 §7、2026-11-14 追加 §8、2026-11-22 追加 §9、2026-11-30 追加 §10（P4-03；未改版本号，待评审） |
 | `docs/spec/ORM.md` | 活文档 | SQLAlchemy ORM 模型、约束命名、会话/事务、迁移与种子约定（P2-02） | v1.0（2026-11-01，新建） |
 | `docs/spec/db_usage.md` | 活文档 | 数据层使用手册：已实现方法、业务查询范式、向量/embedding 用法、踩坑与待补接口（P2-02） | v1.0（2026-11-01，新建） |
-| `docs/spec/frontend_architecture.md` | 活文档 | 页面、交互、目录、接口与状态约定 | **v0.9**（2026-12-01，P4-04 / #101：§1 数据格式改 SSE、§2.2 流式对话与消息状态/取消隔离/模块职责、§4 受保护流式请求、§5.1 流式专项验证；v0.8：P4-09 管理员审核后台；v0.7：P4-01 兴趣管理；v0.6：2026-10-30 冻结 v0.4；2026-11-18 升版补登录页、2026-11-19 升版补 P3-F2 登录态与守卫，记录见 `docs/process/phase3/2026-11-18-frontend-arch-v0.5-f1-login.md` 与 `docs/process/phase3/2026-11-19-frontend-arch-v0.6-f2-auth.md`；提交页与审核页均做） |
+| `docs/spec/frontend_architecture.md` | 活文档 | 页面、交互、目录、接口与状态约定 | **v0.10**（2026-12-02，P4-11 / #106：历史会话列表、分页、消息恢复、续聊及身份隔离；v0.9：2026-12-01，P4-04 / #101：§1 数据格式改 SSE、§2.2 流式对话与消息状态/取消隔离/模块职责、§4 受保护流式请求、§5.1 流式专项验证；v0.8：P4-09 管理员审核后台；v0.7：P4-01 兴趣管理；v0.6：2026-10-30 冻结 v0.4；2026-11-18 升版补登录页、2026-11-19 升版补 P3-F2 登录态与守卫，记录见 `docs/process/phase3/2026-11-18-frontend-arch-v0.5-f1-login.md` 与 `docs/process/phase3/2026-11-19-frontend-arch-v0.6-f2-auth.md`；提交页与审核页均做） |
 | `docs/spec/phase1/chat.md` | 归档 | 第一阶段对话窗口切片、C1–C7 | v0.3（归档，仅追溯；会话口径已被 v1.2 取代） |
 
 ## 3. `docs/spec/phase3/` 第三阶段产物
@@ -123,6 +123,8 @@
 | `docs/process/phase4/2026-11-27-p4-01-doc-version-bumps.md` | 文档升版记录（P4-01：api.md v1.5 / database_schema.md v1.2 / frontend_architecture.md v0.7） | v1.0（2026-11-27，只增不改，随 PR #110） |
 | `docs/process/phase4/2026-11-29-p4-04-stream-evidence.md` | P4-04 流式对话前端实现与验证记录 | v1.0（2026-11-29，只增不改；2026-12-01 补真实联调复跑） |
 | `docs/process/phase4/2026-12-01-p4-04-review-and-joint-verification.md` | P4-04 审查与联合验证记录（真后端 20/20、真浏览器 9/9、E2E 结论） | v1.0（2026-12-01，只增不改，随 PR #120） |
+| `docs/process/phase4/2026-11-29-p4-11-history-evidence.md` | P4-11 历史会话前端实现与验证记录 | v1.0（2026-11-29，只增不改；2026-12-02 补联合复验） |
+| `docs/process/phase4/2026-12-02-p4-11-review-and-joint-verification.md` | P4-11 审查与联合验证记录（真后端 18/18、真浏览器 9/9、E2E 结论） | v1.0（2026-12-02，只增不改，随 PR #121） |
 | `docs/logs/frontend/2026-11-29-p4-04.md` | P4-04 前端开发日志 | 2026-11-29，过程记录 |
 | `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md` | P4-03 流式最终生成变更与验证证据（事务拆分、失败语义、部署环境复跑清单） | v1.0（2026-11-25，只增不改；随 P4-03 PR #115） |
 | `docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md` | api.md 升版记录（v1.6 → v1.8：P4-03 流式接口并入 main 后的章节与冻结记录同步） | v1.0（2026-11-30，只增不改，随 PR #115） |
@@ -138,6 +140,7 @@
 |---|---|
 | `docs/logs/frontend/2026-11-04-issue30-tdd.md` | #30 TDD 红绿与真实联调过程 |
 | `docs/logs/frontend/frontend_dev_log.md` | 前端开发日志与联调约定 |
+| `docs/logs/frontend/2026-11-29-p4-11.md` | P4-11 历史会话开发日志 |
 | `docs/logs/frontend/mentors_dev_log.md` | 导师库页面设计/实现记录 |
 | `docs/logs/frontend/scaffold_implementation.md` | 前端脚手架记录 |
 | `docs/logs/backend/rag_dev_log.md` | RAG 管线开发日志（接入、降级、11/3 检查点与风险记录） |

@@ -1,4 +1,6 @@
-﻿import { expect, test, type Page } from '@playwright/test'
+import { test as historyFixtureTest } from '@playwright/test'
+import { mockEmptyChatHistory } from './helpers/chatHistoryBrowser'
+import { expect, test, type Page } from '@playwright/test'
 import { mockChatIdentity } from './helpers/chatBrowser'
 import { sseFrame } from './helpers/chatSse'
 
@@ -421,4 +423,8 @@ test('account change cancels generation and removes the previous account convers
     .toHaveAttribute('aria-busy', 'false')
 
   await expect(page.getByText('账号A的私有回答')).toHaveCount(0)
+})
+
+historyFixtureTest.beforeEach(async ({ page }) => {
+  await mockEmptyChatHistory(page)
 })
