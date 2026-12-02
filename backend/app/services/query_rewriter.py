@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 _SYSTEM_PROMPT = (
     "你是对话上下文压缩器，服务于高校导师检索。任务：把多轮对话压缩为一条高信噪比的"
     "检索意图，聚合分散在多轮中的显式与隐式偏好，而不是逐字复述历史。\n"
+    "用户画像中的已确认兴趣只在当前问题未指明研究方向时作为补充偏好聚合；"
+    "当前问题明确指明方向时以问题为准，忽略画像。\n"
     "只输出一个 JSON 对象，禁止输出任何解释、前后缀文字或代码围栏。字段定义：\n"
     '- "intent_summary": 字符串，用户需求/兴趣的一句话客观概括；\n'
     '- "constraints": 字符串数组，用户的显式偏好与排除项，没有则为空数组；\n'
@@ -56,23 +58,36 @@ def _render_history(context: Sequence[Any]) -> str:
     return "\n".join(lines) if lines else "（无）"
 
 
-def _build_messages(context: Sequence[Any], message: str) -> list:
+def _build_messages(
+    context: Sequence[Any], message: str, interests: Sequence[str] | None = None
+) -> list:
     user_content = f"【历史对话】\n{_render_history(context)}\n\n【当前问题】\n{message}"
+    if interests:
+        user_content += f"\n\n【用户画像·已确认兴趣】\n{'、'.join(interests)}"
     return [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {"role": "user", "content": user_content},
     ]
 
 
-async def summarize(context: Sequence[Any], message: str) -> RewriteResult:
-    """多轮上下文 + 当前消息 → 检索意图；失败降级为原始 `message`。"""
+async def summarize(
+    context: Sequence[Any], message: str, interests: Sequence[str] | None = None
+) -> RewriteResult:
+    """多轮上下文 + 当前消息（可选已确认兴趣画像）→ 检索意图；失败降级为原始 `message`。
+
+    `interests` 为 #96 确认保存的跨会话画像（P4-02 / #102）：仅在当前问题
+    未指明方向时参与聚合（问题优先）；LLM 不可用的降级路径不使用画像，
+    由调用方在检索串上做确定性融合兜底。
+    """
     if not llm.llm_configured():
         return RewriteResult(
             search_query=message, degraded=True, degrade_reason="llm_not_configured"
         )
     try:
         raw = await llm.chat_completion(
-            _build_messages(context, message), temperature=0.1, max_tokens=512
+            _build_messages(context, message, interests),
+            temperature=0.1,
+            max_tokens=512,
         )
         data = llm.parse_json_payload(raw)
         if not isinstance(data, dict):

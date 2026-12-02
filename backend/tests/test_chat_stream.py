@@ -290,7 +290,7 @@ def _fake_retrieval(mentor_row: Mentor) -> RagRetrieval:
 
 
 def _patch_retrieval(monkeypatch, retrieval: Optional[RagRetrieval]):
-    async def fake_retrieve(_session, _context, _message):
+    async def fake_retrieve(_session, _context, _message, interests=None):
         return retrieval if retrieval is not None else RagRetrieval(
             search_query="测试检索",
             by_id={},

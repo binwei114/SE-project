@@ -15,7 +15,7 @@ import asyncio
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Dict, List, Optional, Sequence, Tuple
 
@@ -34,9 +34,11 @@ from app.db.session import get_db_session, get_session_factory
 from app.dependencies import chat_rate_limit, require_trusted_origin
 from app.routers.auth import Identity, require_identity
 from app.services import conversation
+from app.services import interest_hints
 from app.services import llm as llm_service
 from app.services import query_rewriter, reranker
 from app.services.conversation import ContextMessage
+from app.services.interests import read_interests
 from app.services.embedding import EmbeddingError, get_embedding_provider
 from app.services.generator import (
     BaseGenerator,
@@ -227,23 +229,33 @@ def _mentor_view(mentor: Any) -> Any:
 
 
 async def _retrieve(
-    session: AsyncSession, context: Sequence[ContextMessage], message: str
+    session: AsyncSession,
+    context: Sequence[ContextMessage],
+    message: str,
+    interests: Optional[Sequence[str]] = None,
 ) -> RagRetrieval:
     """RAG 管线 ⑦–⑨：意图总结 → 检索 → 重排（含 approved 复核与引用组装）。
 
     本函数只读不写（不触碰 `sessions` / `messages`）；生成（⑩）由
     `_generate()`（阻塞）或 `POST /api/chat/stream`（流式）单独执行。
+
+    `interests`（P4-02 / #102）：#96 确认的跨会话画像。进入意图改写 prompt；
+    改写后的检索串再做确定性融合兜底（`interest_hints.fuse_interests`），
+    当前问题已指明方向时不融合（问题优先）。
     """
     degraded: List[str] = []
     metrics: Dict[str, float] = {}
 
     # ⑦ 意图总结：失败/未配置 → 用原始 message 检索（结构不变）
     started = time.perf_counter()
-    rewrite = await query_rewriter.summarize(context, message)
+    rewrite = await query_rewriter.summarize(context, message, interests=interests)
     metrics["rewrite_ms"] = (time.perf_counter() - started) * 1000
     if rewrite.degraded:
         degraded.append("rewrite")
-    search_query = rewrite.search_query
+    # 画像融合（问题优先）：宽泛提问并入已确认方向；LLM 已写入时不重复追加
+    search_query = interest_hints.fuse_interests(
+        rewrite.search_query, message, list(interests or [])
+    )
 
     # ⑧ 检索：embedding 可用 → 向量召回 K=RAG_RECALL_K；否则/失败/索引为空 → 关键词降级
     started = time.perf_counter()
@@ -317,6 +329,29 @@ async def _retrieve(
     )
 
 
+async def _load_interest_profile(
+    session: AsyncSession, user_id: Any, message: str
+) -> Tuple[List[str], List[str], List[str]]:
+    """读取已确认兴趣并抽取候选（P4-02 / #102）。
+
+    返回 `(interests, suggestions, degraded)`。读取失败只标记 `interests`
+    降级（返回空画像），**不影响问答主链路**；候选只做建议，不写画像。
+    """
+    try:
+        confirmed = await read_interests(session, user_id)
+    except (SQLAlchemyError, OSError) as exc:
+        logger.warning(
+            "chat.interests_unavailable user_id=%s error=%s", user_id, exc
+        )
+        try:
+            await session.rollback()  # 释放失败的读事务，后续操作另起事务
+        except (SQLAlchemyError, OSError):
+            pass
+        return [], [], ["interests"]
+    interests = [str(tag) for tag in confirmed or []]
+    return interests, interest_hints.suggest_interests(message, interests), []
+
+
 async def _generate(retrieval: RagRetrieval) -> Tuple[str, List[str], float]:
     """RAG 管线 ⑩（阻塞版，`POST /api/chat` 编排用）。
 
@@ -350,7 +385,10 @@ async def _generate(retrieval: RagRetrieval) -> Tuple[str, List[str], float]:
 
 
 async def _run_rag(
-    session: AsyncSession, context: Sequence[ContextMessage], message: str
+    session: AsyncSession,
+    context: Sequence[ContextMessage],
+    message: str,
+    interests: Optional[Sequence[str]] = None,
 ) -> Tuple[str, List[Reference], bool, List[str]]:
     """RAG 管线 ⑦–⑩：意图总结 → 检索 → 重排 → 生成（`POST /api/chat` 编排用）。
 
@@ -359,7 +397,7 @@ async def _run_rag(
     各层失败均按冻结降级矩阵回退（§7.6），响应结构不变；本函数只读不写
     （不触碰 `sessions` / `messages`，提交点仍由路由控制）。
     """
-    retrieval = await _retrieve(session, context, message)
+    retrieval = await _retrieve(session, context, message, interests=interests)
     reply, generate_degraded, generate_ms = await _generate(retrieval)
     degraded = retrieval.degraded + generate_degraded
     no_relevant_info = not retrieval.chosen
@@ -427,10 +465,16 @@ async def chat(
         )
         await session.commit()
 
+        # ⑥′ 兴趣画像（P4-02 / #102）：读已确认标签 + 抽取候选；失败只降级不影响问答
+        interests, interest_suggestions, interest_degraded = await _load_interest_profile(
+            session, identity.user_id, message
+        )
+
         # ⑦–⑩ RAG 管线（只读；降级规则见 §7.6，服务不写 sessions/messages）
         reply, references, no_relevant_info, degraded = await _run_rag(
-            session, context, message
+            session, context, message, interests=interests
         )
+        degraded = interest_degraded + degraded
 
         # Generation can outlive a review transition. Re-read visibility from the
         # database, not cached candidate objects; hold shared locks until commit C.
@@ -482,6 +526,9 @@ async def chat(
             "reply": reply,
             "references": citations,
             "no_relevant_info": no_relevant_info,
+            # P4-02 / #102：候选兴趣（词表命中 − 已确认），只建议不写库；
+            # 字段缺失或为空时前端按普通对话处理（api.md §3/§4.4）
+            "interest_suggestions": interest_suggestions,
         }
     )
 
@@ -555,6 +602,7 @@ class StreamPlan:
     context: List[ContextMessage]
     retrieval: RagRetrieval
     degraded: List[str]
+    interest_suggestions: List[str] = field(default_factory=list)
 
     @property
     def no_relevant_info(self) -> bool:
@@ -618,6 +666,11 @@ async def _prepare_stream(
                 session, session_id, "user", message, identity.user_id
             )
             await session.commit()
+
+            # 兴趣画像（P4-02 / #102）：读已确认标签 + 抽取候选；失败只降级不影响问答
+            interests, interest_suggestions, interest_degraded = (
+                await _load_interest_profile(session, identity.user_id, message)
+            )
         except conversation.SessionExpired as exc:
             await session.rollback()
             raise HTTPException(
@@ -636,10 +689,10 @@ async def _prepare_stream(
             ) from exc
 
     # 检索（只读短事务）：结束前复核可见性并 rollback 释放，事务不进生成阶段
-    degraded: List[str] = []
+    degraded: List[str] = list(interest_degraded)
     try:
         async with factory() as session:
-            retrieval = await _retrieve(session, context, message)
+            retrieval = await _retrieve(session, context, message, interests=interests)
             if retrieval.references:
                 visible = await _visible_reference_ids(session, retrieval.references)
                 wanted = {ref.mentor_id for ref in retrieval.references}
@@ -669,6 +722,7 @@ async def _prepare_stream(
         context=context,
         retrieval=retrieval,
         degraded=degraded,
+        interest_suggestions=interest_suggestions,
     )
 
 
@@ -803,6 +857,8 @@ async def _event_stream(
             "references": citations,
             "no_relevant_info": plan.no_relevant_info,
             "degraded": sorted(set(degraded)),
+            # P4-02 / #102：与 JSON 回包同字段同语义（api.md §3/§3.2/§4.4）
+            "interest_suggestions": list(plan.interest_suggestions),
         },
     )
     elapsed_ms = (time.perf_counter() - started) * 1000
