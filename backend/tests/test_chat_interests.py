@@ -67,6 +67,45 @@ def test_fuse_interests_question_priority_and_dedup():
     assert interest_hints.fuse_interests("推荐导师", "帮我推荐", []) == "推荐导师"
 
 
+def test_interests_reach_rewrite_llm_prompt(monkeypatch):
+    """LLM 可用路径：已确认兴趣必须真正进入意图总结的请求 prompt。
+
+    拦截 `llm.chat_completion` 的入参（不依赖真实 API）：
+    - 兴趣非空 → user 消息含【用户画像·已确认兴趣】与标签本身；
+    - 系统提示含「当前问题明确指明方向时以问题为准」约束；
+    - 兴趣为空 → 不出现画像段。
+    """
+    import asyncio
+
+    from app.services import query_rewriter
+
+    captured = {}
+
+    async def fake_chat_completion(messages, *, temperature, max_tokens):
+        captured["messages"] = messages
+        return '{"intent_summary":"宽泛推荐","constraints":[],"search_query":"导师推荐"}'
+
+    monkeypatch.setattr(query_rewriter.llm, "chat_completion", fake_chat_completion)
+    monkeypatch.setattr(query_rewriter.llm, "llm_configured", lambda: True)
+
+    result = asyncio.run(
+        query_rewriter.summarize(
+            [], "帮我推荐一些导师", interests=["人工智能", "理论"]
+        )
+    )
+
+    assert result.degraded is False
+    assert result.search_query == "导师推荐"
+    system_prompt = captured["messages"][0]["content"]
+    user_content = captured["messages"][1]["content"]
+    assert "【用户画像·已确认兴趣】" in user_content
+    assert "人工智能" in user_content and "理论" in user_content
+    assert "以问题为准" in system_prompt  # 问题优先约束随请求下发
+
+    asyncio.run(query_rewriter.summarize([], "帮我推荐一些导师"))
+    assert "【用户画像·已确认兴趣】" not in captured["messages"][1]["content"]
+
+
 # ---------------------------------------------------------------------------
 # 接口集成（需测试库）
 
