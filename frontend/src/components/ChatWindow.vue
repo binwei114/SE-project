@@ -22,6 +22,13 @@ const {
   messages,
   title,
   loading,
+  sessionId,
+  historyLoading,
+  historyError,
+  historyTargetId,
+  historyRetryable,
+  openHistory,
+  retryHistory,
   send,
   stop,
   startNew,
@@ -65,7 +72,12 @@ async function jumpToBottom() {
 async function submit() {
   const text = draft.value
 
-  if (!text.trim() || loading.value) return
+  if (
+    !text.trim() ||
+    loading.value ||
+    historyLoading.value ||
+    historyError.value
+  ) return
 
   draft.value = ''
   stickToBottom.value = true
@@ -83,14 +95,24 @@ async function submit() {
 }
 
 function ask(text: string) {
-  if (loading.value) return
+  if (loading.value || historyLoading.value || historyError.value) return
 
   stickToBottom.value = true
   void send(text)
 }
 
+function selectHistory(targetId: string) {
+  draft.value = ''
+  reviewingSuggestionId.value = null
+  sidebarOpen.value = false
+  stickToBottom.value = true
+
+  void openHistory(targetId)
+}
+
 function newChat() {
   startNew()
+  draft.value = ''
   reviewingSuggestionId.value = null
   sidebarOpen.value = false
   stickToBottom.value = true
@@ -101,8 +123,10 @@ function newChat() {
   <section class="workspace">
     <ChatSidebar
       :open="sidebarOpen"
+      :active-session-id="historyTargetId || sessionId"
       @close="sidebarOpen = false"
       @new="newChat"
+      @select="selectHistory"
     />
     <button v-if="sidebarOpen" class="backdrop" type="button" aria-label="关闭侧边栏" @click="sidebarOpen = false"></button>
     <div class="chat-main">
@@ -112,10 +136,45 @@ function newChat() {
             <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
         </button>
-        <div class="chat-title">{{ title }}</div>
+        <div class="chat-title">
+          {{ historyLoading ? '加载历史对话' : title }}
+        </div>
       </header>
       <div ref="scroller" class="scroller" @scroll="onScroll">
-        <div v-if="messages.length === 0" class="empty">
+        <div
+          v-if="historyLoading"
+          class="empty"
+          role="status"
+        >
+          正在恢复历史对话…
+        </div>
+
+        <div
+          v-else-if="historyError"
+          class="empty history-failure"
+          role="alert"
+        >
+          <p>{{ historyError }}</p>
+
+          <div class="history-actions">
+            <button
+              v-if="historyRetryable"
+              type="button"
+              @click="retryHistory"
+            >
+              重试加载历史
+            </button>
+
+            <button
+              type="button"
+              @click="newChat"
+            >
+              开启新对话
+            </button>
+          </div>
+        </div>
+
+        <div v-else-if="messages.length === 0" class="empty">
           <span class="empty-eyebrow">开启探索</span><h1>想从哪里开始探索？</h1>
           <p class="description">说说你的兴趣、课程经历，或想了解的研究领域。</p>
           <div class="suggestions">
@@ -161,11 +220,12 @@ function newChat() {
           <ChatComposer
             v-model="draft"
             :loading="loading"
+            :disabled="historyLoading || Boolean(historyError)"
             @submit="submit"
             @stop="stop"
           />
           <p class="hint">
-            回答来自知识库。当前会话仅保留在页面内存中，刷新页面后将开启新会话。
+            回答来自知识库。可从侧栏恢复服务端保存的有效历史对话。
             Enter 发送，Shift+Enter 换行。
           </p>
         </div>
@@ -245,6 +305,27 @@ function newChat() {
   text-align: center;
   padding: 32px 20px 12px;
 }
+.history-failure {
+  color: var(--color-text-secondary);
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.history-actions button {
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
 .suggestions {
   display: grid;
   grid-template-columns: 1fr;
@@ -280,7 +361,28 @@ function newChat() {
 }
 .hint { margin: 8px 4px 0; text-align: center; color: var(--color-text-secondary); font-size: 12px; }
 @media (min-width: 720px) {
-  .suggestions { grid-template-columns: 1fr 1fr; }
+  .history-failure {
+  color: var(--color-text-secondary);
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.history-actions button {
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.suggestions { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 860px) {
   .menu { display: grid; }

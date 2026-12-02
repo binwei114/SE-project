@@ -1,5 +1,7 @@
 import { ChatStreamError } from '../api/stream/chatStreamProtocol'
 import { computed, ref } from 'vue'
+import { requestAllChatHistory, type HistoryMessage } from '../api/chatHistory'
+import { useAuth } from '../auth/useAuth'
 import { requestChatStream, type ChatReference } from '../api/chat'
 import { ApiError } from '../api/request'
 import { researchDirections } from '../data/mentorSubmission'
@@ -21,6 +23,14 @@ const messages = ref<ChatMessage[]>([])
 const sessionId = ref('')
 const loading = ref(false)
 
+const historyLoading = ref(false)
+const historyError = ref('')
+const historyRetryable = ref(false)
+const historyRevision = ref(0)
+const historyTargetId = ref('')
+
+let currentHistoryAbort: AbortController | null = null
+
 let currentAbort: AbortController | null = null
 let runId = 0
 
@@ -35,7 +45,7 @@ export function useChatSession() {
 
   async function send(rawText: string): Promise<string | undefined> {
     const text = rawText.trim()
-    if (!text || loading.value) return
+    if (!text || loading.value || historyLoading.value || historyError.value) return
 
     const ticket = ++runId
     const abort = new AbortController()
@@ -116,6 +126,12 @@ export function useChatSession() {
         return assistantId
       }
 
+      if (error instanceof ApiError && error.status === 410) {
+        // Retain only the failed current turn.
+        // Previous messages belong to the expired session.
+        messages.value = messages.value.slice(-2)
+      }
+
       const messageText = handleChatError(error)
 
       updateMessage(assistantId, message => {
@@ -141,6 +157,7 @@ export function useChatSession() {
 
       if (ticket === runId) {
         loading.value = false
+        historyRevision.value += 1
       }
     }
 
@@ -168,23 +185,126 @@ export function useChatSession() {
 
     loading.value = false
     abort.abort()
+    historyRevision.value += 1
   }
 
   function startNew() {
     const abort = currentAbort
+    const historyAbort = currentHistoryAbort
 
+    // Invalidate both generation and history reads before aborting.
     runId += 1
     currentAbort = null
+    currentHistoryAbort = null
 
     sessionId.value = ''
     messages.value = []
     loading.value = false
 
+    historyLoading.value = false
+    historyError.value = ''
+    historyTargetId.value = ''
+    historyRetryable.value = false
+
     abort?.abort()
+    historyAbort?.abort()
+
+    if (abort) {
+      historyRevision.value += 1
+    }
+  }
+
+  async function openHistory(targetId: string): Promise<boolean> {
+    const auth = useAuth()
+
+    if (
+      !targetId ||
+      auth.status.value !== 'authenticated'
+    ) {
+      return false
+    }
+
+    const identityRound = auth.authRound.value
+
+    // Clear the old thread and cancel both kinds of requests.
+    startNew()
+
+    const ticket = ++runId
+    const abort = new AbortController()
+
+    currentHistoryAbort = abort
+    historyTargetId.value = targetId
+    historyLoading.value = true
+
+    const isCurrent = () =>
+      ticket === runId &&
+      !abort.signal.aborted &&
+      auth.authRound.value === identityRound &&
+      auth.status.value === 'authenticated'
+
+    try {
+      const rows = await requestAllChatHistory(
+        targetId,
+        abort.signal,
+      )
+
+      if (!isCurrent()) return false
+
+      // Convert the whole history before publishing it.
+      const restored = rows.map(restoreMessage)
+
+      messages.value = restored
+      sessionId.value = targetId
+      historyTargetId.value = ''
+
+      return true
+    } catch (error) {
+      if (!isCurrent()) return false
+
+      historyError.value = handleHistoryError(error)
+      historyRetryable.value = !(
+        error instanceof ApiError &&
+        (error.status === 403 || error.status === 410)
+      )
+
+      if (!historyRetryable.value) {
+        historyRevision.value += 1
+      }
+
+      return false
+    } finally {
+      if (currentHistoryAbort === abort) {
+        currentHistoryAbort = null
+
+        if (ticket === runId) {
+          historyLoading.value = false
+
+          if (
+            auth.authRound.value !== identityRound ||
+            auth.status.value !== 'authenticated'
+          ) {
+            historyTargetId.value = ''
+            historyError.value = ''
+          }
+        }
+      }
+    }
+  }
+
+  async function retryHistory(): Promise<boolean> {
+    if (
+      !historyTargetId.value ||
+      historyLoading.value ||
+      !historyRetryable.value
+    ) {
+      return false
+    }
+
+    return openHistory(historyTargetId.value)
   }
 
   async function retry() {
-    if (loading.value) return
+    if (loading.value || historyLoading.value || historyError.value) return
 
     const assistant = messages.value.at(-1)
     const user = messages.value.at(-2)
@@ -216,7 +336,55 @@ export function useChatSession() {
     stop,
     startNew,
     retry,
+    historyLoading,
+    historyError,
+    historyTargetId,
+    historyRetryable,
+    historyRevision,
+    openHistory,
+    retryHistory,
   }
+}
+
+function restoreMessage(row: HistoryMessage): ChatMessage {
+  return {
+    id: `history-${row.id}`,
+    role: row.role,
+    content: row.content,
+    status: 'done',
+    references: row.role === 'assistant'
+      ? (row.citations ?? [])
+      : [],
+    noRelevantInfo: false,
+    stopped: false,
+    error: '',
+  }
+}
+
+function handleHistoryError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 410) {
+      return '该历史会话已过期或不存在，请选择其他会话或新建对话。'
+    }
+
+    if (error.status === 403) {
+      return '无法访问该历史会话，请选择其他会话。'
+    }
+
+    if (error.kind === 'network') {
+      return '历史对话加载失败，请检查网络后重试。'
+    }
+
+    if (error.kind === 'timeout') {
+      return '历史对话加载超时，请重试。'
+    }
+
+    if (error.status >= 500) {
+      return '历史对话服务暂时不可用，请稍后重试。'
+    }
+  }
+
+  return '历史对话加载失败，请重试。'
 }
 
 function handleChatError(error: unknown): string {

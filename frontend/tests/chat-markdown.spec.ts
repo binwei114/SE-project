@@ -1,3 +1,5 @@
+import { test as historyFixtureTest } from '@playwright/test'
+import { mockEmptyChatHistory } from './helpers/chatHistoryBrowser'
 import { fulfillChat, mockChatIdentity } from './helpers/chatBrowser'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -67,3 +69,7 @@ for (const width of [1280, 390, 320]) {
     await page.screenshot({ path: testInfo.outputPath(`markdown-${width}.png`) })
   })
 }
+
+historyFixtureTest.beforeEach(async ({ page }) => {
+  await mockEmptyChatHistory(page)
+})

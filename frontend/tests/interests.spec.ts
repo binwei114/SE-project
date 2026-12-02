@@ -1,3 +1,5 @@
+import { test as historyFixtureTest } from '@playwright/test'
+import { mockEmptyChatHistory } from './helpers/chatHistoryBrowser'
 import { fulfillChat } from './helpers/chatBrowser'
 import { expect, test, type Page, type Route } from '@playwright/test'
 
@@ -148,4 +150,8 @@ test('候选快照过期后显示新画像，再确认才保存', async ({ page 
   await review.getByRole('button', { name: '确认保存' }).click()
   await expect(review.getByText('已保存选中的兴趣。')).toBeVisible()
   expect(writes).toEqual([[THIRD, SECOND]])
+})
+
+historyFixtureTest.beforeEach(async ({ page }) => {
+  await mockEmptyChatHistory(page)
 })
