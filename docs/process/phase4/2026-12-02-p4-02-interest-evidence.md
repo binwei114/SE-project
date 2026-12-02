@@ -21,7 +21,7 @@
 | `backend/app/services/interest_hints.py` | 新增：纯函数 `directions_in_text` / `suggest_interests` / `fuse_interests`（词表命中、候选=命中−已确认、问题优先融合） |
 | `backend/app/services/query_rewriter.py` | `summarize(context, message, interests=None)`：兴趣进意图总结 prompt；系统提示约束"问题优先" |
 | `backend/app/routers/chat.py` | `_load_interest_profile`（读取+抽取，失败只降级）；`_retrieve/_run_rag` 传 `interests` 并做融合兜底；JSON 响应与流式 `done` 新增 `interest_suggestions` |
-| `backend/tests/test_chat_interests.py` | 新增 11 例（3 纯函数 + 8 集成） |
+| `backend/tests/test_chat_interests.py` | 新增 12 例（4 纯函数/prompt 打桩 + 8 集成） |
 | `docs/spec/api.md` | v1.10 → v1.11：§3 响应字段与行为约定、§3.2 `done` 字段、§4.4 预告转正、§6/§7 记录 |
 | `docs/spec/backend_architecture.md` | 新增 §11：模块落位、读取时机与事务、融合规则、候选语义 |
 | `docs/spec/phase2/backend_RAG开发计划.md` | v1.1 → v1.2：§5 降级总表补 `interests` 行，新增 §8 兴趣画像接入 |
@@ -50,7 +50,7 @@ LLM/embedding（`tests/test_chat_interests.py` 的 `keyword_rag` 夹具即为此
 
 | 命令 | 结果 |
 |---|---|
-| `python -m pytest tests/test_chat_interests.py -q` | **11 passed** |
+| `python -m pytest tests/test_chat_interests.py -q` | **12 passed**（含「兴趣进入意图总结 prompt」的 LLM 路径打桩用例） |
 | `python -m pytest tests -q` | **232 passed, 0 failed**（含流式 20 例、chat/history/interests/mentors/favorites 等全量回归） |
 
 ## 5. 验收标准对照（Issue 口径）
