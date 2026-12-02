@@ -334,6 +334,8 @@ const isDetail = computed(
             v-if="authStatus === 'authenticated'"
           >
             <RouterLink to="/interests">我的兴趣</RouterLink>
+            <RouterLink to="/compare">我的收藏</RouterLink>
+            <RouterLink to="/my-submissions">我的提交</RouterLink>
             <span
               class="nav-user"
               :title="currentUserName"

@@ -21,7 +21,7 @@ const loginHref = computed(() => {
   <aside class="explore-sidebar" aria-label="探索导航">
     <RouterLink class="explore-new" to="/" @click="startNew">＋ 新对话</RouterLink>
     <RouterLink to="/mentors" aria-current="page">导师探索</RouterLink>
-    <span class="future-feature">收藏（后续迭代）</span>
+    <RouterLink to="/compare">我的收藏</RouterLink>
     <div class="explore-account">
       <template v-if="isAuthenticated">
         <span class="initial-avatar">{{ initial }}</span>

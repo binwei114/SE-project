@@ -62,6 +62,10 @@ export function resolveReturnTo(raw: unknown): string {
   if (path === '/submit') return '/submit'
   if (path === '/admin/review') return '/admin/review'
   if (path === '/interests') return '/interests'
+  if (path === '/compare') return '/compare'
+  if (path === '/my-submissions') return '/my-submissions'
+  const submission = path.match(/^\/my-submissions\/([1-9]\d*)$/)
+  if (submission) return `/my-submissions/${submission[1]}`
   if (path === '/mentors') return libraryTarget(url)
   const mentor = path.match(/^\/mentors\/([1-9]\d*)$/)
   if (!mentor) return '/'

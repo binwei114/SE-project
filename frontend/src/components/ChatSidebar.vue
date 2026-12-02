@@ -58,9 +58,9 @@ function createNewChat() {
     </div>
 
     <div class="history">
-      <span class="nav-link future-feature">
-        收藏（后续迭代）
-      </span>
+      <RouterLink class="nav-link" to="/compare" @click="emit('close')">
+        我的收藏
+      </RouterLink>
     </div>
 
     <div class="account">

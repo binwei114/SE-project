@@ -1,4 +1,4 @@
-import type { MentorSubmission } from '../api/mentors'
+import type { MentorPaper, MentorSubmission, OwnSubmission } from '../api/types'
 
 // api.md v1.2 §1.5. Submission vocabulary; browsing options come from API results.
 export const researchDirections = [
@@ -36,4 +36,54 @@ export function validateSubmission(input: MentorSubmission): Record<string, stri
     if (!safeWebUrl(paper.url)) errors[`papers.${index}.url`] = '请输入完整的 http:// 或 https:// 链接'
   })
   return errors
+}
+
+export interface SubmissionDraft {
+  name: string
+  title: string
+  college: string
+  major: string
+  research_directions: string[]
+  topics: string
+  description: string
+  homepage_url: string
+  tags: string
+  source_url: string
+  papers: MentorPaper[]
+}
+
+export function emptySubmissionDraft(): SubmissionDraft {
+  return { name: '', title: '', college: '', major: '', research_directions: [], topics: '', description: '', homepage_url: '', tags: '', source_url: '', papers: [] }
+}
+
+export function draftFromSubmission(item: OwnSubmission): SubmissionDraft {
+  return {
+    name: item.name,
+    title: item.title,
+    college: item.college,
+    major: item.major ?? '',
+    research_directions: [...item.research_directions],
+    topics: (item.topics ?? []).join('\n'),
+    description: item.description ?? '',
+    homepage_url: item.homepage_url ?? '',
+    tags: (item.tags ?? []).join('\n'),
+    source_url: item.source_url ?? '',
+    papers: (item.papers ?? []).map(paper => ({ title: paper.title, url: paper.url })),
+  }
+}
+
+export function submissionFromDraft(form: SubmissionDraft): MentorSubmission {
+  return {
+    name: form.name.trim(),
+    title: form.title.trim(),
+    college: form.college.trim(),
+    major: form.major.trim(),
+    research_directions: [...form.research_directions],
+    topics: lines(form.topics),
+    description: form.description.trim(),
+    tags: lines(form.tags),
+    papers: form.papers.map(paper => ({ title: paper.title.trim(), url: paper.url.trim() })),
+    ...(form.homepage_url.trim() ? { homepage_url: form.homepage_url.trim() } : {}),
+    ...(form.source_url.trim() ? { source_url: form.source_url.trim() } : {}),
+  }
 }
