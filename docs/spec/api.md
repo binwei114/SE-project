@@ -1,19 +1,21 @@
 # 接口文档
 
-> 当前版本：v1.6（2026-11-27 评审冻结）。在 v1.5 基础上于 §3 追加会话列表与详情读取 §3.1（P4-10，2026-11-22 实现），并同步权限矩阵与附录 A。
-> 历史版本：v1.5（2026-11-23，P4-01 / #96）：新增 §4.4 账号兴趣画像、§0 权限矩阵条目与 §4.3 的兴趣写入来源约定。v1.4（2026-11-18）：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；v1.4 在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态。
-> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为第三阶段实现依据；v1.5 为 P4-01 实现依据；v1.6 为当前实现依据（2026-11-27 评审冻结）。
-> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话（含 v1.6 追加的 §3.1 会话历史），以及文末冻结记录（v1.2 冻结；v1.3 对 §0、v1.4 对 §0–§3、v1.5 对 §0/§4.3/§4.4、v1.6 对 §3 的改动均经评审升版）。
-> 第 4 节用户与认证：v1.2 时仅声明范围（未冻结），随 v1.3 写入实现契约（2026-11-14 PR #88 落地）；第 5 节收藏与对比仍为范围声明，随迭代二补充。
-> 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
+> 当前版本：v1.10（2026-12-01，P4-07 / #117）。在 v1.9 基础上新增 §1.6 本人提交与补正（列表、详情、重提），§2 状态机补 `rejected → pending`，approve/reject 支持可选的 `expected_updated_at` 版本比对。
+> 历史版本：v1.9（2026-12-01，P4-05 / #116）：新增 §5 个人导师收藏契约并更新 §0 权限矩阵。v1.8（2026-11-30，P4-03 流式最终生成）：新增 `POST /api/chat/stream`（SSE），§0 增设 SSE 例外、§3 新增 §3.2 事件协议。v1.6（2026-11-27，P4-10 会话历史，评审冻结）：§3 新增 §3.1 会话列表与详情读取。v1.5（2026-11-23，P4-01 / #96）：新增 §4.4 账号兴趣画像、§0 权限矩阵条目与 §4.3 的兴趣写入来源约定。v1.4（2026-11-18）：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；v1.4 在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态。
+> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为第三阶段实现依据；v1.5 为 P4-01 实现依据；v1.6 为审核与对话接口的实现依据（2026-11-27 评审冻结）；v1.7 仅同步页面实现状态，接口契约仍以 v1.6 为准；v1.8 为流式接口实现依据；v1.9 为个人收藏接口实现依据（P4-05 / #116）；v1.10 为本人提交与补正接口实现依据（P4-07 / #117）。
+> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话（含 v1.6 追加的 §3.1 会话历史、v1.8 追加的 §3.2 流式），以及文末冻结记录（v1.2 冻结；v1.3 对 §0、v1.4 对 §0–§3、v1.5 对 §0/§4.3/§4.4、v1.6 对 §3、v1.8 对 §0/§3、v1.10 对 §1/§2 的改动均经评审升版）。
+> 第 4 节用户与认证：v1.2 时仅声明范围（未冻结），随 v1.3 写入实现契约（2026-11-14 PR #88 落地）；第 5 节在 v1.9 写入个人收藏契约；对比页不建独立接口，由页面管理所选导师。
+> 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`、`docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`、`docs/process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
 > v1.4 变更（2026-11-18，P3-B2 业务接线，经评审升版）：§0 权限矩阵更新 AI 对话/提交/审核三行、§0 审核开关改为 Cookie + `X-Admin-Token` 双凭证鉴权、§1/§2/§3 补服务端提交者与会话归属规则、§4 实现状态更新。契约权威来源 `docs/spec/phase3/auth_contract.md`。
 > v1.5 变更（2026-11-23，P4-01 账号兴趣）：§0 权限矩阵新增账号兴趣条目、§4.3 补兴趣写入来源检查、新增 §4.4；升版记录见 `docs/process/phase4/2026-11-27-p4-01-doc-version-bumps.md`。
 > v1.6 变更（2026-11-27，P4-10 会话历史，评审冻结）：§3 新增 `GET /api/chat/sessions` 与 `GET /api/chat/sessions/{session_id}`（列表字段、排序、分页、消息分页、只读不续期、403/410 口径），并更新 §3 中“本期不提供会话列表/读取接口”的表述、权限矩阵与附录 A 对照表。设计与测试证据见 `docs/spec/phase4/P4-10-会话历史读取.md`、`docs/process/phase4/2026-11-22-p4-10-evidence.md`；评审记录见 `docs/process/phase4/2026-11-27-api-md-v1.6-chat-history.md`。
+> v1.8 变更（2026-11-30，P4-03 流式最终生成，Issue #98，升版随 PR #115 提交评审）：`2026-10-30-decisions.md` D14「本期不做 SSE」按第四阶段任务需求解除，限定为 `/api/chat/stream` 单一入口；§0 数据格式增设 SSE 例外；§3 接口表新增流式行，并修正 `/api/chat` 行权限列与 §0 矩阵不一致的历史遗留（v1.4 起实际要求有效登录，原「公开（游客可用）」为 v1.2 前旧文案）；新增 §3.2 事件协议（`meta`/`delta`/`done`/`error`）、开流前错误口径、落库先于 `done`、半截不显示为成功等行为约定。验证记录见 `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md`；升版记录见 `docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`。
+> v1.10 变更（2026-12-01，P4-07 / #117，升版随 PR 提交评审）：新增 §1.6 本人提交与补正（`GET /api/me/submissions`、`GET /api/me/submissions/{id}`、`POST /api/me/submissions/{id}/resubmit`）；§2 状态机补 `rejected → pending`；approve/reject 增加可选 `expected_updated_at`，补正过的条目必须携带版本。升版记录见 `docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`。
 
 ## 0. 通用约定
 
 - 风格：REST，HTTP 方法表意（GET 查询 / POST 创建 / PUT·PATCH 修改 / DELETE 删除）。
-- 数据格式：请求与响应均为 JSON；本期不提供 SSE 流式响应。
+- 数据格式：请求与响应均为 JSON；**唯一例外**（v1.8，P4-03）：`POST /api/chat/stream` 的响应体为 SSE（`text/event-stream; charset=utf-8`），事件协议见 §3.2。开流前失败仍按统一 JSON 信封返回状态码。
 - **路径不含尾斜杠**：所有接口路径以不带尾斜杠的形式定义与调用（如 `/api/chat` 而非 `/api/chat/`）；服务端不得依赖 307 重定向处理带斜杠请求。
 - **统一响应信封**：除 `/test/hello` 外，所有接口的响应体统一为：
 
@@ -36,7 +38,7 @@
 | 提交条目 | `POST /api/mentors` | **有效登录**（401）+ 宽松频控；服务端记录提交者 | 登录用户 |
 | 审核 | `/api/review/**` | **有效登录 Cookie + `X-Admin-Token` 双凭证**（游客 401；仅 Cookie 403） | 管理员 |
 | 我的兴趣 | `GET /api/me/interests`、`PUT /api/me/interests` | 有效登录，仅限本人；PUT 须来源校验 | 登录用户 |
-| 收藏/对比 | 第 5 节 | 本期不实现 | 迭代二 |
+| 收藏/对比 | 第 5 节 | 本人收藏接口；对比选择由页面管理 | 迭代二 |
 | 认证（发送验证码/登录/退出/当前用户） | 第 4 节四个接口 | 公开，须来源校验 | 公开，须来源校验 |
 
 > 注（2026-11-18，v1.4）：认证接口已落地（见第 4 节）；P3-B2 已完成业务接线，AI 对话、提交、审核三行已按实际行为更新（评审升版记录见 §7 冻结记录）。
@@ -256,9 +258,23 @@ Content-Type: application/json
 - `tags` 仍为自由值，但筛选时精确匹配；
 - 新增/改名方向须同时更新词表与已有序目，属于迭代一数据维护任务。
 
-## 2. 审核（F4，本期只做 API，不做页面）
+### 1.6 本人提交与补正（P4-07，#99）
 
-> 本期不实现 `/admin/review` 页面；审核通过脚本/curl 或 API 调试工具演示，保留日志与截图。审核接口的 `{id}` 一律指导师条目 id（单表）。
+各接口均从登录 Cookie 解析提交者。未登录返回 401；详情和重提对不存在或其他账号的条目统一返回 404。游客导师查询接口继续只展示 approved。
+
+| 方法与路径 | 成功信封中的 data |
+|---|---|
+| GET `/api/me/submissions?page=1&page_size=20` | `{items,total,page,page_size}`，按 id 倒序，page ≥ 1，page_size 为 1–100。 |
+| GET `/api/me/submissions/{id}` | 原导师条目字段（含 status、updated_at）及 latest_rejection_reason；无驳回记录时为 null。 |
+| POST `/api/me/submissions/{id}/resubmit` | `{id,status:"pending",updated_at}`，保留原 id。要求合法 Origin，并沿用提交频控。 |
+
+列表每项与本人详情同形。列表与详情的条目字段为 `mentors` 整行（含 `embedding_status`；`homepage_url`、`source_url` 为空时为 `null`），另加 `latest_rejection_reason`。编辑页回填 name、title、college、major、research_directions、topics、description、homepage_url、papers、tags、source_url；重提以完整业务表单替换旧内容，校验同首次提交。请求另带 `expected_updated_at`（详情返回的含时区时间戳，原样传回）。服务端管理身份与状态。仅本人当前 rejected 版本可重提；状态或版本不符返回 409，客户端应重新读取详情。最新驳回理由在重提后仍可回看。
+
+审核页 approve 和 reject 的 JSON 请求体支持相同的 `expected_updated_at`；reject 同时传 reason。锁内比对失败返回 409，应刷新详情后重新决定。首次提交沿用无版本审核兼容行为；有过补正的条目必须携带版本，缺失同样返回 409。版本检查在本人审核限制之后、幂等判断之前执行。
+
+## 2. 审核（F4，P4-09 起提供管理页面）
+
+> `/admin/review` 管理页面由 P4-09 实现（见 `frontend_architecture.md` §2.7）；接口契约不变，仍可用脚本/curl 或 API 调试工具演示并保留日志与截图。审核接口的 `{id}` 一律指导师条目 id（单表）。
 > `REVIEW_AUTH_ENABLED` 已废弃（v1.4 起任何取值都执行双凭证校验）；审核接口要求有效登录 Cookie + `X-Admin-Token`，游客 401、仅 Cookie 403、`ADMIN_TOKEN` 缺失且有登录时 503。
 
 | 方法 | 路径 | 描述 |
@@ -275,12 +291,13 @@ Content-Type: application/json
 ```text
 (提交) → pending
 pending → approved | rejected
+rejected → pending（原提交者补正）
 approved → withdrawn
 withdrawn → pending
 ```
 
 - 非合法迁移返回 409，并在 `data.status` 回带当前状态；
-- 同一结论重复调用（如已 approved 再 approve、已 rejected 再 reject）返回 200，不重复写审核记录、不重复发布；
+- 通过版本检查后，同一结论重复调用（如已 approved 再 approve、已 rejected 再 reject）返回 200，不重复写审核记录、不重复发布；
 - 本人限制（v1.4 起）：approve/reject/withdraw/restore 对本人提交一律 403"不能审核本人提交的资料"，且先于幂等状态返回执行；管理员可以查看本人提交；
 - 审核记录只追加，不覆盖；`review_records` 见 2.7。
 
@@ -331,7 +348,7 @@ withdrawn → pending
 
 ### 2.3 `POST /api/review/{id}/approve`
 
-无请求体。成功（HTTP 200）：
+无请求体；可选携带版本 `{ "expected_updated_at": "2026-12-01T10:00:00Z" }`（语义见 §1.6）。成功（HTTP 200）：
 
 ```json
 {
@@ -356,6 +373,7 @@ withdrawn → pending
 ```
 
 - `reason` 必填，去首尾空白后不得为空；长度 ≤ 500；否则 400；
+- `expected_updated_at` 可选，语义同 §1.6；补正过的条目必须携带，缺失或过期返回 409；
 - 仅 `pending` 可 reject；已 `rejected` 重复调用返回 200（不覆盖原理由）；`approved`/`withdrawn` 返回 409；
 - 成功：
 
@@ -413,7 +431,8 @@ withdrawn → pending
 
 | 方法 | 路径 | 描述 | 权限 |
 |---|---|---|---|
-| POST | `/api/chat` | 发送用户消息，返回 AI 回答及知识库出处 | 公开（游客可用） |
+| POST | `/api/chat` | 发送用户消息，返回 AI 回答及知识库出处 | 有效登录（401）；仅创建/继续本人对话（他人/旧匿名会话 403，自己的失效会话 410） |
+| POST | `/api/chat/stream` | 发送用户消息，最终答案正文以 SSE 逐段返回（v1.8，P4-03） | 同 `/api/chat`（有效登录） |
 | GET | `/api/chat/sessions` | 列出本人有效会话（最近活动倒序、分页） | 有效登录（401） |
 | GET | `/api/chat/sessions/{session_id}` | 读取本人有效会话的消息（`id` 升序、分页） | 有效登录（401）；他人/旧匿名 403；本人失效 410 |
 
@@ -593,6 +612,61 @@ withdrawn → pending
 - `total` 为该会话消息总数；翻页直到 `page * page_size >= total` 即可取回全部历史，超出末页返回空 `items`；
 - 读取**不续期**：重复调用不改变 `expires_at` / `last_active_at`；随后 `POST /api/chat` 带同一 `session_id` 仍可续聊（写路径照常续期）。
 
+### 3.2 `POST /api/chat/stream`（SSE 流式，v1.8）
+
+请求体与 `POST /api/chat` **完全一致**（`message` / `session_id`；`history` 等未知字段忽略）。保留
+`POST /api/chat` 不变；流式为新增并行入口，前端按需选择。
+
+**响应**：`200` + `Content-Type: text/event-stream; charset=utf-8`，响应头 `Cache-Control: no-store`、
+`Connection: keep-alive`、`X-Accel-Buffering: no`（反向代理不整段缓冲）。
+
+事件按序为 `meta → delta* → done`；任何失败改为发一个 `error` 后立即终止。事件体为单行 JSON：
+
+```text
+event: meta
+data: {"session_id":"b7c3…"}
+
+event: delta
+data: {"text":"根据知识库，体系结构方向"}
+
+event: done
+data: {"session_id":"b7c3…","references":[{"mentor_id":12,"mentor_name":"秦朗","field":"research_directions","snippet":"研究方向：计算机体系结构与工程","url":"/mentors/12","reason":"研究方向为计算机体系结构与工程，与提问方向一致"}],"no_relevant_info":false,"degraded":[]}
+
+event: error
+data: {"code":"generation_failed","message":"生成中断，请重试","session_id":"b7c3…","retryable":true}
+```
+
+- `meta`：开流即发，只带 `session_id`（前端后续轮次原样回传）；
+- `delta`：正文增量片段，`text` 为 UTF-8 原文；客户端按到达顺序拼接，`done` 不回传全文；
+- `done`：最终引用与标志——`references`（形状同 §3，含 `status="approved"` 复核）、`no_relevant_info`、
+  `degraded`（取值同 §3 降级口径，另含 `visibility`：生成前后可见性复核剔除了条目）；
+- `error`：`code` 为稳定机器码：`generation_failed`（已输出后生成失败）、`empty_generation`（正文为空）、
+  `visibility_changed`（生成中引用条目下架）、`storage_failed`（落库失败）、`internal_error`。
+
+**帧与分片**：每帧为 `event: <name>\n` + `data: <单行 JSON>\n` + 空行；JSON 转义保证 `data` 恒为单行。
+网络可能把一帧拆到多个 TCP 分片（也可能拆在多字节 UTF-8 字符或空行分隔符中间），客户端必须按空行
+重组帧、按整体解码。
+
+**行为约定**：
+
+- 开流前失败（鉴权 401 / 来源 403 / 频控 429 / 参数 400·422 / 会话 403·410 / 检索 503）按 §0 JSON 信封
+  返回状态码，**不开流**；开流后失败只能用 `error` 事件表达；
+- 服务端复用检索、重排、鉴权与会话写入：user 消息照常先落库；**未完成正文不写成助手回复**——
+  生成中断/失败/客户端断开时 `messages` 中不新增 assistant 行；
+- `done` 严格在 assistant 消息与 `citations` 落库（提交点 C）之后发送：客户端收到 `done` 即可从会话
+  历史（P4-10 读取接口）读到完整正文与引用；半截正文不得显示为成功；
+- 引用可见性覆盖最终引用：开流前复核一次，生成结束后再复核一次；生成中条目下架（`withdrawn` 等）→
+  发 `error(visibility_changed)` 终止，不把已流出草稿落库（已发出的正文无法撤回，缓冲整段会失去流式
+  意义，故取"终止"而非"替换草稿"）；
+- 降级矩阵与 §3 一致：未配置 LLM 或**首 token 前**生成失败 → Mock 拼装分片输出并在 `done.degraded`
+  标记 `generate`；**已输出正文后**生成失败 → `error(generation_failed)` 终止，不降级替换（避免拼接出
+  两种来源混杂的半截回复）；
+- 无候选：`delta` 发固定文案「知识库中暂无相关信息」（单段），`done.no_relevant_info=true`、
+  `references=[]`，不调用 LLM；
+- 客户端断开：服务端停止生成且不落库 assistant（历史中该轮只有 user 消息）；
+- 本期范围：只流式化最终答案正文；推理过程输出、后台生成、断点续传不在本期（`reasoning_content`
+  等推理字段不外发）。
+
 ## 4. 用户与认证（F5）
 
 > 契约权威来源：`docs/spec/phase3/auth_contract.md`（T1 定稿）。本节只列前后端联调必需的接口形状、错误码与 Cookie 约定；字段级规则、事务、限流与清理细节以该契约附录 A 为准。
@@ -697,7 +771,18 @@ GET 和成功的 PUT 返回 `ETag`。提交候选兴趣时把读取画像获得�
 
 ## 5. 收藏与对比（F6）
 
-【迭代二实现】收藏、并排对比 2–3 位导师的接口与页面在迭代二定义；本期只保留数据模型与页面规划，不进入 v1.2 实现范围。
+登录后使用同源 Cookie。账号从服务端会话取得。PUT 和 DELETE 还需携带命中白名单的 Origin。成功均返回 HTTP 200 和通用信封，表中为 `data` 字段。
+
+| 方法与路径 | 成功响应及语义 |
+|---|---|
+| GET `/api/me/favorites?page=1&page_size=20` | `{items, total, page, page_size}`。只包含本人收藏中当前已公开的导师，按导师 ID 升序排列。每项与公开导师详情字段一致。 |
+| GET `/api/me/favorites/{mentor_id}` | `{"mentor_id": 42, "is_favorite": false}`。详情页可直接初始化收藏按钮。 |
+| PUT `/api/me/favorites/{mentor_id}` | 无请求体，设置收藏并返回 `{"mentor_id": 42, "is_favorite": true}`。重复和并发请求得到相同结果。 |
+| DELETE `/api/me/favorites/{mentor_id}` | 无请求体，取消本人收藏，返回 `{"mentor_id": 42, "is_favorite": false}`。未收藏、已下架或不存在均可重复取消。 |
+
+页码从 1 开始，每页默认 20 条，可设为 1–100；越界数值返回 400。空页的 `items` 为 `[]`，`total` 仍是本人可见收藏总数。查询状态和新增收藏对缺失、待审、驳回、下架的导师统一返回 404。下架后关系保留，列表和总数立即隐藏该导师；再次公开后仍在本人名单内，除非已取消。
+
+游客请求返回 401，写请求来源校验失败返回 403。仅种子模式不支持持久化收藏，已登录访问返回 503。P4-06 的并排对比可使用列表的公开字段及详情链接；选中的 2–3 位导师由页面管理。
 
 ## 6. 与 v1.1 的差异 / 变更说明
 
@@ -713,6 +798,7 @@ GET 和成功的 PUT 返回 `ETag`。提交候选兴趣时把读取画像获得�
 | Top-K | 5~10 | 召回 10 / 展示 3 |
 | 审核鉴权 | 配置开关，无默认值 | `REVIEW_AUTH_ENABLED=false` 默认关闭 |
 | 示例数据 | 张示例/李演示 | 改为与 `seed_data.py` 一致的虚构姓名 |
+| 对话流式（v1.8） | 无 | 新增 `POST /api/chat/stream`：SSE `meta`/`delta`/`done`/`error`；`done` 在落库后发送 |
 
 ## 7. 冻结记录
 
@@ -723,6 +809,11 @@ GET 和成功的 PUT 返回 `ETag`。提交候选兴趣时把读取画像获得�
 - v1.4（2026-11-18）：P3-B2 业务接线；§0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态；评审升版记录见 `2026-11-18-api-md-v1.4-b2-wiring.md`（Q1 代拟，随 PR #91）。
 - v1.5（2026-11-23）：#96 账号兴趣画像增量，范围为 §0 权限矩阵、§4.3 来源检查及新增 §4.4。
 - v1.6（2026-11-27）：P4-10 会话历史读取；§3 追加 §3.1（`GET /api/chat/sessions`、`GET /api/chat/sessions/{session_id}`、字段/排序/分页/只读与 403/410 口径），更新 §3“本期不提供会话列表/读取接口”表述、权限矩阵与附录 A；评审记录见 `docs/process/phase4/2026-11-27-api-md-v1.6-chat-history.md`（随 PR #109）。
+- v1.8（2026-11-30，P4-03，Issue #98）：`2026-10-30-decisions.md` D14「本期不做 SSE」按第四阶段任务需求解除，
+  限定为 `/api/chat/stream` 单一入口；§0 数据格式增设 SSE 例外、§3 新增流式行与 §3.2 事件协议，并修正
+  §3 接口表 `/api/chat` 权限列与 §0 矩阵不一致的历史遗留。
+  升版随 P4-03 PR（Issue #98）提交评审；验证记录见 `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md`，
+  升版记录见 `docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`。
 - v1.2 组内确认（2026-10-29 生效；三方签字后补，确认记录另存）：
   - [ ] 前端负责人（王愉博、汪奕成）
   - [ ] 后端负责人（杨须濡、王尧）
