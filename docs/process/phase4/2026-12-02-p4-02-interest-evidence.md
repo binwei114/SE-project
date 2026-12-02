@@ -51,7 +51,7 @@ LLM/embedding（`tests/test_chat_interests.py` 的 `keyword_rag` 夹具即为此
 | 命令 | 结果 |
 |---|---|
 | `python -m pytest tests/test_chat_interests.py -q` | **12 passed**（含「兴趣进入意图总结 prompt」的 LLM 路径打桩用例） |
-| `python -m pytest tests -q` | **232 passed, 0 failed**（含流式 20 例、chat/history/interests/mentors/favorites 等全量回归） |
+| `python -m pytest tests -q` | **233 passed, 0 failed**（含流式 20 例、chat/history/interests/mentors/favorites 等全量回归） |
 
 ## 5. 验收标准对照（Issue 口径）
 
@@ -67,5 +67,47 @@ LLM/embedding（`tests/test_chat_interests.py` 的 `keyword_rag` 夹具即为此
 
 - 候选抽取为**词表确定性命中**（消息中出现的 `DIRECTIONS` 标签），不做否定语义消歧
   （如"我不想做人工智能"也会命中）；LLM 语义抽取、收藏推断、课程信息留后续；
-- 真实 LLM + embedding 环境下的画像融合效果（意图总结 prompt 路径）待部署环境观察，
-  融合兜底逻辑与降级路径已在本地用例覆盖。
+  §7 实测：意图改写层（LLM）对否定语义理解正确，检索不会把被否定的方向带入结果，
+  误报候选由用户勾选确认兜底；
+- embedding 未配置：向量检索路径的画像融合效果待部署环境观察（本地为关键词检索 +
+  真实 LLM 意图总结，见 §7）；
+- #96 前端候选展示联调待前端侧进行。
+
+## 7. 真实 LLM 冒烟（2026-12-02 追加，本机 .env 配 deepseek-flash）
+
+目的：补齐确定性测试覆盖不到的两条路径——意图总结 prompt 的模型行为、
+`stream_chat_completion` 对真实 API SSE 帧的解析。冒烟脚本为本地临时文件（未入库），
+核心命令即 `query_rewriter.summarize([], message, interests=[...])` 与 TestClient 全链路
+（登录 → `PUT /api/me/interests` → `POST /api/chat` / `/api/chat/stream`）。
+
+**意图总结层（4/4 通过）**
+
+| 输入 | 模型返回 `search_query` | 判定 |
+|---|---|---|
+| 宽泛 + 画像AI | `人工智能 导师 推荐 研究生导师 人工智能方向` | 画像被聚合进检索意图 ✓ |
+| 宽泛 + 无画像 | `高校导师推荐 研究生导师 导师选择` | 基线不带方向 ✓ |
+| 问图形学 + 画像AI | `计算机图形学 导师 研究方向和招生方向` | 问题优先被模型遵守，画像方向未混入 ✓ |
+| "我不想做人工智能" | `非人工智能 研究方向 导师 排除AI` | 否定语义在改写层被正确理解 ✓ |
+
+**全链路（真实重排 + 真实生成 + 真实流式，对照样例 A/B/C）**
+
+- A（画像AI + 宽泛）：`references` = 7/5/8（沈悦/陆行/周景，全为人工智能导师），
+  `interest_suggestions=[]`（已确认不重复出现）；
+- C（画像AI + 问图形学）：`references` 仅 11（江宁）；`interest_suggestions=["计算机图形学"]`；
+  事后 `GET /api/me/interests` 仍为 `["人工智能"]`（对话不改画像）；
+- B（换账号画像图形学 + 同一宽泛问题）：`references` 仅 11——与 A 构成画像对照；
+- 流式：`meta → 255 段 delta → done`，done 含引用 5/6/7、`suggestions=[]`、`degraded=[]`，
+  delta 拼接正文 466 字——真实 API 的 SSE 帧解析实测可用。
+
+**真实批次数据词表核查**：`backend/data/batches/p4-l1-20261125/manifest.json` 的 476 位 ready
+导师 `research_directions` 仅 14 个取值、**100% 落在 `DIRECTIONS` 词表内**（批次管线已将
+`unmapped_direction` 的 79 条记录排除在 ready 之外）——画像标签与真实导师数据的匹配关系成立，
+不只在 13 位种子数据上成立。
+
+**真实环境观察（评审参考）**
+
+- 一次重排输出畸形 JSON（日志「reranker 降级为距离/匹配度排序：LLM 输出 JSON 未闭合」）：
+  冻结降级矩阵正确接住，该轮响应仍准确——重排层偶发解析失败属预期场景；
+- 流式"首段 delta 早于 done"在本地 TestClient 下无法证明（传输缓冲），逐段到达判据
+  以部署环境 `scripts/verify_chat_stream.py` 复跑为准；
+- 冒烟数据已清理（2 账号 / 4 会话 / 8 消息 / 2 兴趣行）。
