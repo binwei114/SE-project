@@ -12,6 +12,9 @@ import SubmitView from '../views/SubmitView.vue'
 import LoginView from '../views/LoginView.vue'
 import AdminReviewView from '../views/AdminReviewView.vue'
 import InterestsView from '../views/InterestsView.vue'
+import CompareView from '../views/CompareView.vue'
+import MySubmissionsView from '../views/MySubmissionsView.vue'
+import MySubmissionDetailView from '../views/MySubmissionDetailView.vue'
 
 // P3-F2 新增：身份异常及恢复页面
 import AuthUnavailableView from '../views/AuthUnavailableView.vue'
@@ -59,6 +62,27 @@ const router = createRouter({
       path: '/interests',
       name: 'interests',
       component: InterestsView,
+      meta: { requiresAuth: true },
+    },
+
+    {
+      path: '/compare',
+      name: 'compare',
+      component: CompareView,
+      meta: { requiresAuth: true },
+    },
+
+    {
+      path: '/my-submissions',
+      name: 'my-submissions',
+      component: MySubmissionsView,
+      meta: { requiresAuth: true },
+    },
+
+    {
+      path: '/my-submissions/:id',
+      name: 'my-submission',
+      component: MySubmissionDetailView,
       meta: { requiresAuth: true },
     },
 

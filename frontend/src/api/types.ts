@@ -26,6 +26,14 @@ export interface MentorDto extends Required<Omit<MentorSubmission, 'source_url'>
 }
 export type MentorListResult = Page<MentorDto>
 export interface SubmissionResult { id: number; status: 'pending'; message: string }
+export interface OwnSubmission extends Omit<MentorDto, 'homepage_url' | 'source_url'> {
+  homepage_url: string | null
+  source_url: string | null
+  embedding_status: EmbeddingStatus
+  latest_rejection_reason: string | null
+}
+export interface ResubmitResult { id: number; status: 'pending'; updated_at: string }
+export interface FavoriteState { mentor_id: number; is_favorite: boolean }
 export interface ChatRequest { message: string; session_id?: string }
 export interface ChatReference {
   mentor_id: number

@@ -12,7 +12,9 @@ npm run dev -- --host 127.0.0.1 --port 5175
 
 默认请求真实后端，Vite 将 `/api` 代理到 `127.0.0.1:8000`。跨站联调时在本机 `.env` 设置 `VITE_API_BASE_URL`；不在仓库保存真实配置。后端需使用独立集成分支并启动 PostgreSQL/pgvector，初始化与启动步骤见仓库根目录的 `docs/deliverables/phase2/issue-30/implementation.md`。
 
-路由：`/` 对话、`/mentors` 导师库、`/mentors/:id` 详情、`/submit` 提交、`/admin/review` 管理员审核后台（地址直达，需登录态 + 页内内存 `X-Admin-Token`）、`/login` 北大邮箱验证码登录、`/test/hello` 课程 demo。
+路由：`/` 对话、`/mentors` 导师库、`/mentors/:id` 详情、`/compare` 收藏与 2–3 人对比、`/submit` 提交、`/my-submissions` 我的提交与驳回重提、`/admin/review` 管理员审核后台（地址直达，需登录态 + 页内内存 `X-Admin-Token`）、`/login` 北大邮箱验证码登录、`/test/hello` 课程 demo。
+
+登录后可在导师详情收藏，到「我的收藏」里选择 2 或 3 人并排查看；论文缺失会显示「未提供」。本人提交在「我的提交」查看驳回理由，被驳回的条目会回填原表单，重提成功后变为待审核。这两页都需要登录，游客会回到登录页并带上站内回跳地址。样例模式可以操作这两个页面，但数据只在内存里，刷新即失，不能当作真实收件或入库证据。
 
 访问 `/admin/review` 联调前需在后端 `.env` 配置非空 `ADMIN_TOKEN`（见 `backend/.env.example`）；未配置时审核接口返回 `503`。前端不在任何存储或构建环境变量中保存管理员口令。
 

@@ -1,6 +1,7 @@
 # 前端架构说明
 
-> 当前版本：v0.10（2026-12-02，P4-11 / #106，待评审），增加历史会话列表、分页、消息恢复、续聊及身份隔离。
+> 当前版本：v0.11（2026-12-02，P4-06 / #104 与 P4-08 / #103：注册 `/compare`、`/my-submissions`，详情页收藏，提交表单复用于驳回重提；回跳白名单增加这两条受保护路由；合并 main 后升版）
+> 版本：v0.10（2026-12-02，P4-11 / #106，待评审），增加历史会话列表、分页、消息恢复、续聊及身份隔离。
 > 版本：v0.9（2026-12-01，P4-04 / #101：§1 数据格式改 SSE；§2 页面表与 §2.1 补流式；§2.2 重写为流式对话行为并新增 §2.2.1 消息状态、§2.2.2 请求取消与会话隔离、§2.2.3 流式模块职责；§3 目录增 `api/stream`；§4 增受保护流式请求；§5.1 流式专项验证；合并 main 后升版）
 > 版本：v0.8（2026-11-30：P4-09 最小管理员审核后台——§2 页面表与 §2.1 状态表新增 `/admin/review`、新增 §2.7 管理员审核后台行为、§3 目录增 `api/review.ts` / `auth/useAdminReviewToken.ts` / `views/AdminReviewView.vue`、§4 接口约定与 §5 测试基线更新；依据 Issue #105，合并 main 后升版）
 > 版本：v0.7（2026-11-23，P4-01 / #96），增加账号兴趣管理与对话候选确认。
@@ -27,7 +28,8 @@
 | 导师详情 | `/mentors/:id` | 做 | 标签、课题、主页与论文链接 |
 | 提交条目 | `/submit` | 做 | 手动录入/粘贴来源链接、必填校验、提交后显示待审状态 |
 | 管理审核 | `/admin/review` | 做（P4-09） | 管理员内存凭证解锁、待审队列分页、来源与审核记录核验、通过/驳回及索引状态回执（暂不含下架/恢复/批量操作） |
-| 收藏与对比 | `/compare` | 迭代二 | 收藏列表、并排对比 2–3 位导师 |
+| 收藏与对比 | `/compare` | 做（P4-06） | 收藏列表、取消收藏、并排对比 2–3 位导师；选择只留在页面 |
+| 我的提交 | `/my-submissions` | 做（P4-08） | 本人提交列表、驳回理由、原表单回填与重提 |
 | 登录 | `/login` | 做（P3-F1 页面 + P3-F2 守卫） | 北大邮箱验证码登录：发送验证码、6 位码登录、冷却倒计时、安全回跳；登录态/守卫/401 协调/退出见 §2.5 |
 | 身份异常与恢复 | `/auth-unavailable` | 做（P3-F2） | 认证服务不可用或退出未确认的恢复页：重试退出/重新确认身份，成功后按 returnTo 回跳 |
 | 我的兴趣 | `/interests` | 做（P4-01） | 查看、编辑或清空本人兴趣标签 |
@@ -39,7 +41,9 @@
 |---|---|---|---|---|
 | `/` 对话 | `POST /api/chat/stream` | 首个正文增量前显示“正在检索知识库…”；生成中持续更新正文，允许停止，禁用重复发送 | 无消息时显示引导问题 | 400 输入超长、410 会话失效、429 频控、500 服务异常；410 清除失效会话键，提示重新发送；未登录被导 `/login?returnTo=当前路径`；认证服务不可用时进 `/auth-unavailable`（已登录则锁定页面、保留草稿） |
 | `/mentors` | `GET /api/mentors` | 列表 skeleton | 无匹配显示“没有符合条件的导师” | 网络错误/500 显示重试 |
-| `/mentors/:id` | `GET /api/mentors/{id}` | 详情 skeleton | — | 404 显示“条目不存在或未公开” |
+| `/mentors/:id` | `GET /api/mentors/{id}`、`GET/PUT/DELETE /api/me/favorites/{id}` | 详情 skeleton；收藏请求中禁用按钮 | — | 404 显示“条目不存在或未公开”；游客点收藏进入 `/login`；身份未确认时不把故障当成未登录 |
+| `/compare` | `GET /api/me/favorites`、`DELETE /api/me/favorites/{id}` | 读取中显示状态 | 没有公开收藏时引导去导师库 | 失败可重试；下架导师从名单消失；超过 3 人不能再选；登录与恢复沿用路由守卫 |
+| `/my-submissions` | `GET /api/me/submissions`、`GET /api/me/submissions/{id}`、`POST /api/me/submissions/{id}/resubmit` | 读取和重提中显示状态 | 没有提交时引导去提交页 | 校验失败不发请求；409 保留已填内容；换号后页面按身份轮次重建 |
 | `/submit` | `POST /api/mentors` | 提交中禁用按钮 | — | 400 字段错误逐项提示；429 提示稍后再试；503 提示服务不可用；未登录被导 `/login`；认证服务不可用时进 `/auth-unavailable` |
 | `/admin/review` | `GET /api/review/pending`、`GET /api/review/{id}`、`POST /api/review/{id}/approve`、`POST /api/review/{id}/reject` | 解锁/队列/详情/提交中禁用对应按钮 | 无待审条目时显示空队列提示 | 401 清除登录态回登录页；403 区分凭证无权限（清空内存凭证回解锁面板）与本人限制（保留凭证）；409 自动刷新详情与队列；503 提示审核服务不可用；通过但 `embedding_status=failed` 显示警示横幅 |
 | `/login` | `POST /api/auth/email-code`、`POST /api/auth/login` | 发送中/验证中禁用按钮，冷却倒计时 | — | 400 邮箱/码格式与码错误（直显后端文案）；429 限流进入冷却（秒数取 `data.retry_after_seconds`）；503 含"已受理但发送失败"按等待秒数冷却 |
@@ -109,7 +113,7 @@
 - 邮箱规范化仅接受 `@stu.pku.edu.cn` / `@pku.edu.cn`（前端前置校验严于后端，服务端为权威）；验证码为 6 位数字文本输入，保留前导零；
 - 发送/登录互斥防重复；成功文案与冷却秒数均取服务端响应（`data.retry_after_seconds`）；失败响应绝不显示为发送成功；
 - 修改邮箱清空验证码、提示与冷却，并取消旧请求；迟到响应按请求序号丢弃；冷却状态不本地持久化，"刷新绕过服务端冷却"由服务端限流保证；
-- 回跳使用统一解析器 `src/auth/returnTo.ts`（白名单 `/`、`/submit`、`/interests`、`/admin/review`、`/mentors`、合法 `/mentors/:id`，查询键白名单重建），P3-F2 复用该实现，不另写回跳算法；
+- 回跳使用统一解析器 `src/auth/returnTo.ts`（白名单 `/`、`/submit`、`/interests`、`/admin/review`、`/compare`、`/my-submissions`、合法 `/my-submissions/:id`、`/mentors`、合法 `/mentors/:id`，查询键白名单重建），不另写回跳算法；
 - 登录成功仅当响应邮箱等于本次提交的规范化邮箱才导航，不匹配提示"先退出当前账号"；成功后不另调 `/me`（契约 §5.1 允许）；
 - 样例模式（`npm run dev:sample`）明示固定验证码 246810，仅限离线样例与组件测试；真实请求失败不自动降级为样例。
 
@@ -121,7 +125,7 @@
 > 行为唯一权威仍为 `docs/spec/phase3/auth_contract.md` §5.1–5.3 与 U05–U07，本节只列实现锚点，不复制其规则。
 
 - 统一状态机（`src/auth/useAuth.ts`，模块级共享、对外只读）：`initializing`（/me 未完成）/ `authenticated` / `guest`（明确无有效登录）/ `unavailable`（网络或服务故障，不伪装游客）/ `logout_pending`（退出未确认）；身份轮次 `authRound` 标识每一轮身份，旧轮次的成功、401、403、410 均不写入新账号状态。
-- 路由守卫（`src/router/authGuard.ts`，`router/index.ts` 注册全局 `beforeEach`）：`/`、`/submit` 和 `/interests` 标 `meta.requiresAuth`；受保护页先 `await` 初始化再分流——已登录放行、游客 `replace /login?returnTo=当前路径`、不可用或退出未确认 `replace /auth-unavailable?returnTo=…`；公开页不等待初始化（后台触发 `/me`），公开页探测 401 不跳登录。
+- 路由守卫（`src/router/authGuard.ts`，`router/index.ts` 注册全局 `beforeEach`）：`/`、`/submit`、`/interests`、`/compare` 和 `/my-submissions` 标 `meta.requiresAuth`；受保护页先 `await` 初始化再分流——已登录放行、游客 `replace /login?returnTo=当前路径`、不可用或退出未确认 `replace /auth-unavailable?returnTo=…`；公开页不等待初始化（后台触发 `/me`），公开页探测 401 不跳登录。
 - 受保护请求（`src/auth/protectedRequest.ts`）：仅 `authenticated` 可发请求；仅“当前轮次的 HTTP 401”触发身份失效并合并为一次清理/导航；旧账号迟到的成功响应抛 AbortError；403 只提示不跳登录；410 保留对话失效语义、不清除有效登录态；登录/退出/发码//me 不走该封装。
 - 退出（`useAuth.logoutAuth`）：服务端确认才进入 `guest`；失败保持 `logout_pending`、清理页面账号数据并允许重试，绝不假称成功；退出/失效/换号均调用 `useChatSession().startNew()`，受保护页组件以含 `authRound` 的路由 key 重建，旧账号聊天与未提交草稿随组件销毁丢弃。
 - 临时故障（503/断网）期间：已登录用户的受保护页面实例与草稿保留，页面以 `inert`+`aria-hidden` 锁定并提示“身份服务暂时无法确认”，恢复后重验证为同一账号即解锁（`useAuthNavigation.ts` + `App.vue`）。
@@ -249,8 +253,8 @@ frontend/
 - 公开列表/详情只接受 `approved`；前端不自行过滤状态；
 - 不在浏览器持久化对话消息；服务端是历史数据唯一权威来源。P4-10 提供历史读取接口，P4-11 实现侧栏列表及完整消息恢复；
 - 审核页 `/admin/review` 受保护（`meta.requiresAuth`），需在登录态基础上额外在页面内存持有 `X-Admin-Token`；
-- 收藏/对比不实现，`/compare` 不注册；
-- `/login` 与 `/auth-unavailable` 为公开路由；`/`、`/submit` 与 `/admin/review` 受保护（`meta.requiresAuth`），全局守卫见 §2.5；认证请求携带同源 `credentials`；
+- `/compare` 与 `/my-submissions` 受保护；收藏写入和重提走 `protectedRequest`，对比人选只留在页面状态；
+- `/login` 与 `/auth-unavailable` 为公开路由；`/`、`/submit`、`/interests`、`/compare`、`/my-submissions` 与 `/admin/review` 受保护（`meta.requiresAuth`），全局守卫见 §2.5；认证请求携带同源 `credentials`；
 - `ApiError` 携带可选 `data`（保留 `data.retry_after_seconds`）；公共 `request.ts` 只做传输/解析/超时/取消，不导入路由、不跳页、不维护 auth 状态；
 - 受保护 JSON 请求经 `protectedRequest`，受保护 SSE 请求经 `protectedStreamRequest`（仅 `authenticated` 可发、当前轮次 401 协调、旧轮次响应隔离）；chat POST 与 mentors POST 受保护，GET 导师保持公开；
 - 退出/失效/换号清理对话与草稿；403 只提示不跳登录、410 保留对话失效语义且不清有效登录态（§2.5）；

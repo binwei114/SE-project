@@ -95,6 +95,7 @@ test('detail 404, invalid id, retry, unsafe links', async ({ page }) => {
 
 test('required, length, URL and paper validation prevents requests', async ({ page }) => {
   let posts = 0
+  await mockChatIdentity(page)
   await page.route('**/api/mentors', route => { posts++; return reply(route, {}, 400, '不应发出请求') })
   await page.goto('/submit')
   await page.screenshot({ path: `${evidence}/submit.png`, fullPage: true })
@@ -121,6 +122,7 @@ for (const status of [200, 201]) test(`submission ${status}: payload, duplicate 
     await new Promise(r => setTimeout(r, 300))
     return reply(route, { id: 81, status: 'pending', message: '已提交，等待审核' }, status)
   })
+  await mockChatIdentity(page)
   await page.goto('/submit'); await fillRequired(page)
   await page.locator('#topics').fill('课题甲\n课题乙')
   await page.locator('#source_url').fill('https://example.com/source')
@@ -144,6 +146,7 @@ for (const status of [200, 201]) test(`submission ${status}: payload, duplicate 
 
 for (const [status, message] of [[400, 'name 不能为空'], [422, '字段类型不正确'], [429, '提交过于频繁，请稍后再试'], [503, '数据库不可用，请稍后重试']] as const) {
   test(`submission ${status} preserves message and form`, async ({ page }) => {
+    await mockChatIdentity(page)
     await page.route('**/api/mentors', route => reply(route, {}, status, message))
     await page.goto('/submit'); await fillRequired(page)
     await page.getByRole('button', { name: '提交并等待审核' }).click()
@@ -156,6 +159,7 @@ for (const [status, message] of [[400, 'name 不能为空'], [422, '字段类型
 
 test('submission network failure and malformed response do not show success', async ({ page }) => {
   let calls = 0
+  await mockChatIdentity(page)
   await page.route('**/api/mentors', route => ++calls === 1 ? route.abort() : route.fulfill({ status: 200, contentType: 'text/html', body: '<html>proxy error</html>' }))
   await page.goto('/submit'); await fillRequired(page)
   await page.getByRole('button', { name: '提交并等待审核' }).click()
@@ -168,6 +172,7 @@ test('submission network failure and malformed response do not show success', as
 test('chat reference opens live detail', async ({ page }) => {
   await mockChatIdentity(page)
   await page.route('**/api/chat/stream', route => fulfillChat(route, { session_id: 'test-session', reply: '测试回答', references: [{ mentor_id: 12, mentor_name: '测试导师12', field: 'topics', snippet: '测试课题', url: '/mentors/12', reason: '测试' }], no_relevant_info: false }))
+  await page.route('**/api/me/favorites/12', route => reply(route, { mentor_id: 12, is_favorite: false }))
   await page.route('**/api/mentors/12', route => reply(route, mentor()))
   await page.goto('/')
   await page.locator('textarea').fill('测试问题')
@@ -177,6 +182,7 @@ test('chat reference opens live detail', async ({ page }) => {
 })
 
 test('mobile submit has no horizontal overflow', async ({ page }) => {
+  await mockChatIdentity(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/submit')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

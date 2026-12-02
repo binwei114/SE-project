@@ -1,7 +1,8 @@
 import { normalizeCampusEmail } from '../auth/email'
 import { normalizeResearchDirections, researchDirections } from '../data/mentorSubmission'
 import records from './sampleMentors.json'
-import type { AuthIdentity, ChatRequest, MentorDto } from './types'
+import type { AuthIdentity, ChatRequest, MentorDto, MentorSubmission, OwnSubmission } from './types'
+import { validateSubmission } from '../data/mentorSubmission'
 
 const mentors: MentorDto[] = records.map(item => ({ ...item, status: 'approved' }))
 let nextSubmissionId = Math.max(...mentors.map(item => item.id)) + 1
@@ -9,8 +10,105 @@ const SAMPLE_CODE = '246810'
 const sampleCodes = new Map<string, { code: string; acceptedAt: number }>()
 const sampleUsers = new Map<string, string>()
 const sampleInterests = new Map<string, string[]>()
+const sampleFavorites = new Map<string, Set<number>>()
+const sampleOwned = new Map<string, OwnSubmission[]>()
 // 仅供离线样例演示使用，不是真实登录凭证
 let sampleIdentity: AuthIdentity | null = null
+function ownedRecord(id: number, userId: string, input: MentorSubmission, status: OwnSubmission['status'], reason: string | null, updatedAt: string): OwnSubmission {
+  return {
+    id,
+    name: input.name,
+    title: input.title,
+    college: input.college,
+    major: input.major ?? '',
+    research_directions: input.research_directions ?? [],
+    topics: input.topics ?? [],
+    description: input.description ?? '',
+    homepage_url: input.homepage_url ?? null,
+    papers: input.papers ?? [],
+    tags: input.tags ?? [],
+    source_url: input.source_url ?? null,
+    status,
+    created_by: userId,
+    created_at: updatedAt,
+    updated_at: updatedAt,
+    embedding_status: 'not_applicable',
+    latest_rejection_reason: reason,
+  }
+}
+
+function pageParams(url: URL) {
+  const page = Number(url.searchParams.get('page') ?? 1)
+  const size = Number(url.searchParams.get('page_size') ?? 20)
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(size) || size < 1 || size > 100) return null
+  return { page, size }
+}
+
+function samplePersonalRequest(url: URL, init: RequestInit): Response | null {
+  const userId = sampleIdentity?.user.id
+  const favoriteId = url.pathname.match(/^\/api\/me\/favorites\/([1-9]\d*)$/)
+  const submissionId = url.pathname.match(/^\/api\/me\/submissions\/([1-9]\d*)$/)
+  const resubmitId = url.pathname.match(/^\/api\/me\/submissions\/([1-9]\d*)\/resubmit$/)
+  const isPersonal = url.pathname === '/api/me/favorites' || favoriteId || url.pathname === '/api/me/submissions' || submissionId || resubmitId
+  if (!isPersonal) return null
+  if (!userId) return response({}, 401, '登录已失效，请重新登录')
+  if (url.pathname === '/api/me/favorites' && (init.method ?? 'GET') === 'GET') {
+    const paging = pageParams(url)
+    if (!paging) return response({}, 400, '分页参数超出范围')
+    const ids = [...(sampleFavorites.get(userId) ?? [])].filter(id => mentors.some(item => item.id === id && item.status === 'approved')).sort((a, b) => a - b)
+    const items = ids.map(id => mentors.find(item => item.id === id)).filter((item): item is MentorDto => Boolean(item))
+    return response({ items: items.slice((paging.page - 1) * paging.size, paging.page * paging.size), total: items.length, page: paging.page, page_size: paging.size })
+  }
+  if (favoriteId && (init.method ?? 'GET') === 'GET') {
+    const id = Number(favoriteId[1])
+    const mentor = mentors.find(item => item.id === id && item.status === 'approved')
+    if (!mentor) return response({}, 404, '导师条目不存在或未公开')
+    return response({ mentor_id: id, is_favorite: sampleFavorites.get(userId)?.has(id) ?? false })
+  }
+  if (favoriteId && init.method === 'PUT') {
+    const id = Number(favoriteId[1])
+    const mentor = mentors.find(item => item.id === id && item.status === 'approved')
+    if (!mentor) return response({}, 404, '导师条目不存在或未公开')
+    const saved = sampleFavorites.get(userId) ?? new Set<number>()
+    saved.add(id)
+    sampleFavorites.set(userId, saved)
+    return response({ mentor_id: id, is_favorite: true })
+  }
+  if (favoriteId && init.method === 'DELETE') {
+    const id = Number(favoriteId[1])
+    sampleFavorites.get(userId)?.delete(id)
+    return response({ mentor_id: id, is_favorite: false })
+  }
+  if (url.pathname === '/api/me/submissions' && (init.method ?? 'GET') === 'GET') {
+    const paging = pageParams(url)
+    if (!paging) return response({}, 400, '分页参数超出范围')
+    const items = [...(sampleOwned.get(userId) ?? [])].sort((a, b) => b.id - a.id)
+    return response({ items: items.slice((paging.page - 1) * paging.size, paging.page * paging.size), total: items.length, page: paging.page, page_size: paging.size })
+  }
+  if (submissionId && !resubmitId && (init.method ?? 'GET') === 'GET') {
+    const item = sampleOwned.get(userId)?.find(entry => entry.id === Number(submissionId[1]))
+    return item ? response(item) : response({}, 404, '提交不存在')
+  }
+  if (resubmitId && init.method === 'POST') {
+    const list = sampleOwned.get(userId) ?? []
+    const item = list.find(entry => entry.id === Number(resubmitId[1]))
+    if (!item) return response({}, 404, '提交不存在')
+    let body: MentorSubmission & { expected_updated_at?: unknown }
+    try { body = JSON.parse(String(init.body)) } catch { return response({}, 422, '请求体不是合法 JSON') }
+    if (typeof body.expected_updated_at !== 'string') return response({}, 422, '缺少 expected_updated_at')
+    if (item.status !== 'rejected' || body.expected_updated_at !== item.updated_at) return response({ status: item.status }, 409, '资料已更新，请重新读取后再提交')
+    const { expected_updated_at: _ignored, ...input } = body
+    const errors = validateSubmission(input)
+    const message = Object.values(errors)[0]
+    if (message) return response({}, 400, message)
+    const updated = ownedRecord(item.id, userId, input, 'pending', item.latest_rejection_reason, new Date().toISOString())
+    updated.created_at = item.created_at
+    list.splice(list.indexOf(item), 1, updated)
+    return response({ id: updated.id, status: 'pending', updated_at: updated.updated_at })
+  }
+  return null
+}
+
 function response(data: unknown, status = 200, message = 'ok') {
   return new Response(JSON.stringify({ code: status < 400 ? 0 : status, message, data }), { status, headers: { 'Content-Type': 'application/json' } })
 }
@@ -85,6 +183,9 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
     return sampleInterestRequest(userId, init)
   }
 
+  const personal = samplePersonalRequest(url, init)
+  if (personal) return personal
+
   if (url.pathname === '/api/mentors' && (init.method ?? 'GET') === 'GET') {
     const page = Number(url.searchParams.get('page') ?? 1)
     const size = Number(url.searchParams.get('page_size') ?? 20)
@@ -96,7 +197,17 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
     return response({ items: items.slice((page - 1) * size, page * size), total: items.length, page, page_size: size })
   }
   if (url.pathname === '/api/mentors' && init.method === 'POST') {
-    return response({ id: nextSubmissionId++, status: 'pending', message: '样例模式：仅展示待审回执，资料不入库' }, 201)
+    const id = nextSubmissionId++
+    const userId = sampleIdentity?.user.id
+    if (userId) {
+      let input: MentorSubmission = { name: '样例提交', title: '', college: '', research_directions: [] }
+      try { input = JSON.parse(String(init.body)) as MentorSubmission } catch { /* 样例回执仍返回，不把解析失败写成已入库。 */ }
+      const now = new Date().toISOString()
+      const list = sampleOwned.get(userId) ?? []
+      list.unshift(ownedRecord(id, userId, input, 'pending', null, now))
+      sampleOwned.set(userId, list)
+    }
+    return response({ id, status: 'pending', message: '样例模式：仅展示待审回执，资料不入库' }, 201)
   }
   if (url.pathname.startsWith('/api/mentors/')) {
     const item = mentors.find(item => String(item.id) === url.pathname.slice('/api/mentors/'.length))

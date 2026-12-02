@@ -183,9 +183,9 @@ function createNewChat() {
           {{ loading ? '正在加载…' : '加载更多' }}
         </button>
       </section>
-      <span class="nav-link future-feature">
-        收藏（后续迭代）
-      </span>
+      <RouterLink class="nav-link" to="/compare" @click="emit('close')">
+        我的收藏
+      </RouterLink>
     </div>
 
     <div class="account">

@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { fetchFavoriteState, removeFavorite, saveFavorite } from '../src/api/favorites'
 import { ApiError, fetchMentor, type MentorDto } from '../src/api/mentors'
+import { resolveReturnTo } from '../src/auth/returnTo'
+import { useAuth } from '../src/auth/useAuth'
 import { safeWebUrl } from '../src/data/mentorSubmission'
 import './style.css'
 
 const route = useRoute()
+const router = useRouter()
+const auth = useAuth()
+const favorite = ref<boolean | null>(null)
+const favoriteBusy = ref(false)
+const favoriteError = ref('')
 const mentor = ref<MentorDto | null>(null)
 const loading = ref(true)
 const notFound = ref(false)
@@ -79,7 +87,42 @@ async function loadMentor() {
     if (error instanceof ApiError && error.status === 404) notFound.value = true
     else loadError.value = error instanceof Error ? error.message : '导师详情加载失败'
   } finally { if (active === controller) loading.value = false }
+  if (active === controller && mentor.value) void loadFavorite(mentor.value.id)
 }
+async function loadFavorite(id: number) {
+  favorite.value = null
+  favoriteError.value = ''
+  if (auth.status.value !== 'authenticated') return
+  try {
+    const result = await fetchFavoriteState(id)
+    if (mentor.value?.id === id) favorite.value = result.is_favorite
+  } catch (error) {
+    if (error instanceof DOMException) return
+    if (mentor.value?.id === id) favoriteError.value = error instanceof Error ? error.message : '无法读取收藏状态'
+  }
+}
+async function toggleFavorite() {
+  if (!mentor.value || favoriteBusy.value) return
+  if (auth.status.value !== 'authenticated') {
+    if (auth.status.value === 'guest') {
+      await router.push({ name: 'login', query: { returnTo: resolveReturnTo(route.fullPath) } })
+      return
+    }
+    favoriteError.value = '暂时无法确认身份，请稍后重试'
+    return
+  }
+  const id = mentor.value.id
+  favoriteBusy.value = true
+  favoriteError.value = ''
+  try {
+    const result = favorite.value ? await removeFavorite(id) : await saveFavorite(id)
+    if (mentor.value?.id === id) favorite.value = result.is_favorite
+  } catch (error) {
+    if (error instanceof DOMException) return
+    favoriteError.value = error instanceof Error ? error.message : '收藏操作失败'
+  } finally { favoriteBusy.value = false }
+}
+watch(() => auth.status.value, () => { if (mentor.value) void loadFavorite(mentor.value.id) })
 watch(() => route.params.id, loadMentor, { immediate: true })
 onBeforeUnmount(() => active?.abort())
 </script>
@@ -97,7 +140,8 @@ onBeforeUnmount(() => active?.abort())
           <p class="faculty-eyebrow">导师档案 / FACULTY</p>
           <h1>{{ mentor.name }}</h1>
           <p>{{ mentor.college }} · {{ mentor.title }}</p>
-          <p class="future-feature">收藏（后续迭代）</p>
+          <button type="button" class="favorite-button" :aria-pressed="favorite === true" :disabled="favoriteBusy || auth.status.value === 'initializing'" @click="toggleFavorite">{{ favorite ? '已收藏' : '收藏' }}</button>
+          <p v-if="favoriteError" class="favorite-error" role="alert">{{ favoriteError }}</p>
         </aside>
         <div class="profile-content">
           <section><h2>研究方向</h2><p>{{ mentor.research_directions.join('、') || '未提供' }}</p></section>
@@ -120,3 +164,9 @@ onBeforeUnmount(() => active?.abort())
     </template>
   </div>
 </template>
+
+<style scoped>
+.favorite-button { margin-top: 12px; border: 0; border-radius: 6px; background: var(--color-primary); color: #fff; padding: 8px 14px; font: inherit; cursor: pointer; }
+.favorite-button:disabled { opacity: 0.6; cursor: not-allowed; }
+.favorite-error { color: var(--color-primary); font-size: 13px; }
+</style>
