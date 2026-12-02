@@ -353,3 +353,49 @@ location /api/chat/stream {
   自身不做响应缓冲；若后续加 nginx/网关，按上表配置；
 - 验证方法与目标环境结论见 `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md`
   （目标环境复跑命令：`python scripts/verify_chat_stream.py --base-url <部署地址>`）。
+
+## 11. 兴趣画像接入对话（2026-12-02 追加，P4-02 / #102）
+
+已确认兴趣（#96 的 `user_interests`）在 AI 对话中承担两件事：候选建议与检索融合。
+词表统一用 `app/data/directions.py::DIRECTIONS`（14 个研究方向）。
+
+### 11.1 模块落位
+
+| 模块 | 职责 |
+|---|---|
+| `app/services/interest_hints.py` | 纯函数：词表命中、候选=命中−已确认、检索串融合（问题优先） |
+| `app/routers/chat.py::_load_interest_profile` | 读取 `read_interests(db, user_id)` + 抽取候选；失败只降级不失败 |
+| `app/services/query_rewriter.py::summarize(interests=...)` | 已确认兴趣进入意图总结 prompt（问题未指明方向时聚合） |
+| `app/routers/chat.py::_retrieve(interests=...)` | 改写后的 `search_query` 做确定性融合兜底（LLM 路径已写入时不重复追加） |
+| `app/services/interests.py` | 不改动：画像读写仍只经 #96 的 `GET/PUT /api/me/interests` |
+
+### 11.2 读取时机与事务
+
+- JSON 路径：提交点 B（user 消息）之后、RAG 之前，在同一请求会话内读取（只读短事务）；
+- 流式路径：`_prepare_stream` 的 A/B 短会话内读取，结果随 `StreamPlan` 带入检索短会话；
+  生成阶段仍不持有数据库会话；
+- 读取失败：`_load_interest_profile` 内部捕获（`SQLAlchemyError`/`OSError`）→ 返回空画像 +
+  `degraded` 标记 `interests`（JSON 路径只进日志，流式路径出现在 `done.degraded`），
+  **问答主链路不受影响**；
+- 画像**只读不写**：对话不修改 `user_interests`，保存只走 #96 的 PUT。
+
+### 11.3 融合规则（问题优先）
+
+1. 当前问题明确指明方向（消息命中词表）→ 检索只按问题走，画像不参与（即使与画像冲突）；
+2. 问题未指明方向且画像非空 → 已确认兴趣进入意图总结 prompt，并在 `search_query` 上做确定性
+   融合兜底：`<query>（用户已确认研究方向：<标签>）`；LLM 改写已写入的标签不重复追加；
+3. 关键词降级路径（无 embedding）同样命中融合后的标签，因此宽泛推荐在无 LLM/无 embedding 的
+   环境下也能观察到画像影响（测试即按此固定复现）。
+
+### 11.4 候选建议（`interest_suggestions`）
+
+- 计算：`消息中命中的词表方向 − 已确认标签`，按消息出现顺序去重；纯确定性，无 LLM；
+- 出现位置：`POST /api/chat` 响应 `data.interest_suggestions` 与 `POST /api/chat/stream` 的
+  `done.interest_suggestions`（同字段同语义）；
+- 只建议不写库：前端展示候选、用户勾选确认后 `PUT /api/me/interests` 保存。
+
+### 11.5 测试
+
+`backend/tests/test_chat_interests.py`（11 例）：纯函数单测 + 固定种子导师（5–8 人工智能、
+11 计算机图形学）下的两份画像对照、空画像基线、问题覆盖画像、无候选、读取失败隔离、
+JSON/流式字段一致。验证与固定对照样例见 `docs/process/phase4/2026-12-02-p4-02-interest-evidence.md`。
