@@ -278,7 +278,7 @@ frontend/
 - 测试环境为非历史专项用例提供空历史列表 fixture，避免请求未启动的真实后端。
 - 模拟接口验证与真实数据库联调分别记录。
 - 运行证据见 docs/process/phase4/2026-11-29-p4-11-history-evidence.md。
-- 真实 SSE 续聊及最终联合验收仍须在 P4-03、P4-04 依赖合并后复验。
+- 真实 SSE 续聊与联合复验已于 2026-12-02 完成：真后端 18/18、真浏览器 9/9；记录见 `docs/process/phase4/2026-12-02-p4-11-review-and-joint-verification.md`。
 
 ## 6. UI 视觉约定
 

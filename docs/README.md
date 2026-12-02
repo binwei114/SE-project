@@ -124,6 +124,7 @@
 | `docs/process/phase4/2026-11-29-p4-04-stream-evidence.md` | P4-04 流式对话前端实现与验证记录 | v1.0（2026-11-29，只增不改；2026-12-01 补真实联调复跑） |
 | `docs/process/phase4/2026-12-01-p4-04-review-and-joint-verification.md` | P4-04 审查与联合验证记录（真后端 20/20、真浏览器 9/9、E2E 结论） | v1.0（2026-12-01，只增不改，随 PR #120） |
 | `docs/process/phase4/2026-11-29-p4-11-history-evidence.md` | P4-11 历史会话前端实现与验证记录 | v1.0（2026-11-29，只增不改；2026-12-02 补联合复验） |
+| `docs/process/phase4/2026-12-02-p4-11-review-and-joint-verification.md` | P4-11 审查与联合验证记录（真后端 18/18、真浏览器 9/9、E2E 结论） | v1.0（2026-12-02，只增不改，随 PR #121） |
 | `docs/logs/frontend/2026-11-29-p4-04.md` | P4-04 前端开发日志 | 2026-11-29，过程记录 |
 | `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md` | P4-03 流式最终生成变更与验证证据（事务拆分、失败语义、部署环境复跑清单） | v1.0（2026-11-25，只增不改；随 P4-03 PR #115） |
 | `docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md` | api.md 升版记录（v1.6 → v1.8：P4-03 流式接口并入 main 后的章节与冻结记录同步） | v1.0（2026-11-30，只增不改，随 PR #115） |
