@@ -1,8 +1,8 @@
 # 接口文档
 
-> 当前版本：v1.10（2026-12-01，P4-07 / #117）。在 v1.9 基础上新增 §1.6 本人提交与补正（列表、详情、重提），§2 状态机补 `rejected → pending`，approve/reject 支持可选的 `expected_updated_at` 版本比对。
-> 历史版本：v1.9（2026-12-01，P4-05 / #116）：新增 §5 个人导师收藏契约并更新 §0 权限矩阵。v1.8（2026-11-30，P4-03 流式最终生成）：新增 `POST /api/chat/stream`（SSE），§0 增设 SSE 例外、§3 新增 §3.2 事件协议。v1.6（2026-11-27，P4-10 会话历史，评审冻结）：§3 新增 §3.1 会话列表与详情读取。v1.5（2026-11-23，P4-01 / #96）：新增 §4.4 账号兴趣画像、§0 权限矩阵条目与 §4.3 的兴趣写入来源约定。v1.4（2026-11-18）：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；v1.4 在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态。
-> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为第三阶段实现依据；v1.5 为 P4-01 实现依据；v1.6 为审核与对话接口的实现依据（2026-11-27 评审冻结）；v1.7 仅同步页面实现状态，接口契约仍以 v1.6 为准；v1.8 为流式接口实现依据；v1.9 为个人收藏接口实现依据（P4-05 / #116）；v1.10 为本人提交与补正接口实现依据（P4-07 / #117）。
+> 当前版本：v1.11（2026-12-02，P4-02 / #102）。在 v1.10 基础上把账号兴趣画像接入 AI 对话：§3 响应与 §3.2 `done` 事件新增可选字段 `interest_suggestions`，§3 行为约定补画像融合口径（问题优先），§4.4 的 #102 预告转正。
+> 历史版本：v1.10（2026-12-01，P4-07 / #117）：新增 §1.6 本人提交与补正（列表、详情、重提），§2 状态机补 `rejected → pending`，approve/reject 支持可选的 `expected_updated_at` 版本比对。v1.9（2026-12-01，P4-05 / #116）：新增 §5 个人导师收藏契约并更新 §0 权限矩阵。v1.8（2026-11-30，P4-03 流式最终生成）：新增 `POST /api/chat/stream`（SSE），§0 增设 SSE 例外、§3 新增 §3.2 事件协议。v1.6（2026-11-27，P4-10 会话历史，评审冻结）：§3 新增 §3.1 会话列表与详情读取。v1.5（2026-11-23，P4-01 / #96）：新增 §4.4 账号兴趣画像、§0 权限矩阵条目与 §4.3 的兴趣写入来源约定。v1.4（2026-11-18）：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；v1.4 在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态。
+> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为第三阶段实现依据；v1.5 为 P4-01 实现依据；v1.6 为审核与对话接口的实现依据（2026-11-27 评审冻结）；v1.7 仅同步页面实现状态，接口契约仍以 v1.6 为准；v1.8 为流式接口实现依据；v1.9 为个人收藏接口实现依据（P4-05 / #116）；v1.10 为本人提交与补正接口实现依据（P4-07 / #117）；v1.11 为兴趣画像接入对话的实现依据（P4-02 / #102）。
 > 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话（含 v1.6 追加的 §3.1 会话历史、v1.8 追加的 §3.2 流式），以及文末冻结记录（v1.2 冻结；v1.3 对 §0、v1.4 对 §0–§3、v1.5 对 §0/§4.3/§4.4、v1.6 对 §3、v1.8 对 §0/§3、v1.10 对 §1/§2 的改动均经评审升版）。
 > 第 4 节用户与认证：v1.2 时仅声明范围（未冻结），随 v1.3 写入实现契约（2026-11-14 PR #88 落地）；第 5 节在 v1.9 写入个人收藏契约；对比页不建独立接口，由页面管理所选导师。
 > 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`、`docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`、`docs/process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
@@ -475,7 +475,8 @@ withdrawn → pending
         "reason": "研究方向为计算机体系结构与工程，与提问方向一致"
       }
     ],
-    "no_relevant_info": false
+    "no_relevant_info": false,
+    "interest_suggestions": []
   }
 }
 ```
@@ -484,13 +485,15 @@ withdrawn → pending
 - `references[].field`：`research_directions` / `topics` / `description` / `tags` / `papers` 之一；
 - `references[].snippet`：条目内客观文本片段，≤ 200 字；
 - `references[].reason`：LLM 重排给出的客观选择理由，只引用条目内客观字段，不得编造；重排不可用时为模板化理由（引用命中字段名）；
-- 引用条目必须 `status="approved"`；返回前复核状态，`withdrawn` 不得出现。
+- 引用条目必须 `status="approved"`；返回前复核状态，`withdrawn` 不得出现；
+- `interest_suggestions`（v1.11，P4-02 / #102）：字符串数组，取值同 §1.5 研究方向词表。当前消息中**明确出现**且**尚未确认保存**的方向作为候选返回；已确认的标签不再重复出现；无候选时为 `[]`。候选只做建议：界面展示、用户勾选确认后经 `PUT /api/me/interests` 保存（§4.4），服务端不自动写入画像；字段缺省或为空时沿用普通对话行为，旧客户端忽略该字段即可兼容。
 
 行为约定：
 
 - 检索到相关条目：`references` 非空，`reply` 基于检索结果生成；
 - 检索不到：`reply="知识库中暂无相关信息"`，`references=[]`，`no_relevant_info=true`，不允许编造；
 - 多轮上下文参与检索意图总结；总结失败降级为原始 `message` 检索；
+- **兴趣画像参与检索（v1.11）**：已确认兴趣（§4.4）在当前问题未指明研究方向时并入检索意图与检索串（宽泛推荐受画像影响）；当前问题明确指明方向（含与画像冲突）时以问题为准，画像不参与；兴趣读取失败按 `interests` 降级（响应结构不变，见 `backend_architecture.md` §11），不影响问答主链路；
 - 向量召回 K=10 候选，LLM 重排后展示 3 条（配置 `RAG_RECALL_K=10`、`RAG_RETURN_K=3`）；
 - 逐层降级（关键词检索 / mock 生成）时响应结构不变；LLM 已接入 DeepSeek V4.1 Flash（`deepseek-flash`），embedding 方案见 `backend_architecture.md`；
 - 参数非法：400/422；未登录：401；权限不足/来源不受信任/他人会话：403；会话过期：410；频控：429；服务端异常：500。错误体均为信封，例如：
@@ -630,7 +633,7 @@ event: delta
 data: {"text":"根据知识库，体系结构方向"}
 
 event: done
-data: {"session_id":"b7c3…","references":[{"mentor_id":12,"mentor_name":"秦朗","field":"research_directions","snippet":"研究方向：计算机体系结构与工程","url":"/mentors/12","reason":"研究方向为计算机体系结构与工程，与提问方向一致"}],"no_relevant_info":false,"degraded":[]}
+data: {"session_id":"b7c3…","references":[{"mentor_id":12,"mentor_name":"秦朗","field":"research_directions","snippet":"研究方向：计算机体系结构与工程","url":"/mentors/12","reason":"研究方向为计算机体系结构与工程，与提问方向一致"}],"no_relevant_info":false,"degraded":[],"interest_suggestions":[]}
 
 event: error
 data: {"code":"generation_failed","message":"生成中断，请重试","session_id":"b7c3…","retryable":true}
@@ -639,7 +642,8 @@ data: {"code":"generation_failed","message":"生成中断，请重试","session_
 - `meta`：开流即发，只带 `session_id`（前端后续轮次原样回传）；
 - `delta`：正文增量片段，`text` 为 UTF-8 原文；客户端按到达顺序拼接，`done` 不回传全文；
 - `done`：最终引用与标志——`references`（形状同 §3，含 `status="approved"` 复核）、`no_relevant_info`、
-  `degraded`（取值同 §3 降级口径，另含 `visibility`：生成前后可见性复核剔除了条目）；
+  `degraded`（取值同 §3 降级口径，另含 `visibility`：生成前后可见性复核剔除了条目）、
+  `interest_suggestions`（v1.11：与 §3 JSON 回包同字段同语义，见 §3 响应说明与 §4.4）；
 - `error`：`code` 为稳定机器码：`generation_failed`（已输出后生成失败）、`empty_generation`（正文为空）、
   `visibility_changed`（生成中引用条目下架）、`storage_failed`（落库失败）、`internal_error`。
 
@@ -767,7 +771,7 @@ GET 和成功的 PUT 返回 `ETag`。提交候选兴趣时把读取画像获得�
 | 422 | JSON 畸形、`tags` 缺失、不是字符串数组、标签超限，或请求包含额外字段 |
 | 503 | 身份配置或数据库不可用 |
 
-#102 的对话结果约定可选字段 `interest_suggestions: string[]`，使用同一词表。界面展示候选，由用户勾选并确认后用上述 PUT 保存最终集合。字段缺省或为空时沿用普通对话行为。
+#102 已实现（v1.11）：`POST /api/chat` 响应 `data` 与 `POST /api/chat/stream` 的 `done` 事件均返回可选字段 `interest_suggestions: string[]`（同词表、同语义，详见 §3）。界面展示候选，由用户勾选并确认后用上述 PUT 保存最终集合。字段缺省或为空时沿用普通对话行为。
 
 ## 5. 收藏与对比（F6）
 
@@ -799,6 +803,7 @@ GET 和成功的 PUT 返回 `ETag`。提交候选兴趣时把读取画像获得�
 | 审核鉴权 | 配置开关，无默认值 | `REVIEW_AUTH_ENABLED=false` 默认关闭 |
 | 示例数据 | 张示例/李演示 | 改为与 `seed_data.py` 一致的虚构姓名 |
 | 对话流式（v1.8） | 无 | 新增 `POST /api/chat/stream`：SSE `meta`/`delta`/`done`/`error`；`done` 在落库后发送 |
+| 兴趣画像接入对话（v1.11） | 无 | 对话响应与 `done` 事件新增 `interest_suggestions`；已确认兴趣参与宽泛推荐检索（问题优先） |
 
 ## 7. 冻结记录
 
@@ -814,6 +819,12 @@ GET 和成功的 PUT 返回 `ETag`。提交候选兴趣时把读取画像获得�
   §3 接口表 `/api/chat` 权限列与 §0 矩阵不一致的历史遗留。
   升版随 P4-03 PR（Issue #98）提交评审；验证记录见 `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md`，
   升版记录见 `docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`。
+- v1.11（2026-12-02，P4-02，Issue #102）：账号兴趣画像接入 AI 对话。§3 响应与 §3.2 `done`
+  事件新增可选字段 `interest_suggestions`（词表同 §1.5，= 消息命中方向 − 已确认标签，只建议不写库）；
+  §3 行为约定补画像融合口径（当前问题未指明方向时并入检索，问题优先）；§4.4 的 #102 预告转正。
+  升版随 P4-02 PR（Issue #102）提交评审；验证与固定对照样例见
+  `docs/process/phase4/2026-12-02-p4-02-interest-evidence.md`，
+  升版记录见 `docs/process/phase4/2026-12-02-api-md-v1.11-chat-interests.md`。
 - v1.2 组内确认（2026-10-29 生效；三方签字后补，确认记录另存）：
   - [ ] 前端负责人（王愉博、汪奕成）
   - [ ] 后端负责人（杨须濡、王尧）
