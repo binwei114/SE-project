@@ -396,6 +396,6 @@ location /api/chat/stream {
 
 ### 11.5 测试
 
-`backend/tests/test_chat_interests.py`（11 例）：纯函数单测 + 固定种子导师（5–8 人工智能、
+`backend/tests/test_chat_interests.py`（12 例）：纯函数单测 + 固定种子导师（5–8 人工智能、
 11 计算机图形学）下的两份画像对照、空画像基线、问题覆盖画像、无候选、读取失败隔离、
 JSON/流式字段一致。验证与固定对照样例见 `docs/process/phase4/2026-12-02-p4-02-interest-evidence.md`。
