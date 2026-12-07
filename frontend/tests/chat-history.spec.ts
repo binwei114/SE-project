@@ -681,3 +681,292 @@ test('loads additional history list pages', async ({ page }) => {
     exact: true,
   })).toHaveCount(0)
 })
+
+test('issue 131: distinct titles with identical fallback replies', async ({ page }) => {
+  const items = [
+    {
+      ...summary(A, 'A'),
+      title: '你是谁',
+      last_message: '知识库中暂无相关信息',
+    },
+    {
+      ...summary(B, 'B'),
+      title: '如何给导师写套磁邮件',
+      last_message: '知识库中暂无相关信息',
+    },
+  ]
+
+  let detailRequests = 0
+
+  await mockList(page, items)
+
+  await page.route(DETAIL_URL, route => {
+    detailRequests += 1
+    return respondDetail(route, A, rows('A'))
+  })
+
+  await page.goto('/')
+
+  await expect(
+    page.locator('.history-title'),
+  ).toHaveText([
+    '你是谁',
+    '如何给导师写套磁邮件',
+  ])
+
+  await expect(
+    page.locator('.history-preview'),
+  ).toHaveText([
+    '知识库中暂无相关信息',
+    '知识库中暂无相关信息',
+  ])
+
+  expect(detailRequests).toBe(0)
+})
+
+test('issue 131: legacy and malformed titles use creation time', async ({ page }) => {
+  const items = [
+    {
+      ...summary(A, 'A'),
+      created_at: '2026-12-07T01:00:00Z',
+    },
+    {
+      ...summary(B, 'B'),
+      created_at: '2026-12-07T02:00:00Z',
+      title: null,
+    },
+    {
+      ...summary('empty-session', 'C', 0),
+      created_at: '2026-12-07T03:00:00Z',
+      title: '',
+      last_message: '',
+    },
+    {
+      ...summary('invalid-session', 'D'),
+      created_at: '2026-12-07T04:00:00Z',
+      title: 123,
+    },
+  ]
+
+  let detailRequests = 0
+
+  await mockList(page, items)
+
+  await page.route(DETAIL_URL, route => {
+    detailRequests += 1
+    return respondDetail(route, A, rows('A'))
+  })
+
+  await page.goto('/')
+
+  await expect(
+    page.locator('.history-title'),
+  ).toHaveText([
+    '新对话 · 12/07 09:00',
+    '新对话 · 12/07 10:00',
+    '新对话 · 12/07 11:00',
+    '新对话 · 12/07 12:00',
+  ])
+
+  await expect(
+    page.locator('.history-preview').nth(2),
+  ).toHaveText('空对话')
+
+  expect(detailRequests).toBe(0)
+
+  await expect(
+    page.getByText('历史会话摘要格式异常'),
+  ).toHaveCount(0)
+})
+
+test('issue 131: long titles and previews do not expand the sidebar', async ({ page }) => {
+  await page.setViewportSize({
+    width: 1280,
+    height: 900,
+  })
+
+  const title = '研究'.repeat(14) + '中😀…'
+  const preview = '非常长的历史消息预览'.repeat(10)
+
+  const items = [{
+    ...summary(A, 'A'),
+    title,
+    last_message: preview,
+  }]
+
+  await mockList(page, items)
+
+  await page.goto('/')
+
+  const item = page.locator('.history-item').first()
+
+  await expect(item.locator('.history-title'))
+    .toHaveText(title)
+
+  await expect(item.locator('.history-preview'))
+    .toHaveText(preview)
+
+  const dimensions = await item.evaluate(element => {
+    const title = element.querySelector('.history-title')!
+    const preview = element.querySelector('.history-preview')!
+    const sidebar = element.closest('.sidebar')!
+
+    return {
+      itemWidth: element.getBoundingClientRect().width,
+      sidebarWidth: sidebar.getBoundingClientRect().width,
+      titleOverflow: title.scrollWidth > title.clientWidth,
+      previewOverflow: preview.scrollWidth > preview.clientWidth,
+      titleEllipsis: getComputedStyle(title).textOverflow,
+      previewEllipsis: getComputedStyle(preview).textOverflow,
+    }
+  })
+
+  expect(dimensions.sidebarWidth).toBeLessThanOrEqual(281)
+  expect(dimensions.itemWidth).toBeLessThan(dimensions.sidebarWidth)
+  expect(dimensions.titleOverflow).toBe(true)
+  expect(dimensions.previewOverflow).toBe(true)
+  expect(dimensions.titleEllipsis).toBe('ellipsis')
+  expect(dimensions.previewEllipsis).toBe('ellipsis')
+})
+
+test('issue 131: restores the same title before and after continuation', async ({ page }) => {
+  const stored = rows('A')
+
+  const firstQuestion = '人工智能方向有哪些导师'
+
+  stored[0]!.content = firstQuestion
+  stored[1]!.content = '知识库中暂无相关信息'
+  stored[1]!.citations = []
+
+  await page.route(LIST_URL, route => {
+    const item = {
+      ...summary(A, 'A', stored.length),
+      title: firstQuestion,
+      last_message: stored.at(-1)!.content,
+    }
+
+    return respondList(route, [item])
+  })
+
+  await page.route(DETAIL_URL, route =>
+    respondDetail(route, A, stored),
+  )
+
+  await page.route('**/api/chat/stream', async route => {
+    const body = route.request().postDataJSON()
+
+    expect(body.session_id).toBe(A)
+
+    stored.push(
+      {
+        id: 103,
+        role: 'user',
+        content: body.message,
+        citations: [],
+        created_at: active,
+      },
+      {
+        id: 104,
+        role: 'assistant',
+        content: '继续回答',
+        citations: [],
+        created_at: active,
+      },
+    )
+
+    await fulfillChat(route, {
+      session_id: A,
+      reply: '继续回答',
+      references: [],
+      no_relevant_info: false,
+    })
+  })
+
+  await page.goto('/')
+
+  await page.locator('.history-item').first().click()
+
+  await expect(page.locator('.chat-title'))
+    .toHaveText(firstQuestion)
+
+  await send(page, '还有其他导师吗')
+
+  await expect(page.locator('.assistant').last())
+    .toContainText('继续回答')
+
+  await expect(page.locator('.history-preview'))
+    .toHaveText('继续回答')
+
+  await expect(page.locator('.history-title'))
+    .toHaveText(firstQuestion)
+
+  await expect(page.locator('.chat-title'))
+    .toHaveText(firstQuestion)
+
+  await page.reload()
+
+  await page.locator('.history-item').first().click()
+
+  await expect(page.locator('.chat-title'))
+    .toHaveText(firstQuestion)
+
+  await expect(page.locator('.thread .turn'))
+    .toHaveCount(4)
+})
+
+test('issue 131: restored title skips punctuation and emoji-only questions', async ({ page }) => {
+  const stored = [
+    {
+      ...rows('A')[0]!,
+      id: 101,
+      content: '。',
+    },
+    {
+      ...rows('A')[1]!,
+      id: 102,
+      content: '请补充您的问题',
+    },
+    {
+      ...rows('A')[0]!,
+      id: 103,
+      content: '😀🎉',
+    },
+    {
+      ...rows('A')[1]!,
+      id: 104,
+      content: '请补充您的问题',
+    },
+    {
+      ...rows('A')[0]!,
+      id: 105,
+      content: '  空间分析\n\t研究方向  ',
+    },
+    {
+      ...rows('A')[1]!,
+      id: 106,
+      content: '相关研究方向',
+    },
+  ]
+
+  const items = [{
+    ...summary(A, 'A', stored.length),
+    title: '空间分析 研究方向',
+    last_message: '相关研究方向',
+  }]
+
+  await mockList(page, items)
+
+  await page.route(DETAIL_URL, route =>
+    respondDetail(route, A, stored),
+  )
+
+  await page.goto('/')
+
+  await expect(page.locator('.history-title'))
+    .toHaveText('空间分析 研究方向')
+
+  await page.locator('.history-item').first().click()
+
+  await expect(page.locator('.chat-title'))
+    .toHaveText('空间分析 研究方向')
+})
