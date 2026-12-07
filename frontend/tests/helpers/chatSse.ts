@@ -1,4 +1,8 @@
-﻿interface ChatSseFixture {
+import type {
+  ChatInteractionFields,
+} from '../../src/api/types'
+
+interface ChatSseFixture extends ChatInteractionFields {
   session_id: string
   reply: string
   references: unknown[]

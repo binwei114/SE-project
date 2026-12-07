@@ -147,6 +147,11 @@ const userLabel = computed(() => userName.value || '已登录用户')
           </span>
         </RouterLink>
       </div>
+      <slot
+        v-if="role === 'assistant' && !loading && !stopped && !error"
+        name="reply-options"
+      />
+
       <slot name="interest-suggestions" />
     </div>
   </article>

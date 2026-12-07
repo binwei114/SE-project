@@ -1,4 +1,4 @@
-﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChatSession } from '../../src/composables/useChatSession'
 import { ApiError } from '../../src/api/request'
 import { ChatStreamError } from '../../src/api/stream/chatStreamProtocol'
@@ -310,5 +310,252 @@ describe('P4-04 incremental chat session', () => {
     expect(assistant().status).toBe('error')
     expect(assistant().content).toBe('')
     expect(assistant().references).toEqual([])
+  })
+})
+
+describe('P4-12-C send acceptance', () => {
+  it('accepts synchronously after adding messages and locking generation', async () => {
+    const pending = deferred()
+    stream.mockReturnValue(pending.promise)
+
+    let acceptedState: {
+      loading: boolean
+      roles: string[]
+      requestCount: number
+    } | undefined
+
+    const onAccepted = vi.fn(() => {
+      acceptedState = {
+        loading: chat.loading.value,
+        roles: chat.messages.value.map(message => message.role),
+        requestCount: stream.mock.calls.length,
+      }
+    })
+
+    const sending = chat.send('GIS mentors', { onAccepted })
+
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+    expect(acceptedState).toEqual({
+      loading: true,
+      roles: ['user', 'assistant'],
+      requestCount: 0,
+    })
+
+    expect(stream).toHaveBeenCalledTimes(1)
+
+    pending.resolve(done)
+    await sending
+
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not accept an empty or whitespace-only message', async () => {
+    const onAccepted = vi.fn()
+
+    expect(
+      await chat.send('   ', { onAccepted }),
+    ).toBeUndefined()
+
+    expect(onAccepted).not.toHaveBeenCalled()
+    expect(stream).not.toHaveBeenCalled()
+    expect(chat.messages.value).toEqual([])
+  })
+
+  it('rejects duplicate submissions while generation is locked', async () => {
+    const pending = deferred()
+    stream.mockReturnValue(pending.promise)
+
+    const firstAccepted = vi.fn()
+    const secondAccepted = vi.fn()
+
+    const first = chat.send('first option', {
+      onAccepted: firstAccepted,
+    })
+
+    const second = chat.send('second option', {
+      onAccepted: secondAccepted,
+    })
+
+    expect(await second).toBeUndefined()
+    expect(firstAccepted).toHaveBeenCalledTimes(1)
+    expect(secondAccepted).not.toHaveBeenCalled()
+    expect(stream).toHaveBeenCalledTimes(1)
+    expect(chat.messages.value).toHaveLength(2)
+
+    pending.resolve(done)
+    await first
+  })
+
+  it('rejects sending during history loading', async () => {
+    const onAccepted = vi.fn()
+
+    chat.historyLoading.value = true
+
+    expect(
+      await chat.send('question', { onAccepted }),
+    ).toBeUndefined()
+
+    expect(onAccepted).not.toHaveBeenCalled()
+    expect(stream).not.toHaveBeenCalled()
+    expect(chat.messages.value).toEqual([])
+  })
+
+  it('rejects sending while history has an unresolved error', async () => {
+    const onAccepted = vi.fn()
+
+    chat.historyError.value = 'History unavailable'
+
+    expect(
+      await chat.send('question', { onAccepted }),
+    ).toBeUndefined()
+
+    expect(onAccepted).not.toHaveBeenCalled()
+    expect(stream).not.toHaveBeenCalled()
+    expect(chat.messages.value).toEqual([])
+  })
+
+  it('accepts only once even when the request subsequently fails', async () => {
+    const onAccepted = vi.fn()
+
+    stream.mockRejectedValueOnce(
+      new Error('Network unavailable'),
+    )
+
+    await chat.send('selected option', { onAccepted })
+
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+    expect(assistant().status).toBe('error')
+
+    expect(chat.messages.value.at(-2)?.content).toBe(
+      'selected option',
+    )
+  })
+
+  it('retries accepted text without calling the old acceptance callback', async () => {
+    const onAccepted = vi.fn()
+    const text = '我选择：人工智能；地理信息科学'
+
+    stream
+      .mockRejectedValueOnce(new Error('Network unavailable'))
+      .mockResolvedValueOnce(done)
+
+    await chat.send(text, { onAccepted })
+
+    expect(assistant().status).toBe('error')
+
+    await chat.retry()
+
+    expect(stream).toHaveBeenCalledTimes(2)
+    expect(stream.mock.calls[0][0].message).toBe(text)
+    expect(stream.mock.calls[1][0].message).toBe(text)
+    expect(onAccepted).toHaveBeenCalledTimes(1)
+    expect(assistant().status).toBe('done')
+  })
+})
+
+describe('P4-12-C interaction message state', () => {
+  const options = [
+    '编程实现一个功能',
+    '理解数学原理',
+    '分析数据或实验现象',
+  ]
+
+  const guidanceDone: ChatStreamDone = {
+    ...done,
+    references: [],
+    no_relevant_info: false,
+    suggested_replies: options,
+    reply_selection_mode: 'multiple',
+  }
+
+  it('publishes options only after successful completion', async () => {
+    const pending = deferred()
+    stream.mockReturnValue(pending.promise)
+
+    const sending = chat.send('探索研究兴趣')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('哪些体验让你更想继续探索？')
+
+    expect(assistant().status).toBe('loading')
+    expect(assistant().suggestedReplies).toEqual([])
+
+    pending.resolve(guidanceDone)
+    await sending
+
+    expect(assistant()).toMatchObject({
+      status: 'done',
+      content: '哪些体验让你更想继续探索？',
+      suggestedReplies: options,
+      replySelectionMode: 'multiple',
+      noRelevantInfo: false,
+      references: [],
+    })
+  })
+
+  it('does not publish late options after stopping generation', async () => {
+    const pending = deferred()
+    stream.mockReturnValue(pending.promise)
+
+    const sending = chat.send('探索研究兴趣')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('部分回复')
+
+    chat.stop()
+
+    pending.resolve(guidanceDone)
+    await sending
+
+    expect(assistant()).toMatchObject({
+      status: 'stopped',
+      suggestedReplies: [],
+      content: '部分回复',
+    })
+  })
+
+  it('keeps options empty after a failed request', async () => {
+    stream.mockRejectedValueOnce(
+      new Error('Network unavailable'),
+    )
+
+    await chat.send('探索研究兴趣')
+
+    expect(assistant()).toMatchObject({
+      status: 'error',
+      suggestedReplies: [],
+      replySelectionMode: 'single',
+    })
+  })
+
+  it('keeps the previous completed question when sending a reply', async () => {
+    stream.mockImplementationOnce(
+      async (_input, _signal, handlers) => {
+        handlers.onSession('session-a')
+        handlers.onDelta('请选择感兴趣的经历')
+        return guidanceDone
+      },
+    )
+
+    await chat.send('探索研究兴趣')
+
+    const previous = assistant()
+    const pending = deferred()
+
+    stream.mockReturnValueOnce(pending.promise)
+
+    const sending = chat.send(
+      '我选择：编程实现一个功能；分析数据或实验现象',
+    )
+
+    expect(previous.suggestedReplies).toEqual(options)
+    expect(previous.status).toBe('done')
+    expect(assistant().status).toBe('loading')
+    expect(assistant().suggestedReplies).toEqual([])
+
+    pending.resolve(done)
+    await sending
+
+    expect(chat.messages.value).toHaveLength(4)
   })
 })

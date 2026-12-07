@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 vi.mock('../../src/api/chat', () => ({
@@ -330,5 +330,107 @@ describe('P4-11 history restoration', () => {
 
     expect(chat.sessionId.value).toBe('new-session')
     expect(chat.messages.value).toHaveLength(2)
+  })
+})
+
+describe('P4-12-C interaction history restoration', () => {
+  const chat = useChatSession()
+
+  beforeEach(() => {
+    chat.startNew()
+    auth.status.value = 'authenticated'
+    auth.authRound.value = 1
+    historyMock.mockReset()
+    streamMock.mockReset()
+  })
+
+  it('restores multiple-choice options and exploration content', async () => {
+    const rows = history('A')
+
+    rows[1] = {
+      ...rows[1],
+      citations: [],
+      content: '哪些体验让你更想继续探索？',
+      suggested_replies: [
+        '编程实现一个功能',
+        '分析数据或实验现象',
+      ],
+      reply_selection_mode: 'multiple',
+      no_relevant_info: false,
+    }
+
+    historyMock.mockResolvedValueOnce(rows)
+
+    expect(await chat.openHistory('session-a')).toBe(true)
+
+    expect(chat.messages.value.at(-1)).toMatchObject({
+      content: '哪些体验让你更想继续探索？',
+      suggestedReplies: [
+        '编程实现一个功能',
+        '分析数据或实验现象',
+      ],
+      replySelectionMode: 'multiple',
+      noRelevantInfo: false,
+      references: [],
+      status: 'done',
+    })
+  })
+
+  it('restores the explicit no-result flag', async () => {
+    const rows = history('A')
+
+    rows[1] = {
+      ...rows[1],
+      citations: [],
+      content: '知识库中暂无相关信息',
+      suggested_replies: ['换个方向', '补充条件'],
+      reply_selection_mode: 'single',
+      no_relevant_info: true,
+    }
+
+    historyMock.mockResolvedValueOnce(rows)
+
+    await chat.openHistory('session-a')
+
+    expect(chat.messages.value.at(-1)).toMatchObject({
+      noRelevantInfo: true,
+      suggestedReplies: ['换个方向', '补充条件'],
+      replySelectionMode: 'single',
+    })
+  })
+
+  it('provides safe defaults for old history messages', async () => {
+    historyMock.mockResolvedValueOnce(history('A'))
+
+    await chat.openHistory('session-a')
+
+    for (const message of chat.messages.value) {
+      expect(message.suggestedReplies).toEqual([])
+      expect(message.replySelectionMode).toBe('single')
+      expect(message.noRelevantInfo).toBe(false)
+    }
+  })
+
+  it('clears previous interaction data when starting a new conversation', async () => {
+    const rows = history('A')
+
+    rows[1] = {
+      ...rows[1],
+      suggested_replies: ['继续了解'],
+      reply_selection_mode: 'single',
+    }
+
+    historyMock.mockResolvedValueOnce(rows)
+
+    await chat.openHistory('session-a')
+
+    expect(
+      chat.messages.value.at(-1)?.suggestedReplies,
+    ).toEqual(['继续了解'])
+
+    chat.startNew()
+
+    expect(chat.messages.value).toEqual([])
+    expect(chat.sessionId.value).toBe('')
   })
 })

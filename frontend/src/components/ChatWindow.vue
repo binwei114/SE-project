@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useChatSession } from '../composables/useChatSession'
+import {
+  GUIDANCE_WELCOME_OPTIONS,
+  formatSelectedReply,
+} from '../api/chatInteraction'
 import ChatComposer from './ChatComposer.vue'
 import ChatMessage from './ChatMessage.vue'
 import ChatSidebar from './ChatSidebar.vue'
@@ -13,6 +17,11 @@ const suggestions = [
 ]
 
 const draft = ref('')
+const replyResetKey = ref(0)
+
+function resetReplySelection() {
+  replyResetKey.value += 1
+}
 const stickToBottom = ref(true)
 const sidebarOpen = ref(false)
 const reviewingSuggestionId = ref<string | null>(null)
@@ -79,10 +88,13 @@ async function submit() {
     historyError.value
   ) return
 
-  draft.value = ''
-  stickToBottom.value = true
-
-  const assistantId = await send(text)
+  const assistantId = await send(text, {
+    onAccepted() {
+      draft.value = ''
+      stickToBottom.value = true
+      resetReplySelection()
+    },
+  })
 
   if (
     !draft.value &&
@@ -95,13 +107,64 @@ async function submit() {
 }
 
 function ask(text: string) {
-  if (loading.value || historyLoading.value || historyError.value) return
+  void send(text, {
+    onAccepted() {
+      stickToBottom.value = true
+      resetReplySelection()
+    },
+  })
+}
 
-  stickToBottom.value = true
-  void send(text)
+function confirmReply(
+  messageId: string | null,
+  selected: string[],
+) {
+  if (loading.value || historyLoading.value || historyError.value) {
+    return
+  }
+
+  let text: string | undefined
+
+  if (messageId === null) {
+    // The welcome message is local UI, not a server message.
+    if (messages.value.length !== 0 || sessionId.value) return
+
+    text = formatSelectedReply(
+      GUIDANCE_WELCOME_OPTIONS,
+      selected,
+      'single',
+    )
+  } else {
+    const message = messages.value.at(-1)
+
+    if (
+      !message ||
+      message.id !== messageId ||
+      message.role !== 'assistant' ||
+      message.status !== 'done'
+    ) {
+      return
+    }
+
+    text = formatSelectedReply(
+      message.suggestedReplies,
+      selected,
+      message.replySelectionMode,
+    )
+  }
+
+  if (!text) return
+
+  void send(text, {
+    onAccepted() {
+      stickToBottom.value = true
+      resetReplySelection()
+    },
+  })
 }
 
 function selectHistory(targetId: string) {
+  resetReplySelection()
   draft.value = ''
   reviewingSuggestionId.value = null
   sidebarOpen.value = false
@@ -112,6 +175,7 @@ function selectHistory(targetId: string) {
 
 function newChat() {
   startNew()
+  resetReplySelection()
   draft.value = ''
   reviewingSuggestionId.value = null
   sidebarOpen.value = false

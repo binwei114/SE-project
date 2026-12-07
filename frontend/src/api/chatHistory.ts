@@ -1,5 +1,9 @@
-﻿import { protectedRequest } from '../auth/protectedRequest'
-import type { ChatReference } from './types'
+import { protectedRequest } from '../auth/protectedRequest'
+import type {
+  ChatReference,
+  ChatInteractionFields,
+} from './types'
+import { normalizeChatInteraction } from './chatInteraction'
 
 /**
  * P4-11: server-side conversation history.
@@ -10,7 +14,8 @@ import type { ChatReference } from './types'
 
 export const HISTORY_PAGE_SIZE = 100
 
-export interface HistoryMessage {
+export interface HistoryMessage extends ChatInteractionFields {
+  no_relevant_info?: boolean
   id: number
   role: 'user' | 'assistant'
   content: string
@@ -115,7 +120,12 @@ export async function requestAllChatHistory(
         throw new Error('历史消息格式或顺序异常，请重试。')
       }
 
-      messages.push(item)
+      messages.push({
+        ...item,
+        ...normalizeChatInteraction(
+          item.role === 'assistant' ? item : {},
+        ),
+      })
     }
 
     if (messages.length >= expectedTotal) {

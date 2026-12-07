@@ -1,4 +1,4 @@
-﻿import { ref } from 'vue'
+import { ref } from 'vue'
 import {
   afterEach,
   beforeEach,
@@ -7,7 +7,13 @@ import {
   it,
   vi,
 } from 'vitest'
-import { requestChatStream } from '../../src/api/chat'
+import {
+  requestChat,
+  requestChatStream,
+} from '../../src/api/chat'
+import {
+  normalizeChatInteraction,
+} from '../../src/api/chatInteraction'
 
 const status = ref('authenticated')
 const authRound = ref(1)
@@ -132,7 +138,11 @@ describe('P4-04 chat stream API integration', () => {
       })
 
       expect(await outcome).toEqual({
-        value: finalData,
+        value: {
+          ...finalData,
+          suggested_replies: [],
+          reply_selection_mode: 'single',
+        },
       })
 
       expect(onDelta.mock.calls).toEqual([
@@ -230,5 +240,149 @@ describe('P4-04 chat stream API integration', () => {
 
     expect(fetchMock.mock.calls[0][0])
       .toMatch(/\/api\/chat\/stream$/)
+  })
+})
+
+describe('P4-12-C JSON and SSE interaction parity', () => {
+  it.each([
+    {
+      name: 'legacy response',
+      fields: {},
+      expected: {
+        suggested_replies: [],
+        reply_selection_mode: 'single',
+        no_relevant_info: false,
+      },
+    },
+    {
+      name: 'missing mode',
+      fields: {
+        suggested_replies: ['继续了解'],
+      },
+      expected: {
+        suggested_replies: ['继续了解'],
+        reply_selection_mode: 'single',
+        no_relevant_info: false,
+      },
+    },
+    {
+      name: 'multiple-choice exploration',
+      fields: {
+        suggested_replies: [
+          '编程实现一个功能',
+          ' 理解数学原理 ',
+          '编程实现一个功能',
+          '分析数据或实验现象',
+        ],
+        reply_selection_mode: 'multiple',
+      },
+      expected: {
+        suggested_replies: [
+          '编程实现一个功能',
+          '理解数学原理',
+          '分析数据或实验现象',
+        ],
+        reply_selection_mode: 'multiple',
+        no_relevant_info: false,
+      },
+    },
+    {
+      name: 'invalid mode',
+      fields: {
+        suggested_replies: ['继续了解'],
+        reply_selection_mode: 'invalid',
+      },
+      expected: {
+        suggested_replies: [],
+        reply_selection_mode: 'single',
+        no_relevant_info: false,
+      },
+    },
+    {
+      name: 'no-result guidance',
+      fields: {
+        suggested_replies: ['换个方向', '补充条件'],
+        reply_selection_mode: 'single',
+        no_relevant_info: true,
+      },
+      expected: {
+        suggested_replies: ['换个方向', '补充条件'],
+        reply_selection_mode: 'single',
+        no_relevant_info: true,
+      },
+    },
+  ])('normalizes $name consistently', async ({ fields, expected }) => {
+    const reply = '你希望进一步了解哪个研究方向？'
+
+    const payload = {
+      session_id: 'session-a',
+      references: [],
+      no_relevant_info: false,
+      degraded: [],
+      interest_suggestions: ['人工智能'],
+      ...fields,
+    }
+
+    fetchMock.mockResolvedValueOnce(new Response(
+      JSON.stringify({
+        code: 0,
+        message: 'ok',
+        data: {
+          ...payload,
+          reply,
+        },
+      }),
+      {
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      },
+    ))
+
+    const json = await requestChat({
+      message: '继续探索',
+    })
+
+    expect(json.reply).toBe(reply)
+    expect(json.references).toEqual([])
+    expect(json.interest_suggestions).toEqual(['人工智能'])
+    expect(normalizeChatInteraction(json)).toEqual(expected)
+
+    fetchMock.mockResolvedValueOnce(response(
+      meta +
+      frame('delta', { text: reply }) +
+      frame('done', payload),
+    ))
+
+    const onDelta = vi.fn()
+
+    const result = await requestChatStream(
+      { message: '继续探索' },
+      new AbortController().signal,
+      {
+        onSession: vi.fn(),
+        onDelta,
+      },
+    )
+
+    expect(onDelta).toHaveBeenCalledWith(reply)
+    expect(result.references).toEqual([])
+    expect(result.interest_suggestions).toEqual(['人工智能'])
+
+    expect(normalizeChatInteraction(result)).toEqual(expected)
+
+    expect(result.suggested_replies).toEqual(
+      json.suggested_replies,
+    )
+
+    expect(result.reply_selection_mode).toBe(
+      json.reply_selection_mode,
+    )
+
+    expect(result.no_relevant_info).toBe(
+      json.no_relevant_info,
+    )
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

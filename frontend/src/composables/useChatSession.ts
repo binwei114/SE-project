@@ -1,5 +1,7 @@
 import { ChatStreamError } from '../api/stream/chatStreamProtocol'
 import { computed, ref } from 'vue'
+import type { ReplySelectionMode } from '../api/types'
+import { normalizeChatInteraction } from '../api/chatInteraction'
 import { requestAllChatHistory, type HistoryMessage } from '../api/chatHistory'
 import { useAuth } from '../auth/useAuth'
 import { requestChatStream, type ChatReference } from '../api/chat'
@@ -13,6 +15,8 @@ export interface ChatMessage {
   status: 'done' | 'loading' | 'error' | 'stopped'
   references: ChatReference[]
   interestSuggestions?: string[]
+  suggestedReplies: string[]
+  replySelectionMode: ReplySelectionMode
   retryable?: boolean
   noRelevantInfo: boolean
   stopped: boolean
@@ -43,7 +47,10 @@ export function useChatSession() {
     return text.length > 22 ? `${text.slice(0, 22)}…` : text
   })
 
-  async function send(rawText: string): Promise<string | undefined> {
+  async function send(
+    rawText: string,
+    options?: { onAccepted?: () => void },
+  ): Promise<string | undefined> {
     const text = rawText.trim()
     if (!text || loading.value || historyLoading.value || historyError.value) return
 
@@ -66,6 +73,12 @@ export function useChatSession() {
       ticket === runId && !abort.signal.aborted
 
     try {
+      // Notify the caller only after accepting the turn and locking
+      // generation, but before starting the first asynchronous request.
+      options?.onAccepted?.()
+
+      if (!isCurrent()) return
+
       const data = await requestChatStream(
         {
           message: text,
@@ -94,9 +107,13 @@ export function useChatSession() {
 
       sessionId.value = data.session_id
 
+      const interaction = normalizeChatInteraction(data)
+
       updateMessage(assistantId, message => {
         message.status = 'done'
-        message.noRelevantInfo = data.no_relevant_info
+        message.noRelevantInfo = interaction.no_relevant_info
+        message.suggestedReplies = interaction.suggested_replies
+        message.replySelectionMode = interaction.reply_selection_mode
         message.references = data.references
         message.stopped = false
         message.error = ''
@@ -347,6 +364,10 @@ export function useChatSession() {
 }
 
 function restoreMessage(row: HistoryMessage): ChatMessage {
+  const interaction = normalizeChatInteraction(
+    row.role === 'assistant' ? row : {},
+  )
+
   return {
     id: `history-${row.id}`,
     role: row.role,
@@ -355,7 +376,9 @@ function restoreMessage(row: HistoryMessage): ChatMessage {
     references: row.role === 'assistant'
       ? (row.citations ?? [])
       : [],
-    noRelevantInfo: false,
+    suggestedReplies: interaction.suggested_replies,
+    replySelectionMode: interaction.reply_selection_mode,
+    noRelevantInfo: interaction.no_relevant_info,
     stopped: false,
     error: '',
   }
@@ -449,6 +472,8 @@ function createMessage(
     content,
     status: 'done',
     references: [],
+    suggestedReplies: [],
+    replySelectionMode: 'single',
     noRelevantInfo: false,
     stopped: false,
     error: '',

@@ -43,7 +43,14 @@ export interface ChatReference {
   url: string
   reason: string
 }
-export interface ChatResponse {
+export type ReplySelectionMode = 'single' | 'multiple'
+
+export interface ChatInteractionFields {
+  suggested_replies?: string[]
+  reply_selection_mode?: ReplySelectionMode
+}
+
+export interface ChatResponse extends ChatInteractionFields {
   session_id: string
   reply: string
   references: ChatReference[]

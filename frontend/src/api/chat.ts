@@ -1,4 +1,5 @@
 import { isSampleMode } from './mode'
+import { normalizeChatInteraction } from './chatInteraction'
 import { protectedStreamRequest } from '../auth/protectedRequest'
 import {
   ChatStreamProtocol,
@@ -26,6 +27,9 @@ export interface ChatHistoryTurn {
 }
 
 export interface ChatStreamHandlers {
+  onInteraction?: (
+    interaction: ReturnType<typeof normalizeChatInteraction>,
+  ) => void
   onSession?: (sessionId: string) => void
   onDelta: (chunk: string) => void
   onReferences?: (
@@ -60,7 +64,10 @@ export function requestChat(
     body: JSON.stringify(input),
     signal,
     timeoutMs: CHAT_TIMEOUT_MS,
-  })
+  }).then(data => ({
+    ...data,
+    ...normalizeChatInteraction(data),
+  }))
 }
 
 /**
@@ -87,6 +94,10 @@ export async function streamChat(
   input.handlers.onReferences?.(
     data.references,
     data.no_relevant_info,
+  )
+
+  input.handlers.onInteraction?.(
+    normalizeChatInteraction(data),
   )
 }
 
@@ -128,9 +139,9 @@ export async function requestChatStream(
     return {
       session_id: data.session_id,
       references: data.references,
-      no_relevant_info: data.no_relevant_info,
       degraded: [],
       interest_suggestions: data.interest_suggestions,
+      ...normalizeChatInteraction(data),
     }
   }
 
