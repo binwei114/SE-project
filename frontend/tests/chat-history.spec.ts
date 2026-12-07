@@ -1,4 +1,4 @@
-﻿import {
+import {
   expect,
   test,
   type Page,
@@ -970,3 +970,338 @@ test('issue 131: restored title skips punctuation and emoji-only questions', asy
   await expect(page.locator('.chat-title'))
     .toHaveText('空间分析 研究方向')
 })
+
+for (const viewport of [
+  { width: 320, height: 640 },
+  { width: 768, height: 600 },
+  { width: 1280, height: 800 },
+  { width: 320, height: 360 },
+]) {
+  test(
+    `issue 131 layout: independent scrolling at ${viewport.width}x${viewport.height}`,
+    async ({ page }, testInfo) => {
+      await page.setViewportSize(viewport)
+
+      const items = Array.from(
+        { length: 21 },
+        (_, index) => ({
+          ...summary(`layout-${index + 1}`, `会话${index + 1}`),
+          title: `${index + 1} 人工智能与空间分析研究方向`,
+          last_message: '知识库中暂无相关信息'.repeat(8),
+        }),
+      )
+
+      await mockList(page, items)
+      await page.goto('/')
+
+      if (viewport.width <= 860) {
+        await page.getByRole('button', {
+          name: '打开侧边栏',
+        }).click()
+      }
+
+      const sidebar = page.locator('.sidebar')
+      const history = sidebar.locator('.history')
+      const top = sidebar.locator('.sidebar-top')
+      const nav = sidebar.locator('.sidebar-nav')
+      const account = sidebar.locator('.account')
+
+      await expect(sidebar).toBeInViewport()
+
+      await expect(
+        history.locator('.history-item'),
+      ).toHaveCount(20)
+
+      await expect(
+        top.getByRole('button', { name: '新对话' }),
+      ).toBeInViewport()
+
+      await expect(
+        nav.getByRole('link', { name: '导师探索' }),
+      ).toBeInViewport()
+
+      await expect(
+        nav.getByRole('link', { name: '我的收藏' }),
+      ).toBeInViewport()
+
+      await expect(account).toBeInViewport()
+
+      await expect(nav.getByRole('link'))
+        .toHaveText(['导师探索', '我的收藏'])
+
+      const structure = await sidebar.evaluate(element =>
+        Array.from(element.children).map(child =>
+          child.className,
+        ),
+      )
+
+      expect(structure).toEqual([
+        'sidebar-top',
+        'history',
+        'sidebar-nav',
+        'account',
+      ])
+
+      const before = await sidebar.evaluate(element => {
+        const history = element.querySelector('.history')!
+        const top = element.querySelector('.sidebar-top')!
+        const nav = element.querySelector('.sidebar-nav')!
+        const account = element.querySelector('.account')!
+        const root = document.documentElement
+
+        return {
+          topY: top.getBoundingClientRect().top,
+          navY: nav.getBoundingClientRect().top,
+          accountY: account.getBoundingClientRect().top,
+          accountBottom: account.getBoundingClientRect().bottom,
+          sidebarBottom: element.getBoundingClientRect().bottom,
+          historyHeight: history.clientHeight,
+          historyScrollHeight: history.scrollHeight,
+          historyWidth: history.clientWidth,
+          historyScrollWidth: history.scrollWidth,
+          sidebarWidth: element.clientWidth,
+          sidebarScrollWidth: element.scrollWidth,
+          viewportWidth: root.clientWidth,
+          pageWidth: root.scrollWidth,
+          overflowY: getComputedStyle(history).overflowY,
+        }
+      })
+
+      expect(before.overflowY).toBe('auto')
+      expect(before.historyHeight).toBeGreaterThanOrEqual(64)
+      expect(before.historyScrollHeight)
+        .toBeGreaterThan(before.historyHeight)
+
+      expect(before.historyScrollWidth)
+        .toBeLessThanOrEqual(before.historyWidth + 1)
+
+      expect(before.sidebarScrollWidth)
+        .toBeLessThanOrEqual(before.sidebarWidth + 1)
+
+      expect(before.pageWidth)
+        .toBeLessThanOrEqual(before.viewportWidth + 1)
+
+      expect(
+        Math.abs(before.accountBottom - before.sidebarBottom),
+        JSON.stringify(before),
+      ).toBeLessThanOrEqual(2)
+
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `sidebar-${viewport.width}x${viewport.height}.png`,
+        ),
+        animations: 'disabled',
+      })
+
+      await history.evaluate(element => {
+        element.scrollTop = element.scrollHeight
+      })
+
+      await expect.poll(
+        () => history.evaluate(element => element.scrollTop),
+      ).toBeGreaterThan(0)
+
+      const after = await sidebar.evaluate(element => ({
+        topY: element
+          .querySelector('.sidebar-top')!
+          .getBoundingClientRect().top,
+        navY: element
+          .querySelector('.sidebar-nav')!
+          .getBoundingClientRect().top,
+        accountY: element
+          .querySelector('.account')!
+          .getBoundingClientRect().top,
+      }))
+
+      expect(after.topY).toBeCloseTo(before.topY, 0)
+      expect(after.navY).toBeCloseTo(before.navY, 0)
+      expect(after.accountY).toBeCloseTo(before.accountY, 0)
+
+      await history.getByRole('button', {
+        name: '加载更多',
+      }).click()
+
+      await expect(
+        history.locator('.history-item'),
+      ).toHaveCount(21)
+
+      await expect(nav.getByRole('link', {
+        name: '导师探索',
+      })).toBeInViewport()
+
+      await expect(nav.getByRole('link', {
+        name: '我的收藏',
+      })).toBeInViewport()
+
+      await expect(account).toBeInViewport()
+    },
+  )
+}
+
+for (const width of [320, 1280]) {
+  test(
+    `issue 131 layout: keyboard navigation at ${width}px`,
+    async ({ page }) => {
+      await page.setViewportSize({
+        width,
+        height: 640,
+      })
+
+      const items = [
+        {
+          ...summary(A, 'A'),
+          title: 'A历史问题',
+        },
+        {
+          ...summary(B, 'B'),
+          title: 'B历史问题',
+        },
+      ]
+
+      await mockList(page, items)
+      await mockDetails(page)
+
+      await page.route(
+        /\/api\/mentors(?:\?.*)?$/,
+        route => success(route, {
+          items: [],
+          total: 0,
+          ...pagination(route),
+        }),
+      )
+
+      await page.route(
+        /\/api\/me\/favorites(?:\?.*)?$/,
+        route => success(route, {
+          items: [],
+          total: 0,
+          ...pagination(route),
+        }),
+      )
+
+      await page.goto('/')
+
+      const sidebar = page.locator('.sidebar')
+      const menu = page.getByRole('button', {
+        name: '打开侧边栏',
+      })
+
+      const newChat = sidebar.getByRole('button', {
+        name: '新对话',
+        exact: true,
+      })
+
+      const refresh = sidebar.getByRole('button', {
+        name: '刷新',
+        exact: true,
+      })
+
+      const firstHistory = sidebar
+        .locator('.history-item')
+        .first()
+
+      const mentors = sidebar.getByRole('link', {
+        name: '导师探索',
+        exact: true,
+      })
+
+      const favorites = sidebar.getByRole('link', {
+        name: '我的收藏',
+        exact: true,
+      })
+
+      if (width <= 860) {
+        await expect(sidebar).toBeHidden()
+
+        await menu.focus()
+        await page.keyboard.press('Enter')
+
+        await expect(menu)
+          .toHaveAttribute('aria-expanded', 'true')
+      } else {
+        await newChat.focus()
+      }
+
+      await expect(newChat).toBeFocused()
+      await expect(refresh).toBeEnabled()
+
+      await page.keyboard.press('Tab')
+      await expect(refresh).toBeFocused()
+
+      await page.keyboard.press('Tab')
+      await expect(firstHistory).toBeFocused()
+
+      await page.keyboard.press('Enter')
+
+      await expect(page.locator('.chat-title'))
+        .toHaveText('A历史问题')
+
+      if (width <= 860) {
+        await expect(sidebar).toBeHidden()
+        await expect(menu).toBeFocused()
+
+        await page.keyboard.press('Enter')
+        await expect(newChat).toBeFocused()
+      } else {
+        await newChat.focus()
+      }
+
+      await page.keyboard.press('Enter')
+
+      await expect(page.locator('.chat-title'))
+        .toHaveText('新对话')
+
+      await expect(page.locator('.thread .turn'))
+        .toHaveCount(0)
+
+      if (width <= 860) {
+        await expect(sidebar).toBeHidden()
+        await expect(menu).toBeFocused()
+
+        await page.keyboard.press('Enter')
+        await expect(newChat).toBeFocused()
+      }
+
+      // Reach navigation through the actual sidebar tab order.
+      await expect(refresh).toBeEnabled()
+      await expect(sidebar.locator('.history-item')).toHaveCount(2)
+      await expect(newChat).toBeFocused()
+
+      await page.keyboard.press('Tab')
+      await expect(refresh).toBeFocused()
+
+      await page.keyboard.press('Tab')
+      await expect(firstHistory).toBeFocused()
+
+      await page.keyboard.press('Tab')
+      await expect(
+        sidebar.locator('.history-item').nth(1),
+      ).toBeFocused()
+
+      await page.keyboard.press('Tab')
+      await expect(mentors).toBeFocused()
+
+      await page.keyboard.press('Tab')
+      await expect(favorites).toBeFocused()
+
+      await page.keyboard.press('Shift+Tab')
+      await expect(mentors).toBeFocused()
+
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(/\/mentors(?:[?#]|$)/)
+
+      await page.goto('/')
+
+      if (width <= 860) {
+        await menu.focus()
+        await page.keyboard.press('Enter')
+      }
+
+      await favorites.focus()
+      await expect(favorites).toBeFocused()
+
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(/\/compare(?:[?#]|$)/)
+    },
+  )
+}
