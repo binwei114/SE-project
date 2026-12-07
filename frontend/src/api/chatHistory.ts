@@ -1,5 +1,5 @@
-﻿import { protectedRequest } from '../auth/protectedRequest'
-import type { ChatReference } from './types'
+import { protectedRequest } from '../auth/protectedRequest'
+import type { ChatReference, ReplyMetadata } from './types'
 
 /**
  * P4-11: server-side conversation history.
@@ -10,11 +10,12 @@ import type { ChatReference } from './types'
 
 export const HISTORY_PAGE_SIZE = 100
 
-export interface HistoryMessage {
+export interface HistoryMessage extends ReplyMetadata {
   id: number
   role: 'user' | 'assistant'
   content: string
   citations: ChatReference[] | null
+  no_relevant_info?: boolean
   created_at: string
 }
 

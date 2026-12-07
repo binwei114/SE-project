@@ -43,7 +43,18 @@ export interface ChatReference {
   url: string
   reason: string
 }
-export interface ChatResponse {
+export type AnswerBasis =
+  | 'knowledge_base'
+  | 'general'
+  | 'mixed'
+  | 'clarification'
+
+export interface ReplyMetadata {
+  answer_basis?: AnswerBasis
+  suggested_replies?: string[]
+}
+
+export interface ChatResponse extends ReplyMetadata {
   session_id: string
   reply: string
   references: ChatReference[]

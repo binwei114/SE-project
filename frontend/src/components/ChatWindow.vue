@@ -101,6 +101,35 @@ function ask(text: string) {
   void send(text)
 }
 
+function confirmSuggestedReply(
+  messageId: string,
+  text: string,
+) {
+  if (
+    loading.value ||
+    historyLoading.value ||
+    historyError.value
+  ) return
+
+  const message = messages.value.at(-1)
+
+  if (
+    !message ||
+    message.id !== messageId ||
+    message.role !== 'assistant' ||
+    message.status !== 'done' ||
+    !message.suggestedReplies?.includes(text) ||
+    !(
+      message.noRelevantInfo ||
+      message.answerBasis === 'general' ||
+      message.answerBasis === 'clarification'
+    )
+  ) return
+
+  stickToBottom.value = true
+  void send(text)
+}
+
 function selectHistory(targetId: string) {
   draft.value = ''
   reviewingSuggestionId.value = null
@@ -192,6 +221,10 @@ function newChat() {
             :error="message.error"
             :references="message.references"
             :no-relevant-info="message.noRelevantInfo"
+            :answer-basis="message.answerBasis"
+            :suggested-replies="message.suggestedReplies"
+            :can-choose-reply="message.role === 'assistant' && message.status === 'done' && index === messages.length - 1 && !loading && !historyLoading && !historyError"
+            @confirm-reply="confirmSuggestedReply(message.id, $event)"
             :can-retry="message.status === 'error' && message.retryable !== false && index === messages.length - 1 && !loading"
             @retry="retry"
           >
@@ -225,7 +258,7 @@ function newChat() {
             @stop="stop"
           />
           <p class="hint">
-            回答来自知识库。可从侧栏恢复服务端保存的有效历史对话。
+            导师信息以知识库为依据，通用建议另行标注。可从侧栏恢复有效历史对话。
             Enter 发送，Shift+Enter 换行。
           </p>
         </div>

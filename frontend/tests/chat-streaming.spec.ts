@@ -125,7 +125,7 @@ test('renders partial Markdown before done and publishes final citations', async
   await send(page, '推荐GIS方向导师')
   await waitForAttempts(page, 1)
 
-  await expect(page.getByText('正在检索知识库')).toBeVisible()
+  await expect(page.getByText('正在生成回复')).toBeVisible()
 
   await push(page, 0, 'meta', {
     session_id: 'browser-stream',

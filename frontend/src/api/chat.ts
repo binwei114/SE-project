@@ -1,4 +1,6 @@
 import { isSampleMode } from './mode'
+import { readReplyMetadata } from './replyMetadata'
+import type { ReplyMetadata } from './types'
 import { protectedStreamRequest } from '../auth/protectedRequest'
 import {
   ChatStreamProtocol,
@@ -28,6 +30,7 @@ export interface ChatHistoryTurn {
 export interface ChatStreamHandlers {
   onSession?: (sessionId: string) => void
   onDelta: (chunk: string) => void
+  onReplyMetadata?: (metadata: ReplyMetadata) => void
   onReferences?: (
     references: ChatReference[],
     noRelevantInfo: boolean,
@@ -60,7 +63,14 @@ export function requestChat(
     body: JSON.stringify(input),
     signal,
     timeoutMs: CHAT_TIMEOUT_MS,
-  })
+  }).then(data => ({
+    ...data,
+    ...readReplyMetadata(
+      data,
+      data.references.length,
+      true,
+    ),
+  }))
 }
 
 /**
@@ -87,6 +97,10 @@ export async function streamChat(
   input.handlers.onReferences?.(
     data.references,
     data.no_relevant_info,
+  )
+
+  input.handlers.onReplyMetadata?.(
+    readReplyMetadata(data, data.references.length),
   )
 }
 
@@ -130,6 +144,7 @@ export async function requestChatStream(
       references: data.references,
       no_relevant_info: data.no_relevant_info,
       degraded: [],
+      ...readReplyMetadata(data, data.references.length),
       interest_suggestions: data.interest_suggestions,
     }
   }
