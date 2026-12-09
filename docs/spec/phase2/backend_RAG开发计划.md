@@ -1,6 +1,6 @@
 # 后端 RAG 开发计划
 
-> 版本：v1.2（2026-12-02：P4-02 / #102 追加 §8 兴趣画像接入——已确认兴趣进入意图总结与检索串、对话结果新增 `interest_suggestions`；v1.1 基线内容不变。v1.1 为 2026-10-30 第二阶段执行基线——后端签发 session_id、PostgreSQL + TTL 7 天、召回 10/展示 3、JSON 响应；2026-10-29 组内确认上下文 10 轮/4000 token、总结层严格 JSON、本期不设阈值；v1.0 为 2026-10-28 历史基线）
+> 版本：v1.3（2026-12-09：#132 后端部分追加 §9 回复决策三路径——决策入口取代步骤 3 的查询改写、三路径生成、决策失败降级矩阵；v1.2：P4-02 / #102 追加 §8 兴趣画像接入。v1.1 为 2026-10-30 第二阶段执行基线；v1.0 为 2026-10-28 历史基线）
 > 定位：对 `docs/spec/backend_architecture.md` 第 3 节「RAG 流程」的**细化与修改**。
 > 阅读对象：开发组人类成员 + AI 协作工具（写作上兼顾可读性与可执行性）。
 > 状态：本版作为 2026-10-30 第二阶段执行基线；`docs/spec/api.md` v1.2 已按本版收口多轮、`reason`、会话 TTL 与 Top-K。§7 保留实现期决策入口。改动须经组会确认并升版本号。
@@ -294,3 +294,25 @@ app/
 
 实现落位与事务时机见 `docs/spec/backend_architecture.md` §11；固定对照样例与测试结果见
 `docs/process/phase4/2026-12-02-p4-02-interest-evidence.md`。
+
+---
+
+## 9. 回复决策三路径（2026-12-09 追加，#132 后端部分）
+
+> v1.3 追加。步骤 3 的「查询改写」职责由 `reply_decision.decide()` 取代：一次调用同时判断
+> 本轮路径（`mentor_search` / `general_reply` / `clarify`）与产出检索意图；旧
+> 「LLM 失败 → 原始 message 检索」降级废止（#125 根因）。
+
+- **步骤 3（决策）**：输入当前原话 + 近期上下文（可选兴趣画像）；输出严格 JSON
+  （`mode`/`search_query`/`intent_summary`/`constraints`/`suggested_replies`）。
+  当前输入与本轮修正优先，历史只用于消解指代与省略；短输入（含纯标点）不特判；
+- **步骤 4–6（分路径）**：`mentor_search` 走原检索/重排/生成（生成接收当前原话+上下文+候选，
+  检索串只用于找资料）；`general_reply` / `clarify` 不检索、不附引用；检索无相关资料时
+  转为资料不足说明 + 通用建议/澄清；
+- **降级矩阵追加**（§5 总表同行）：LLM 未配置 → 决策降级 `mentor_search` + 原始 message
+  （`degraded: decision`）；LLM 已配置但决策失败 → 503 信封，**不回退原始 RAG**；
+  通用/澄清生成失败（首 token 前）→ 固定文案 + `degraded: general`；
+- 协议字段（`answer_basis`/`suggested_replies`/`no_relevant_info` 新语义）见 `api.md` v1.13 §3。
+
+实现落位见 `backend_architecture.md` §12；验证与真实 LLM 决策冒烟见
+`docs/process/phase4/2026-12-09-p132-reply-decision-evidence.md`。

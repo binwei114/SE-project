@@ -399,3 +399,56 @@ location /api/chat/stream {
 `backend/tests/test_chat_interests.py`（12 例）：纯函数单测 + 固定种子导师（5–8 人工智能、
 11 计算机图形学）下的两份画像对照、空画像基线、问题覆盖画像、无候选、读取失败隔离、
 JSON/流式字段一致。验证与固定对照样例见 `docs/process/phase4/2026-12-02-p4-02-interest-evidence.md`。
+
+## 12. 回复决策三路径（2026-12-09 追加，#132 后端部分）
+
+AI 对话从「一律导师检索」升级为**决策驱动**：每条输入先经共享决策入口判断本轮意图，
+再走对应生成路径。JSON 与 SSE 共用同一入口与同一套协议字段。
+
+### 12.1 模块落位
+
+| 模块 | 职责 |
+|---|---|
+| `app/services/reply_decision.py`（新增） | 共享决策入口 `decide(message, context, interests)`：LLM 输出严格 JSON（`mode`/`search_query`/`intent_summary`/`constraints`/`suggested_replies`）；含建议问题归一（过滤空白/去重/非数组归 `[]`） |
+| `app/services/query_rewriter.py` | 收敛为 `render_history`（上下文渲染）；旧 `summarize()` 的「失败→原始 message 检索」降级被 #132 废止 |
+| `app/services/generator.py` | 新增 `build_general_messages` / `build_clarify_messages`（通用/澄清 prompt）与降级固定文案；导师路径 prompt 升级为「当前原话 + 近期上下文 + 知识库候选」，混合回答以 `（以下为通用建议，非知识库内容）` 分节 |
+| `app/routers/chat.py` | JSON 与 SSE 编排：决策 →（mentor_search 时）检索/重排 → 三路径生成 → 落库 → 信封/`done`；`ReplyOutcome` 统一承载正文/引用/`answer_basis`/`no_relevant_info`/建议问题 |
+
+### 12.2 三条路径与事务
+
+```text
+决策（reply_decision，JSON/SSE 共用）
+├─ mentor_search：检索短事务（同 §10/§11 的释放规则）→ 有相关候选 → 生成（原话+上下文+候选）
+│                                              → 无相关候选 → 资料不足说明 + 通用/澄清续答
+├─ general_reply：不检索、不附引用（no_relevant_info 恒 false）
+└─ clarify：聚焦澄清问题 + suggested_replies，照常 A/B/C 提交点
+```
+
+- JSON 路径：提交点 B 后决策（请求会话内）；SSE 路径：`_prepare_stream` 内决策——**开流前**，
+  失败可按信封返回；
+- 生成期间不持有数据库会话的红线不变；`done` 仍在提交点 C 之后发送；
+- 通用/澄清轮 `citations=[]`，只有 `knowledge_base`/`mixed` 附引用。
+
+### 12.3 失败与降级（#132 §5 的落地）
+
+- **决策失败（LLM 已配置但调用/解析失败）**：`ReplyDecisionError` → JSON 503 信封
+  「暂时无法理解你的问题，请换个说法或重试」；SSE 开流前同信封。**不回退原始 message 走
+  RAG**（无法验证相关性时盲目回退正是 #125「机械重复上一轮推荐」的根因）；user 消息已落库、
+  不落 assistant；
+- **LLM 未配置**：决策降级为 `mentor_search` + 原始 message（`degraded` 含 `decision`），
+  沿用关键词/Mock 冻结降级矩阵——本地/演示/测试环境全链路可跑；
+- **通用/澄清生成失败（首 token 前）**：回退固定文案（能力说明/澄清引导/无结果引导）并标记
+  `degraded: ["general"]`；已输出后失败沿用流式终止规则（`error(generation_failed)`）；
+- 服务失败与资料不足在文案上可区分：前者提供重试，后者提供通用建议/澄清。
+
+### 12.4 调用次数
+
+- 通用回答：1 次决策 + 1 次通用生成；澄清：1 次决策 + 1 次短生成（无检索）；
+- 导师检索：1 次决策 + 检索/重排 + 1 次生成（与 v1.12 前相比，旧「意图总结」调用被决策调用
+  取代，总数不变）。
+
+### 12.5 测试
+
+`backend/tests/test_chat_reply_paths.py`（10 例）+ `test_rag_services.py` 决策单测（5 例）：
+三路径协议字段、检索跳过断言、短输入「。」不重复推荐、无结果续答、决策失败 503（JSON/SSE）、
+mixed 标记、JSON/SSE 字段一致；真实 LLM 冒烟见证据文档。
