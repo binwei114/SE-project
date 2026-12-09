@@ -1,4 +1,4 @@
-"""真实 LLM 链路验证：上下文总结 + 重排（不依赖数据库）。
+"""真实 LLM 链路验证：回复决策 + 重排（不依赖数据库）。
 
 用法（在 `backend/` 目录，`.env` 已配置 LLM_* 后执行）：
 
@@ -21,7 +21,7 @@ from app.core.config import settings  # noqa: E402
 from app.data.seed_data import SEED_MENTORS  # noqa: E402
 from app.services import llm as llm_service  # noqa: E402
 from app.services.conversation import ContextMessage  # noqa: E402
-from app.services.query_rewriter import summarize  # noqa: E402
+from app.services.reply_decision import decide  # noqa: E402
 from app.services.reranker import Candidate, rerank  # noqa: E402
 
 
@@ -36,7 +36,7 @@ async def main() -> int:
 
     failures: list[str] = []
 
-    # ------------------------------------------------------- 1) 上下文总结（多轮指代）
+    # ------------------------------------------------------- 1) 回复决策（多轮指代）
     context = [
         ContextMessage(role="user", content="我想做体系结构方向的研究"),
         ContextMessage(
@@ -47,24 +47,26 @@ async def main() -> int:
     ]
     message = "他的课题是什么？最好对本科生友好"
     print()
-    print("[1] 上下文总结（query_rewriter.summarize，真实 DeepSeek 调用）")
+    print("[1] 回复决策（reply_decision.decide，真实 DeepSeek 调用）")
     started = time.perf_counter()
-    rewrite = await summarize(context, message)
+    decision = await decide(message, context)
     elapsed_ms = (time.perf_counter() - started) * 1000
-    reason = f"（{rewrite.degrade_reason}）" if rewrite.degraded else ""
+    reason = f"（{decision.degrade_reason}）" if decision.degraded else ""
     print(f"    耗时          : {elapsed_ms:.0f} ms")
-    print(f"    degraded      : {rewrite.degraded}{reason}")
-    print(f"    intent_summary: {rewrite.intent_summary or '(空)'}")
-    print(f"    constraints   : {list(rewrite.constraints) or '(空)'}")
-    print(f"    search_query  : {rewrite.search_query}")
-    if rewrite.degraded:
-        failures.append("总结层降级（真实调用失败）")
+    print(f"    degraded      : {decision.degraded}{reason}")
+    print(f"    mode          : {decision.mode}")
+    print(f"    intent_summary: {decision.intent_summary or '(空)'}")
+    print(f"    constraints   : {list(decision.constraints) or '(空)'}")
+    print(f"    search_query  : {decision.search_query}")
+    print(f"    suggested     : {list(decision.suggested_replies) or '(空)'}")
+    if decision.degraded:
+        failures.append("决策层降级（真实调用失败）")
     else:
-        print("    人工检查      : search_query 应把「他」消解为体系结构方向，并保留本科生偏好")
+        print("    人工检查      : mode 应为 mentor_search，search_query 应把「他」消解为体系结构方向")
 
     # ------------------------------------------------------- 2) 重排（候选 = 种子导师）
     candidates = [Candidate(mentor_id=m.id, mentor=m) for m in SEED_MENTORS]
-    query = rewrite.search_query if not rewrite.degraded else message
+    query = decision.search_query if not decision.degraded else message
     print()
     print(f"[2] 重排（reranker.rerank，真实 DeepSeek 调用；候选 = {len(candidates)} 位种子导师）")
     started = time.perf_counter()
@@ -92,7 +94,7 @@ async def main() -> int:
         for item in failures:
             print(f"[FAIL] {item}")
         return 1
-    print("[OK] LLM 真实链路验证通过（总结 + 重排均为真实调用，未降级）")
+    print("[OK] LLM 真实链路验证通过（决策 + 重排均为真实调用，未降级）")
     return 0
 
 

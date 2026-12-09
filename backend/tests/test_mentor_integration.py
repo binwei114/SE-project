@@ -202,11 +202,21 @@ def test_chat_drops_a_reference_withdrawn_while_the_reply_is_generating(client, 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-            generation = '科研导师推荐助手' in payload['messages'][0]['content']
+            system = payload['messages'][0]['content']
+            generation = '科研导师推荐助手' in system
+            decision = '回复决策器' in system
             if generation:
                 started.set()
                 release.wait(5)
-            content = f'旧候选：{name}' if generation else 'not JSON'
+            if decision:
+                # #132：决策调用先于生成，必须返回合法决策 JSON（否则按服务失败 503）；
+                # 检索串用当前问题（导师名），保证只召回本条竞态导师
+                content = (
+                    '{"mode":"mentor_search","intent_summary":"找该导师",'
+                    f'"constraints":[],"search_query":"{name}"}}'
+                )
+            else:
+                content = f'旧候选：{name}' if generation else 'not JSON'
             body = json.dumps({'choices': [{'message': {'content': content}}]}).encode()
             self.send_response(200)
             self.send_header('Content-Length', str(len(body)))
@@ -234,7 +244,10 @@ def test_chat_drops_a_reference_withdrawn_while_the_reply_is_generating(client, 
         data = response.json()['data']
         assert data['references'] == []
         assert data['no_relevant_info'] is True
-        assert data['reply'] == '知识库中暂无相关信息'
+        # #132：引用被全部下架 → 无知识库依据，按无结果澄清引导回包
+        assert data['reply'].startswith('知识库中暂无相关信息')
+        assert data['answer_basis'] == 'clarification'
+        assert data['suggested_replies']
         db_ops.cleanup(client, data['session_id'])
     finally:
         release.set()
