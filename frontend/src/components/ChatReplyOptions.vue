@@ -6,9 +6,11 @@ const props = withDefaults(defineProps<{
   mode: 'single' | 'multiple'
   disabled?: boolean
   resetKey?: string | number
+  label?: string
 }>(), {
   disabled: false,
   resetKey: 0,
+  label: '请选择',
 })
 
 const emit = defineEmits<{
@@ -54,7 +56,7 @@ function confirm() {
     :disabled="disabled"
     :aria-describedby="hintId"
   >
-    <legend>请选择</legend>
+    <legend>{{ label }}</legend>
     <p :id="hintId" class="hint">{{ modeText }}</p>
     <label v-for="option in options" :key="option" class="choice">
       <input

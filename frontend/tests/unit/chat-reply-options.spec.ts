@@ -127,3 +127,42 @@ test('separate messages use separate radio groups', () => {
   expect(names).toHaveLength(2)
   expect(names[0]).not.toBe(names[1])
 })
+
+test('legend shows the default or caller-provided label', async () => {
+  mount({ options: ['甲'], mode: 'single' })
+  expect(root.querySelector('legend')?.textContent?.trim()).toBe('请选择')
+
+  app?.unmount()
+  mount({ options: ['甲'], mode: 'single', label: '你可以继续询问' })
+  expect(root.querySelector('legend')?.textContent?.trim()).toBe('你可以继续询问')
+})
+
+test('disabled blocks confirm without emitting and empty options render nothing', async () => {
+  const state = { options: ['甲', '乙'], mode: 'single' as const, disabled: false, resetKey: 0 }
+  app = createApp({
+    components: { ChatReplyOptions },
+    data: () => ({ state }),
+    methods: {
+      onConfirm(selected: string[]) { confirmed.push(selected) },
+    },
+    template: '<ChatReplyOptions v-bind="state" @confirm="onConfirm" />',
+  })
+  const vm = app.mount(root) as unknown as { state: typeof state }
+  input('甲').click()
+  await nextTick()
+  vm.state.disabled = true
+  await nextTick()
+  expect(button('确定').disabled).toBe(true)
+  button('确定').click()
+  await nextTick()
+  expect(confirmed).toEqual([])
+  expect(input('甲').checked).toBe(true)
+  vm.state.disabled = false
+  await nextTick()
+  button('确定').click()
+  expect(confirmed).toEqual([['甲']])
+
+  app?.unmount()
+  mount({ options: [], mode: 'single' })
+  expect(root.querySelector('fieldset')).toBeNull()
+})
