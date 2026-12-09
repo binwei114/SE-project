@@ -456,12 +456,18 @@ async def _generate_reply(
             reply, extra = await _generate_short_reply(
                 message, context, decision, knowledge_gap=True
             )
+            # 固定文案属于澄清引导：与 SSE 同场景保持同一 answer_basis 与建议
+            fallback = "general" in extra
             return ReplyOutcome(
                 reply=reply,
                 references=[],
-                answer_basis="general",
+                answer_basis="clarification" if fallback else "general",
                 no_relevant_info=True,
-                suggested_replies=list(decision.suggested_replies),
+                suggested_replies=(
+                    list(NO_RESULT_SUGGESTED_REPLIES)
+                    if fallback
+                    else list(decision.suggested_replies)
+                ),
                 extra_degraded=extra,
             )
         return ReplyOutcome(
@@ -599,8 +605,16 @@ async def chat(
             if len(current) != len(references):
                 references = current
                 outcome.no_relevant_info = not references
-                outcome.reply = MockGenerator().generate(message, [visible_by_id[ref.mentor_id] for ref in references])
-                outcome.answer_basis = _answer_basis_for_search_reply(outcome.reply)
+                if references:
+                    outcome.reply = MockGenerator().generate(
+                        message, [visible_by_id[ref.mentor_id] for ref in references]
+                    )
+                    outcome.answer_basis = _answer_basis_for_search_reply(outcome.reply)
+                else:
+                    # 引用被全部下架：无知识库依据，按无结果澄清引导回包
+                    outcome.reply = NO_RESULT_REPLY
+                    outcome.answer_basis = "clarification"
+                    outcome.suggested_replies = list(NO_RESULT_SUGGESTED_REPLIES)
                 degraded.append('visibility')
 
         # ⑪ 提交点 C：assistant 回答与引用一并落库（无知识库依据时 citations 为空数组）

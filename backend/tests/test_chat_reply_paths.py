@@ -371,3 +371,93 @@ def test_json_and_stream_field_parity(user_client, db_ops, no_embedding, monkeyp
     assert json_data["suggested_replies"] == done["suggested_replies"] == suggested
     assert json_data["no_relevant_info"] == done["no_relevant_info"] is False
     db_ops.cleanup(user_client, json_data["session_id"], done["session_id"])
+
+
+# ---------------------------------------------------------------- 协议一致性回归
+
+
+def test_json_visibility_all_removed_is_clarification(
+    user_client, db_ops, no_embedding, monkeypatch
+):
+    """生成后引用被全部下架：无知识库依据，answer_basis 必须与空引用一致。"""
+    from types import SimpleNamespace
+
+    from app.services.reranker import Candidate, RerankedPick
+
+    monkeypatch.setattr(llm_service, "llm_configured", lambda: False)
+    mentor = SimpleNamespace(
+        name="虚构下架导师",
+        title="教授",
+        college="测试学院",
+        major="测试专业",
+        research_directions=["人工智能"],
+        topics=[],
+        description="",
+    )
+    retrieval = chat_module.RagRetrieval(
+        search_query="人工智能",
+        by_id={987654321: Candidate(mentor_id=987654321, mentor=mentor)},
+        chosen=[
+            RerankedPick(
+                mentor_id=987654321,
+                reason="研究方向命中",
+                matched_fields=("research_directions",),
+            )
+        ],
+        references=[
+            chat_module.Reference(
+                mentor_id=987654321,
+                mentor_name="虚构下架导师",
+                field="research_directions",
+                snippet="研究方向：人工智能",
+                url="/mentors/987654321",
+                reason="研究方向命中",
+            )
+        ],
+        degraded=[],
+        candidates=1,
+        metrics={},
+    )
+
+    async def fake_retrieve(_session, _search_query):
+        return retrieval
+
+    monkeypatch.setattr(chat_module, "_retrieve", fake_retrieve)
+
+    data = _post_chat(user_client, "人工智能方向有哪些导师")
+
+    assert data["references"] == []
+    assert data["no_relevant_info"] is True
+    assert data["answer_basis"] == "clarification"
+    assert data["suggested_replies"]
+    db_ops.cleanup(user_client, data["session_id"])
+
+
+def test_knowledge_gap_fallback_basis_parity(
+    user_client, db_ops, no_embedding, monkeypatch
+):
+    """检索无结果且通用生成失败：JSON 与 SSE 的 answer_basis / 建议必须一致。"""
+    _patch_retrieval(monkeypatch, None)
+
+    async def fake_chat(messages, **_kwargs):
+        if DECISION_MARKER in messages[0]["content"]:
+            return _decision_json("mentor_search", "不存在的方向")
+        raise llm_service.LLMError("生成失败（测试注入）")
+
+    async def broken_stream(_messages):
+        raise llm_service.LLMError("生成失败（测试注入）")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(llm_service, "llm_configured", lambda: True)
+    monkeypatch.setattr(llm_service, "chat_completion", fake_chat)
+    monkeypatch.setattr(llm_service, "stream_chat_completion", broken_stream)
+
+    json_data = _post_chat(user_client, "不存在的方向有哪些导师")
+    done = _post_stream_events(user_client, "不存在的方向有哪些导师")[-1][1]
+
+    assert json_data["no_relevant_info"] is True
+    assert done["no_relevant_info"] is True
+    assert json_data["answer_basis"] == done["answer_basis"] == "clarification"
+    assert json_data["suggested_replies"] == done["suggested_replies"]
+    assert json_data["suggested_replies"]
+    db_ops.cleanup(user_client, json_data["session_id"], done["session_id"])

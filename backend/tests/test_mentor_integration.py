@@ -244,7 +244,10 @@ def test_chat_drops_a_reference_withdrawn_while_the_reply_is_generating(client, 
         data = response.json()['data']
         assert data['references'] == []
         assert data['no_relevant_info'] is True
-        assert data['reply'] == '知识库中暂无相关信息'
+        # #132：引用被全部下架 → 无知识库依据，按无结果澄清引导回包
+        assert data['reply'].startswith('知识库中暂无相关信息')
+        assert data['answer_basis'] == 'clarification'
+        assert data['suggested_replies']
         db_ops.cleanup(client, data['session_id'])
     finally:
         release.set()
