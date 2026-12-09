@@ -1,6 +1,7 @@
 # 前端架构说明
 
-> 当前版本：v0.11（2026-12-02，P4-06 / #104 与 P4-08 / #103：注册 `/compare`、`/my-submissions`，详情页收藏，提交表单复用于驳回重提；回跳白名单增加这两条受保护路由；合并 main 后升版）
+> 当前版本：v0.12（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，单选/多选确认后才发出所选文字；收藏对比入口仍用现有 `/compare`。会话接入由 #130 主负责人继续完成）
+> 版本：v0.11（2026-12-02，P4-06 / #104 与 P4-08 / #103：注册 `/compare`、`/my-submissions`，详情页收藏，提交表单复用于驳回重提；回跳白名单增加这两条受保护路由；合并 main 后升版）
 > 版本：v0.10（2026-12-02，P4-11 / #106，待评审），增加历史会话列表、分页、消息恢复、续聊及身份隔离。
 > 版本：v0.9（2026-12-01，P4-04 / #101：§1 数据格式改 SSE；§2 页面表与 §2.1 补流式；§2.2 重写为流式对话行为并新增 §2.2.1 消息状态、§2.2.2 请求取消与会话隔离、§2.2.3 流式模块职责；§3 目录增 `api/stream`；§4 增受保护流式请求；§5.1 流式专项验证；合并 main 后升版）
 > 版本：v0.8（2026-11-30：P4-09 最小管理员审核后台——§2 页面表与 §2.1 状态表新增 `/admin/review`、新增 §2.7 管理员审核后台行为、§3 目录增 `api/review.ts` / `auth/useAdminReviewToken.ts` / `views/AdminReviewView.vue`、§4 接口约定与 §5 测试基线更新；依据 Issue #105，合并 main 后升版）
@@ -228,6 +229,12 @@
 | src/components/ChatWindow.vue | 历史恢复入口、加载及错误反馈 |
 | src/components/ChatComposer.vue | 历史恢复期间的独立输入禁用状态 |
 
+### 2.9 对话选项组件（P4-12-C 的可独立部分）
+
+`ChatReplyOptions.vue` 只负责一组选项的选择和确认，不发送消息。调用方传入 `options`、`mode`（`single` 或 `multiple`）、`disabled` 和 `resetKey`。确认时按选项展示顺序发出已选文字；零选择时不能确定。单选提供“清空选择”。`disabled` 只禁止操作，不清空已选内容。选项内容、模式或 `resetKey` 变化时清空选择。组件使用 fieldset、legend 和原生单选/复选框，不放进会自动提交的表单。不同实例使用不同单选组名称。
+
+欢迎消息、历史恢复、发送接受信号和页面接入仍由 #130 的会话层完成。收藏和对比继续使用已经注册的 `/compare`，对话侧栏、探索侧栏和顶栏都有入口。
+
 ## 3. 目录结构
 
 ```text
@@ -236,7 +243,7 @@ frontend/
 │   ├── api/          # 接口封装（对齐 docs/spec/api.md，含 review.ts 审核接口、stream/ 流式解析与协议）
 │   ├── auth/         # 统一认证层：useAuth.ts 状态机与轮次、useAdminReviewToken.ts 管理员内存凭证、index.ts 四接口调用、email.ts 规范化/掩码、returnTo.ts 统一回跳、protectedRequest.ts 受保护请求、authMutationLock.ts/authSyncChannel.ts/authSyncLifecycle.ts 跨标签协调、useAuthNavigation.ts 导航
 │   ├── views/        # ChatView、HelloView、SubmitView、AdminReviewView、LoginView、AuthUnavailableView 等
-│   ├── components/   # ChatWindow、ChatMessage、ChatComposer 等
+│   ├── components/   # ChatWindow、ChatMessage、ChatComposer、ChatReplyOptions 等
 │   ├── router/       # 路由（index.ts 注册全局守卫；authGuard.ts 守卫判断）
 │   ├── stores/       # Pinia 状态（本期可先不引入复杂 store）
 │   └── App.vue
