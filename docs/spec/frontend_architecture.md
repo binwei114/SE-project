@@ -1,6 +1,7 @@
 # 前端架构说明
 
-> 当前版本：v0.14（2026-12-08，#132；2026-12-09 评审）：增加回复依据、资料不足状态、通用回答与澄清展示、建议问题确认提交及历史兼容。
+> 当前版本：v0.15（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，单选/多选确认后才发出所选文字，可选 `label` 作为 legend；收藏对比入口仍用现有 `/compare`。会话接入由 #130 主负责人继续完成）
+> 版本：v0.14（2026-12-08，#132；2026-12-09 评审）：增加回复依据、资料不足状态、通用回答与澄清展示、建议问题确认提交及历史兼容。
 > 版本：v0.13（2026-12-08，#131 第二部分；2026-12-09 评审）：对话侧栏分组与历史区独立滚动、短视口紧凑布局、移动端抽屉焦点管理。
 > 版本：v0.12（2026-12-07，#131 第一部分；2026-12-09 评审与真实联调通过）：统一会话标题规则，兼容历史接口 title 字段，分离标题与末条消息预览。
 > 版本：v0.11（2026-12-02，P4-06 / #104 与 P4-08 / #103：注册 `/compare`、`/my-submissions`，详情页收藏，提交表单复用于驳回重提；回跳白名单增加这两条受保护路由；合并 main 后升版）
@@ -314,6 +315,12 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 - `@media (max-width: 860px)` 为抽屉布局：关闭态 `visibility: hidden`，移出键盘顺序；打开态恢复可见。打开时聚焦“新对话”按钮，关闭（含点击遮罩）时焦点回到菜单按钮，均使用 `preventScroll`；菜单按钮带 `aria-expanded`。
 - 已知限制：未实现 Esc 关闭与焦点陷阱，抽屉打开时 Tab 仍可进入页面主体；更极端高度（低于 320px）未纳入断言。
 
+### 2.10 对话选项组件（P4-12-C 的可独立部分）
+
+`ChatReplyOptions.vue` 只负责一组选项的选择和确认，不发送消息。调用方传入 `options`、`mode`（`single` 或 `multiple`）、`disabled`、`resetKey` 和可选的 `label`。`label` 作为 legend 显示，默认“请选择”，调用方应传一句短标签（如“你可以继续询问”），不要传整段回答。确认时按选项展示顺序发出已选文字；零选择时不能确定。单选提供“清空选择”。`disabled` 只禁止操作，不清空已选内容。选项内容、模式或 `resetKey` 变化时清空选择。组件使用 fieldset、legend 和原生单选/复选框，不放进会自动提交的表单。不同实例使用不同单选组名称。
+
+欢迎消息、历史恢复、发送接受信号和页面接入仍由 #130 的会话层完成。收藏和对比继续使用已经注册的 `/compare`，对话侧栏、探索侧栏和顶栏都有入口。
+
 ## 3. 目录结构
 
 ```text
@@ -322,7 +329,7 @@ frontend/
 │   ├── api/          # 接口封装（对齐 docs/spec/api.md，含 review.ts 审核接口、stream/ 流式解析与协议）
 │   ├── auth/         # 统一认证层：useAuth.ts 状态机与轮次、useAdminReviewToken.ts 管理员内存凭证、index.ts 四接口调用、email.ts 规范化/掩码、returnTo.ts 统一回跳、protectedRequest.ts 受保护请求、authMutationLock.ts/authSyncChannel.ts/authSyncLifecycle.ts 跨标签协调、useAuthNavigation.ts 导航
 │   ├── views/        # ChatView、HelloView、SubmitView、AdminReviewView、LoginView、AuthUnavailableView 等
-│   ├── components/   # ChatWindow、ChatMessage、ChatComposer 等
+│   ├── components/   # ChatWindow、ChatMessage、ChatComposer、ChatReplyOptions 等
 │   ├── router/       # 路由（index.ts 注册全局守卫；authGuard.ts 守卫判断）
 │   ├── stores/       # Pinia 状态（本期可先不引入复杂 store）
 │   └── App.vue
