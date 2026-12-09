@@ -21,12 +21,18 @@ import pytest
 
 from app.core.config import settings
 from app.models.mentor import Mentor
-from app.routers.chat import _build_snippet, _pick_reference_field, _run_rag
+from app.routers.chat import (
+    _build_snippet,
+    _generate_reply,
+    _pick_reference_field,
+    _retrieve,
+)
 from app.services import llm as llm_module
 from app.services.conversation import ContextMessage
 from app.services.embedding import reset_embedding_provider
+from app.services.generator import NO_RESULT_REPLY
 from app.services.llm import LLMError, parse_json_payload
-from app.services.query_rewriter import summarize
+from app.services.reply_decision import decide
 from app.services.reranker import Candidate, rerank
 from app.services.retriever import KeywordRetriever
 from app.data.seed_data import SEED_MENTORS
@@ -154,62 +160,72 @@ def test_chat_completion_payload_uses_configured_limits(monkeypatch):
 # --------------------------------------------------------------------------- query_rewriter
 
 
-def test_rewrite_not_configured_degrades_to_message(monkeypatch):
+def test_decision_not_configured_degrades_to_mentor_search(monkeypatch):
+    """LLM 未配置：降级为 mentor_search + 原始 message（#132 冻结降级）。"""
     _clear_llm(monkeypatch)
-    result = asyncio.run(summarize([], "我想做体系结构方向的研究"))
+    result = asyncio.run(decide("我想做体系结构方向的研究"))
     assert result.degraded is True
+    assert result.mode == "mentor_search"
     assert result.search_query == "我想做体系结构方向的研究"
 
 
-def test_rewrite_llm_ok(monkeypatch):
+def test_decision_llm_ok(monkeypatch):
     _config_llm(monkeypatch)
 
     async def fake_chat(messages, **kwargs):
         return (
-            '{"intent_summary": "体系结构方向", '
+            '{"mode": "mentor_search", '
+            '"intent_summary": "体系结构方向", '
             '"constraints": ["硬件加速"], '
-            '"search_query": "计算机体系结构 硬件加速"}'
+            '"search_query": "计算机体系结构 硬件加速", '
+            '"suggested_replies": ["  ", "还有哪些方向", "还有哪些方向", 42]}'
         )
 
     monkeypatch.setattr(llm_module, "chat_completion", fake_chat)
-    result = asyncio.run(summarize([], "我想做体系结构方向的研究"))
+    result = asyncio.run(decide("我想做体系结构方向的研究"))
     assert result.degraded is False
+    assert result.mode == "mentor_search"
     assert result.search_query == "计算机体系结构 硬件加速"
     assert result.intent_summary == "体系结构方向"
     assert result.constraints == ("硬件加速",)
+    # 建议问题归一：过滤空白、去重、非字符串剔除（#132 §1 字段规则）
+    assert result.suggested_replies == ("还有哪些方向",)
 
 
-def test_rewrite_llm_invalid_json_degrades(monkeypatch):
+def test_decision_llm_invalid_json_raises(monkeypatch):
+    """#132：决策输出不合法 → 抛错按服务失败处理，不再降级为原始 message。"""
     _config_llm(monkeypatch)
 
     async def fake_chat(messages, **kwargs):
         return "抱歉我不知道怎么输出 JSON"
 
     monkeypatch.setattr(llm_module, "chat_completion", fake_chat)
-    result = asyncio.run(summarize([], "原问题"))
-    assert result.degraded is True
-    assert result.search_query == "原问题"
+    from app.services.reply_decision import ReplyDecisionError
+
+    with pytest.raises(ReplyDecisionError):
+        asyncio.run(decide("原问题"))
 
 
-def test_rewrite_llm_raises_degrades(monkeypatch):
+def test_decision_llm_raises_error(monkeypatch):
     _config_llm(monkeypatch)
 
     async def fake_chat(messages, **kwargs):
         raise LLMError("网络超时")
 
     monkeypatch.setattr(llm_module, "chat_completion", fake_chat)
-    result = asyncio.run(summarize([], "原问题"))
-    assert result.degraded is True
-    assert result.search_query == "原问题"
+    from app.services.reply_decision import ReplyDecisionError
+
+    with pytest.raises(ReplyDecisionError):
+        asyncio.run(decide("原问题"))
 
 
-def test_rewrite_prompt_contains_history_and_citations(monkeypatch):
+def test_decision_prompt_contains_history_and_citations(monkeypatch):
     _config_llm(monkeypatch)
     captured = {}
 
     async def fake_chat(messages, **kwargs):
         captured["content"] = messages[-1]["content"]
-        return '{"intent_summary": "s", "constraints": [], "search_query": "体系结构 本科生"}'
+        return '{"mode": "mentor_search", "intent_summary": "s", "constraints": [], "search_query": "体系结构 本科生"}'
 
     monkeypatch.setattr(llm_module, "chat_completion", fake_chat)
     context = [
@@ -220,7 +236,7 @@ def test_rewrite_prompt_contains_history_and_citations(monkeypatch):
             citations=[{"mentor_id": 12, "mentor_name": "秦朗"}],
         ),
     ]
-    asyncio.run(summarize(context, "他的课题是什么？"))
+    asyncio.run(decide("他的课题是什么？", context))
     content = captured["content"]
     assert "我想做体系结构方向的研究" in content
     assert "秦朗" in content          # 历史引用进入上下文（兴趣累积）
@@ -423,20 +439,25 @@ def _fake_mentors():
 
 
 def _run(message, context=None):
-    return asyncio.run(_run_rag(_FakeSession(_fake_mentors()), context or [], message))
+    """组合新编排（#132）：决策 → 检索 → 三路径生成，返回 ReplyOutcome。"""
+    decision = asyncio.run(decide(message, context or []))
+    retrieval = asyncio.run(
+        _retrieve(_FakeSession(_fake_mentors()), decision.search_query)
+    )
+    return asyncio.run(_generate_reply(message, context or [], decision, retrieval))
 
 
-def test_run_rag_full_degraded_chain(monkeypatch):
-    """无 LLM / 无 embedding：关键词检索 → 模板理由 → Mock 生成，结构不变。"""
+def test_run_full_degraded_chain(monkeypatch):
+    """无 LLM / 无 embedding：决策降级 → 关键词检索 → 模板理由 → Mock 生成。"""
     _clear_llm(monkeypatch)
     monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "none")
-    reply, references, no_info, degraded = _run("我想做体系结构方向的研究")
+    outcome = _run("我想做体系结构方向的研究")
 
-    assert no_info is False
-    assert [ref.mentor_id for ref in references] == [12, 13]  # pending 99 被复核剔除
-    assert degraded == ["rewrite", "vector", "rerank", "generate"]
-    assert reply.startswith("针对您的问题")
-    for ref in references:
+    assert outcome.no_relevant_info is False
+    assert [ref.mentor_id for ref in outcome.references] == [12, 13]  # pending 99 被复核剔除
+    assert outcome.answer_basis == "knowledge_base"
+    assert outcome.reply.startswith("针对您的问题")
+    for ref in outcome.references:
         assert ref.url == f"/mentors/{ref.mentor_id}"
         assert ref.reason
         assert ref.snippet and len(ref.snippet) <= 200
@@ -444,27 +465,29 @@ def test_run_rag_full_degraded_chain(monkeypatch):
         assert ref.mentor_name in {"秦朗", "季远"}
 
 
-def test_run_rag_no_result_returns_frozen_reply(monkeypatch):
+def test_run_no_result_returns_frozen_reply(monkeypatch):
     _clear_llm(monkeypatch)
     monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "none")
-    reply, references, no_info, degraded = _run("食堂晚饭吃什么")
+    outcome = _run("食堂晚饭吃什么")
 
-    assert reply == "知识库中暂无相关信息"
-    assert references == []
-    assert no_info is True
-    assert "rerank" not in degraded   # 候选为空跳过重排（§5：非重排降级）
-    assert "rewrite" in degraded and "vector" in degraded
+    assert outcome.reply == NO_RESULT_REPLY
+    assert outcome.references == []
+    assert outcome.no_relevant_info is True
+    assert outcome.answer_basis == "clarification"   # 无 LLM：固定澄清引导
+    assert outcome.suggested_replies                  # 建议问题非空
+    # 决策与检索降级标记由 chat 编排层拼装；此处只验证生成本身不产生额外标记
+    assert outcome.extra_degraded == ["general"]
 
 
-def test_run_rag_non_approved_never_referenced(monkeypatch):
+def test_run_non_approved_never_referenced(monkeypatch):
     _clear_llm(monkeypatch)
     monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "none")
-    _, references, _, _ = _run("体系结构")
-    assert 99 not in [ref.mentor_id for ref in references]
+    outcome = _run("体系结构")
+    assert 99 not in [ref.mentor_id for ref in outcome.references]
 
 
-def test_run_rag_llm_rewrite_and_rerank(monkeypatch):
-    """LLM 可用：总结与重排走真实调用路径（mock 网络），生成走 stub。"""
+def test_run_llm_decision_and_rerank(monkeypatch):
+    """LLM 可用：决策与重排走真实调用路径（mock 网络），生成走 stub。"""
     _config_llm(monkeypatch)
     monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "none")
 
@@ -476,8 +499,8 @@ def test_run_rag_llm_rewrite_and_rerank(monkeypatch):
                 '"matched_fields": ["research_directions"]}]'
             )
         return (
-            '{"intent_summary": "体系结构方向", "constraints": [], '
-            '"search_query": "计算机体系结构 硬件加速"}'
+            '{"mode": "mentor_search", "intent_summary": "体系结构方向", '
+            '"constraints": [], "search_query": "计算机体系结构 硬件加速"}'
         )
 
     monkeypatch.setattr(llm_module, "chat_completion", fake_chat)
@@ -486,15 +509,14 @@ def test_run_rag_llm_rewrite_and_rerank(monkeypatch):
         def __init__(self, *_args, **_kwargs):
             pass
 
-        def generate(self, query, references):
+        def generate(self, query, references, history=""):
             return f"LLM 回答（{len(references)} 条出处）"
 
     monkeypatch.setattr("app.routers.chat.LLMGenerator", _StubGenerator)
 
-    reply, references, no_info, degraded = _run("我想做体系结构方向的研究")
-    assert no_info is False
-    assert [ref.mentor_id for ref in references] == [13]
-    assert "rewrite" not in degraded
-    assert "rerank" not in degraded
-    assert "generate" not in degraded
-    assert reply == "LLM 回答（1 条出处）"
+    outcome = _run("我想做体系结构方向的研究")
+    assert outcome.no_relevant_info is False
+    assert [ref.mentor_id for ref in outcome.references] == [13]
+    assert outcome.answer_basis == "knowledge_base"
+    assert outcome.extra_degraded == []
+    assert outcome.reply == "LLM 回答（1 条出处）"
