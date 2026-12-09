@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -30,6 +31,8 @@ logger = logging.getLogger(__name__)
 
 # 列表项 `last_message` 预览长度上限（`api.md` §3.1）
 HISTORY_PREVIEW_CHARS = 100
+# 列表项 `title` 的码点截断长度（`api.md` §3.1.1）
+HISTORY_TITLE_MAX_CHARS = 30
 
 
 @dataclass(frozen=True)
@@ -69,10 +72,11 @@ class SessionInfo:
 
 @dataclass(frozen=True)
 class SessionSummary(SessionInfo):
-    """会话列表项：元数据 + 消息条数 + 最后一条消息预览。"""
+    """会话列表项：元数据 + 消息条数 + 标题 + 最后一条消息预览。"""
 
     message_count: int
     last_message: str
+    title: str
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,37 @@ class HistoryMessage:
 def _preview(content: Optional[str]) -> str:
     """最后一条消息预览：去首尾空白后截断至 `HISTORY_PREVIEW_CHARS` 字。"""
     return (content or "").strip()[:HISTORY_PREVIEW_CHARS]
+
+
+def _normalize_title_source(content: Optional[str]) -> str:
+    """标题来源归一化：去首尾空白，并把连续空白（含换行、制表符）整理为一个空格。"""
+    return " ".join((content or "").split())
+
+
+def _is_title_meaningful(text_value: str) -> bool:
+    """整理后是否至少含一个 Unicode 字母、数字或 CJK 字符。
+
+    按 Unicode 类别判断：`L*`（字母，CJK 属 `Lo`）与 `N*`（数字）算有效；
+    纯标点（`P*`）、纯空白、纯符号/emoji（如 `So`）不算有效首问。
+    """
+    return any(unicodedata.category(char)[0] in ("L", "N") for char in text_value)
+
+
+def build_session_title(contents: Iterable[Optional[str]]) -> str:
+    """按消息 `id` 升序的首条有效用户消息生成会话标题（`api.md` §3.1.1）。
+
+    - 先做空白归一化；纯标点、纯空白、纯符号/emoji 的消息跳过，继续看下一条；
+    - 有效消息按 Unicode 码点截断至 `HISTORY_TITLE_MAX_CHARS`，超出追加 `…`；
+    - 没有任何有效用户消息 → 空字符串。
+    """
+    for content in contents:
+        normalized = _normalize_title_source(content)
+        if not _is_title_meaningful(normalized):
+            continue
+        if len(normalized) > HISTORY_TITLE_MAX_CHARS:
+            return normalized[:HISTORY_TITLE_MAX_CHARS] + "…"
+        return normalized
+    return ""
 
 
 def _ttl_interval() -> Any:
@@ -275,6 +310,20 @@ async def list_sessions(
             )
         ).all()
     }
+    # 标题：一次查询取回当前页所有用户消息（按 id 升序），在应用层分组后
+    # 取每个会话的首条有效用户消息；不得逐会话查询（`api.md` §3.1.1）。
+    user_contents: Dict[UUID, List[str]] = {sid: [] for sid in session_ids}
+    for sid, content in (
+        await session.execute(
+            select(Message.session_id, Message.content)
+            .where(Message.session_id.in_(session_ids), Message.role == "user")
+            .order_by(Message.session_id, Message.id.asc())
+        )
+    ).all():
+        user_contents[sid].append(content)
+    titles: Dict[UUID, str] = {
+        sid: build_session_title(contents) for sid, contents in user_contents.items()
+    }
 
     return [
         SessionSummary(
@@ -284,6 +333,7 @@ async def list_sessions(
             expires_at=row.expires_at,
             message_count=counts.get(row.session_id, 0),
             last_message=previews.get(row.session_id, ""),
+            title=titles.get(row.session_id, ""),
         )
         for row in rows
     ], total
@@ -463,6 +513,7 @@ __all__ = [
     "SessionInfo",
     "SessionSummary",
     "HISTORY_PREVIEW_CHARS",
+    "HISTORY_TITLE_MAX_CHARS",
     "create_session",
     "touch_session",
     "append_message",
@@ -474,4 +525,5 @@ __all__ = [
     "truncate_context",
     "to_llm_messages",
     "describe",
+    "build_session_title",
 ]
