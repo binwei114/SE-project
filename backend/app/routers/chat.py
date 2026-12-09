@@ -941,6 +941,8 @@ async def list_chat_sessions(
 
     - 鉴权：需有效登录（401）；只返回本人且 `expires_at > now()` 的会话；
     - 排序：最近活动倒序，`session_id` 兜底保证稳定；`page`/`page_size` 分页；
+    - `title`：首条有效用户消息按码点截断至 30 字，无有效首问为空字符串；
+      `last_message` 仍是最后一条消息预览，两者相互独立；
     - **只读**：不续期、不更新 `last_active_at` / `expires_at`；
     - 数据库不可用 → 503 信封。
     """
@@ -962,6 +964,7 @@ async def list_chat_sessions(
                     "last_active_at": _isoformat(row.last_active_at),
                     "expires_at": _isoformat(row.expires_at),
                     "message_count": row.message_count,
+                    "title": row.title,
                     "last_message": row.last_message,
                 }
                 for row in rows

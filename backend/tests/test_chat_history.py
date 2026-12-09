@@ -196,11 +196,14 @@ def test_list_pagination_and_item_fields(client, auth_env, db_ops):
         "last_active_at",
         "expires_at",
         "message_count",
+        "title",
         "last_message",
     }
     assert item["message_count"] == 2
+    assert item["title"] == "第一个问题"
     assert item["last_message"] == "长" * 100  # 截断至 100 字
     assert page1["items"][1]["message_count"] == 1
+    assert page1["items"][1]["title"] == "第二个问题"
     assert page1["items"][1]["last_message"] == "第二个问题"
     assert item["created_at"].endswith("Z") and item["expires_at"].endswith("Z")
 
@@ -224,6 +227,165 @@ def test_list_excludes_expired_and_other_users_sessions(client, auth_env, db_ops
     assert [item["session_id"] for item in body["items"]] == [str(mine)]
 
     db_ops.cleanup(client, mine, expired, other)
+
+
+# --------------------------------------------------------------------------- 列表标题
+
+
+def test_list_title_uses_first_valid_user_message(client, auth_env, db_ops):
+    """标题取首条有效用户消息：纯空白/标点/emoji 跳过，连续空白归一化。"""
+    uid = login_as(client, "p131-title-first")
+    first = _call(client, _create_session, uid, last_active_seconds_ago=10)
+    second = _call(client, _create_session, uid, last_active_seconds_ago=20)
+    _call(
+        client,
+        _insert_messages,
+        first,
+        [
+            ("user", "   \n\t  ", []),
+            ("user", "？？？", []),
+            ("user", "👋👋", []),
+            ("assistant", "请再具体一些", []),
+            ("user", " 我想做\n\n体系结构\t方向  ", []),
+            ("assistant", "好的", []),
+        ],
+    )
+    _call(client, _insert_messages, second, [("user", "你好 👋", [])])
+
+    items = {
+        item["session_id"]: item for item in get_list(client).json()["data"]["items"]
+    }
+    assert items[str(first)]["title"] == "我想做 体系结构 方向"
+    assert items[str(second)]["title"] == "你好 👋"
+
+    db_ops.cleanup(client, first, second)
+
+
+def test_list_title_empty_without_valid_user_message(client, auth_env, db_ops):
+    """没有有效用户消息（纯标点/纯 emoji/无消息）→ 空字符串。"""
+    uid = login_as(client, "p131-title-empty")
+    punctuation = _call(client, _create_session, uid, last_active_seconds_ago=10)
+    no_messages = _call(client, _create_session, uid, last_active_seconds_ago=20)
+    _call(
+        client,
+        _insert_messages,
+        punctuation,
+        [("user", "！？。", []), ("assistant", "？", []), ("user", "🎉🎉🎉", [])],
+    )
+
+    data = get_list(client).json()["data"]
+    items = {item["session_id"]: item for item in data["items"]}
+    assert data["total"] == 2
+    assert items[str(punctuation)]["title"] == ""
+    assert items[str(no_messages)]["title"] == ""
+
+    db_ops.cleanup(client, punctuation, no_messages)
+
+
+def test_list_title_truncates_by_code_point(client, auth_env, db_ops):
+    """码点截断：恰好 30 不加省略号，超出追加 `…`；中文/emoji 不产生非法字符。"""
+    uid = login_as(client, "p131-title-cut")
+    exact = _call(client, _create_session, uid, last_active_seconds_ago=10)
+    longer = _call(client, _create_session, uid, last_active_seconds_ago=20)
+    emoji_plain = _call(client, _create_session, uid, last_active_seconds_ago=30)
+    emoji_zwj = _call(client, _create_session, uid, last_active_seconds_ago=40)
+    _call(client, _insert_messages, exact, [("user", "中" * 30, [])])
+    _call(client, _insert_messages, longer, [("user", "中" * 31, [])])
+    # 纯 emoji 属无效首问，这里带一个有效字符以触发截断
+    _call(client, _insert_messages, emoji_plain, [("user", "中" + "👍" * 35, [])])
+    # ZWJ 序列（👩‍💻 为 3 个码点）：可能被按码点截断，但不崩溃、不产生非法字符
+    _call(client, _insert_messages, emoji_zwj, [("user", "中" + "👩‍💻" * 20, [])])
+
+    response = get_list(client, page_size=100)
+    assert response.status_code == 200
+    items = {item["session_id"]: item for item in response.json()["data"]["items"]}
+    assert items[str(exact)]["title"] == "中" * 30
+    assert items[str(longer)]["title"] == "中" * 30 + "…"
+    assert items[str(emoji_plain)]["title"] == ("中" + "👍" * 35)[:30] + "…"
+    zwj_title = items[str(emoji_zwj)]["title"]
+    assert zwj_title.endswith("…") and len(zwj_title) == 31
+    assert zwj_title == "中" + "👩‍💻" * 9 + "👩\u200d" + "…"
+
+    db_ops.cleanup(client, exact, longer, emoji_plain, emoji_zwj)
+
+
+def test_list_titles_are_fetched_in_batch(client, auth_env, db_ops):
+    """标题批量取得：会话数增加不增加 `messages` 查询次数（禁止逐会话查询）。"""
+    from sqlalchemy import event
+
+    from app.db.session import get_engine
+
+    uid = login_as(client, "p131-title-batch")
+    session_ids = [
+        _call(client, _create_session, uid, last_active_seconds_ago=index + 1)
+        for index in range(5)
+    ]
+    for index, sid in enumerate(session_ids):
+        _call(
+            client,
+            _insert_messages,
+            sid,
+            [
+                ("user", "？？", []),
+                ("user", f"有效问题 {index}", []),
+                ("assistant", "回答", []),
+            ],
+        )
+
+    statements: List[str] = []
+
+    def _record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    engine = get_engine().sync_engine
+    event.listen(engine, "before_cursor_execute", _record)
+    try:
+        data = get_list(client, page_size=100).json()["data"]
+    finally:
+        event.remove(engine, "before_cursor_execute", _record)
+
+    assert data["total"] == 5
+    assert {item["title"] for item in data["items"]} == {
+        f"有效问题 {index}" for index in range(5)
+    }
+    # 消息条数 / 预览 / 标题各至多一次；逐会话查询会随会话数增长
+    message_queries = [sql for sql in statements if "FROM messages" in sql]
+    assert len(message_queries) <= 3
+
+    db_ops.cleanup(client, *session_ids)
+
+
+def test_list_item_keeps_legacy_fields_when_title_added(client, auth_env, db_ops):
+    """新增 `title` 不改旧字段：旧客户端忽略 title 即可，预览仍是最后一条消息。"""
+    uid = login_as(client, "p131-title-compat")
+    sid = _call(client, _create_session, uid)
+    _call(
+        client,
+        _insert_messages,
+        sid,
+        [
+            ("user", "第一个问题", []),
+            ("assistant", "第一个回答", []),
+            ("user", "第二个问题", []),
+            ("assistant", "最后一个回答", []),
+        ],
+    )
+
+    item = get_list(client).json()["data"]["items"][0]
+    assert {
+        "session_id",
+        "created_at",
+        "last_active_at",
+        "expires_at",
+        "message_count",
+        "last_message",
+    } <= set(item)
+    assert item["message_count"] == 4
+    assert item["last_message"] == "最后一个回答"  # 预览语义不变
+    assert item["title"] == "第一个问题"  # 标题与预览分离
+    assert "citations" not in item
+
+    db_ops.cleanup(client, sid)
 
 
 def test_list_and_detail_reject_foreign_and_anonymous(client, auth_env, db_ops):
