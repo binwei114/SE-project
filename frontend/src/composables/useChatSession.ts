@@ -6,6 +6,11 @@ import { requestChatStream, type ChatReference } from '../api/chat'
 import { ApiError } from '../api/request'
 import { researchDirections } from '../data/mentorSubmission'
 import { sessionTitleFromMessages } from '../utils/sessionTitle'
+import type { AnswerBasis } from '../api/types'
+import {
+  readReplyMetadata,
+  resolveAnswerBasis,
+} from '../api/replyMetadata'
 
 export interface ChatMessage {
   id: string
@@ -13,6 +18,8 @@ export interface ChatMessage {
   content: string
   status: 'done' | 'loading' | 'error' | 'stopped'
   references: ChatReference[]
+  answerBasis?: AnswerBasis
+  suggestedReplies?: string[]
   interestSuggestions?: string[]
   retryable?: boolean
   noRelevantInfo: boolean
@@ -98,9 +105,18 @@ export function useChatSession() {
         message.stopped = false
         message.error = ''
 
-        if (data.no_relevant_info) {
-          message.content = ''
-        }
+        const metadata = readReplyMetadata(
+          data,
+          data.references.length,
+        )
+
+        message.answerBasis = resolveAnswerBasis(
+          metadata,
+          data.references.length,
+        )
+
+        message.suggestedReplies =
+          metadata.suggested_replies ?? []
 
         if (Array.isArray(data.interest_suggestions)) {
           message.interestSuggestions = [...new Set(
@@ -344,15 +360,33 @@ export function useChatSession() {
 }
 
 function restoreMessage(row: HistoryMessage): ChatMessage {
+  const isAssistant = row.role === 'assistant'
+  const references = isAssistant
+    ? (row.citations ?? [])
+    : []
+
+  const metadata = isAssistant
+    ? readReplyMetadata(row, references.length)
+    : {}
+
   return {
     id: `history-${row.id}`,
     role: row.role,
     content: row.content,
     status: 'done',
-    references: row.role === 'assistant'
-      ? (row.citations ?? [])
-      : [],
-    noRelevantInfo: false,
+    references,
+    ...(isAssistant
+      ? {
+          answerBasis: resolveAnswerBasis(
+            metadata,
+            references.length,
+          ),
+          suggestedReplies:
+            metadata.suggested_replies ?? [],
+        }
+      : {}),
+    noRelevantInfo:
+      isAssistant && row.no_relevant_info === true,
     stopped: false,
     error: '',
   }
@@ -415,7 +449,8 @@ function handleChatError(error: unknown): string {
     }
 
     if (error.status >= 500) {
-      return '对话服务暂时不可用，请稍后重试。'
+      return error.message ||
+        '对话服务暂时不可用，请稍后重试。'
     }
 
     return error.message || '请求失败，请稍后重试。'

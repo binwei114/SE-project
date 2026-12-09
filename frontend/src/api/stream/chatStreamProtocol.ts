@@ -1,8 +1,9 @@
-﻿import { ApiError } from '../request'
-import type { ChatReference } from '../types'
+import { ApiError } from '../request'
+import type { ChatReference, ReplyMetadata } from '../types'
+import { readReplyMetadata } from '../replyMetadata'
 import type { ChatSseFrame } from './chatSseParser'
 
-export interface ChatStreamDone {
+export interface ChatStreamDone extends ReplyMetadata {
   session_id: string
   references: ChatReference[]
   no_relevant_info: boolean
@@ -165,6 +166,11 @@ export class ChatStreamProtocol {
       references: data.references,
       no_relevant_info: data.no_relevant_info,
       degraded: data.degraded,
+      ...readReplyMetadata(
+        data,
+        data.references.length,
+        true,
+      ),
       ...(suggestions !== undefined
         ? { interest_suggestions: suggestions }
         : {}),

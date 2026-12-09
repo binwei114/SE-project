@@ -1,4 +1,6 @@
-﻿interface ChatSseFixture {
+import type { ReplyMetadata } from '../../src/api/types'
+
+interface ChatSseFixture extends ReplyMetadata {
   session_id: string
   reply: string
   references: unknown[]

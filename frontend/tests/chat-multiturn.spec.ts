@@ -49,7 +49,7 @@ test('多轮消息按序渲染、回传 session_id，出错消息可重试', asy
   failNext = true
   await page.getByRole('textbox', { name: '输入问题' }).fill('第二轮问题')
   await page.getByRole('button', { name: '发送', exact: true }).click()
-  await expect(page.getByText('对话服务暂时不可用，请稍后重试。')).toBeVisible()
+  await expect(page.getByText('服务内部错误')).toBeVisible()
 
   // 重试：同一问题重新发送（不再手工输入），且不丢会话上下文
   // （重试请求必须回传后端签发的 session_id）。
