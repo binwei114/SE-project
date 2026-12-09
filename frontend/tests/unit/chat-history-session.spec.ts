@@ -332,3 +332,84 @@ describe('P4-11 history restoration', () => {
     expect(chat.messages.value).toHaveLength(2)
   })
 })
+
+describe('Issue #131 conversation title integration', () => {
+  const chat = useChatSession()
+
+  beforeEach(() => {
+    chat.startNew()
+    auth.status.value = 'authenticated'
+    auth.authRound.value = 1
+    historyMock.mockReset()
+    streamMock.mockReset()
+  })
+
+  it('uses the default title for a new conversation', () => {
+    expect(chat.title.value).toBe('新对话')
+  })
+
+  it('skips invalid questions when restoring history', async () => {
+    const rows = history('A')
+
+    historyMock.mockResolvedValueOnce([
+      { ...rows[0]!, content: '。' },
+      { ...rows[1]! },
+      {
+        ...rows[0]!,
+        id: 103,
+        content: '  计算机视觉\n研究方向  ',
+      },
+    ])
+
+    expect(await chat.openHistory('session-a')).toBe(true)
+
+    expect(chat.title.value).toBe('计算机视觉 研究方向')
+  })
+
+  it('uses the 30 code point rule for restored conversations', async () => {
+    const rows = history('A')
+
+    rows[0]!.content = '中'.repeat(29) + '😀文'
+
+    historyMock.mockResolvedValueOnce(rows)
+
+    await chat.openHistory('session-a')
+
+    expect(chat.title.value).toBe('中'.repeat(29) + '😀…')
+  })
+
+  it('keeps the original title after sending and retrying', async () => {
+    historyMock.mockResolvedValueOnce(history('A'))
+
+    await chat.openHistory('session-a')
+
+    expect(chat.title.value).toBe('A的问题')
+
+    streamMock.mockRejectedValueOnce(
+      new ApiError(503, '服务暂不可用', 'http'),
+    )
+
+    await chat.send('新的问题')
+
+    expect(chat.title.value).toBe('A的问题')
+
+    streamMock.mockResolvedValueOnce(done('session-a'))
+
+    await chat.retry()
+
+    expect(chat.title.value).toBe('A的问题')
+    expect(chat.sessionId.value).toBe('session-a')
+  })
+
+  it('clears the previous title when starting a new conversation', async () => {
+    historyMock.mockResolvedValueOnce(history('A'))
+
+    await chat.openHistory('session-a')
+
+    expect(chat.title.value).toBe('A的问题')
+
+    chat.startNew()
+
+    expect(chat.title.value).toBe('新对话')
+  })
+})

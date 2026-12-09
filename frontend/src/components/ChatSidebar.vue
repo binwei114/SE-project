@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useAccountDisplay } from '../auth/accountDisplay'
 import { useChatHistory } from '../composables/useChatHistory'
+import type { ChatSessionSummary } from '../api/chatHistory'
+import { normalizeHistoryTitle } from '../utils/sessionTitle'
 
 const { name, initial, maskedEmail } = useAccountDisplay()
 
@@ -45,6 +47,18 @@ function formatTime(value: string) {
   return Number.isNaN(date.getTime())
     ? ''
     : dateFormatter.format(date)
+}
+
+function historyTitle(session: ChatSessionSummary): string {
+  const title = normalizeHistoryTitle(session.title)
+
+  if (title) return title
+
+  const created = formatTime(session.created_at)
+
+  return created
+    ? `新对话 · ${created}`
+    : '新对话'
 }
 
 function createNewChat() {
@@ -161,7 +175,17 @@ function createNewChat() {
               type="button"
               @click="selectHistory(session.session_id)"
             >
-              <span class="history-preview">
+              <span
+                class="history-title"
+                :title="historyTitle(session)"
+              >
+                {{ historyTitle(session) }}
+              </span>
+
+              <span
+                class="history-preview"
+                :title="session.last_message || '空对话'"
+              >
                 {{ session.last_message || '空对话' }}
               </span>
 
@@ -296,14 +320,22 @@ function createNewChat() {
 
 .history-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 4px;
   margin: 6px 0 12px;
   padding: 0;
   list-style: none;
 }
 
+.history-list > li {
+  min-width: 0;
+}
+
 .history-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
   gap: 5px;
   width: 100%;
   min-width: 0;
@@ -326,12 +358,26 @@ function createNewChat() {
   background: #fff;
 }
 
-.history-preview {
+.history-title,
+.history-preview,
+.history-meta {
   display: block;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.history-title {
   font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.history-preview {
+  font-size: 12px;
+  color: var(--color-text-secondary);
 }
 
 .history-meta {
