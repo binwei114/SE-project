@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useAccountDisplay } from '../auth/accountDisplay'
 import { useChatHistory } from '../composables/useChatHistory'
+import type { ChatSessionSummary } from '../api/chatHistory'
+import { normalizeHistoryTitle } from '../utils/sessionTitle'
 
 const { name, initial, maskedEmail } = useAccountDisplay()
 
@@ -47,6 +49,18 @@ function formatTime(value: string) {
     : dateFormatter.format(date)
 }
 
+function historyTitle(session: ChatSessionSummary): string {
+  const title = normalizeHistoryTitle(session.title)
+
+  if (title) return title
+
+  const created = formatTime(session.created_at)
+
+  return created
+    ? `新对话 · ${created}`
+    : '新对话'
+}
+
 function createNewChat() {
   emit('new')
   emit('close')
@@ -83,13 +97,7 @@ function createNewChat() {
         新对话
       </button>
 
-      <RouterLink
-        class="nav-link"
-        to="/mentors"
-        @click="emit('close')"
-      >
-        导师探索
-      </RouterLink>
+
     </div>
 
     <div class="history">
@@ -161,7 +169,17 @@ function createNewChat() {
               type="button"
               @click="selectHistory(session.session_id)"
             >
-              <span class="history-preview">
+              <span
+                class="history-title"
+                :title="historyTitle(session)"
+              >
+                {{ historyTitle(session) }}
+              </span>
+
+              <span
+                class="history-preview"
+                :title="session.last_message || '空对话'"
+              >
                 {{ session.last_message || '空对话' }}
               </span>
 
@@ -183,10 +201,25 @@ function createNewChat() {
           {{ loading ? '正在加载…' : '加载更多' }}
         </button>
       </section>
-      <RouterLink class="nav-link" to="/compare" @click="emit('close')">
+    </div>
+
+    <nav class="sidebar-nav" aria-label="对话页快捷导航">
+      <RouterLink
+        class="nav-link"
+        to="/mentors"
+        @click="emit('close')"
+      >
+        导师探索
+      </RouterLink>
+
+      <RouterLink
+        class="nav-link"
+        to="/compare"
+        @click="emit('close')"
+      >
         我的收藏
       </RouterLink>
-    </div>
+    </nav>
 
     <div class="account">
       <span class="initial-avatar">
@@ -209,6 +242,9 @@ function createNewChat() {
 <style scoped>
 .sidebar {
   width: 280px;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   flex: 0 0 280px;
   display: flex;
   flex-direction: column;
@@ -218,6 +254,8 @@ function createNewChat() {
 }
 
 .sidebar-top {
+  flex: 0 0 auto;
+  min-width: 0;
   padding: 16px 14px 8px;
   display: grid;
   gap: 8px;
@@ -276,8 +314,32 @@ function createNewChat() {
 .history {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
   padding: 8px 10px 12px;
+}
+
+.history > section {
+  min-width: 0;
+}
+
+.sidebar-nav {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.sidebar-nav .nav-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .history-heading {
@@ -296,14 +358,22 @@ function createNewChat() {
 
 .history-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 4px;
   margin: 6px 0 12px;
   padding: 0;
   list-style: none;
 }
 
+.history-list > li {
+  min-width: 0;
+}
+
 .history-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
   gap: 5px;
   width: 100%;
   min-width: 0;
@@ -326,12 +396,26 @@ function createNewChat() {
   background: #fff;
 }
 
-.history-preview {
+.history-title,
+.history-preview,
+.history-meta {
   display: block;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.history-title {
   font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.history-preview {
+  font-size: 12px;
+  color: var(--color-text-secondary);
 }
 
 .history-meta {
@@ -372,6 +456,8 @@ function createNewChat() {
 }
 
 .account {
+  flex: 0 0 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -394,7 +480,21 @@ function createNewChat() {
 }
 
 .account-text {
+  flex: 1;
   min-width: 0;
+}
+
+.account-name,
+.account-role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar button:focus-visible,
+.sidebar a:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .account-name {
@@ -408,16 +508,53 @@ function createNewChat() {
   color: var(--color-text-secondary);
 }
 
+@media (max-height: 480px) {
+  .sidebar-top {
+    padding: 4px 10px;
+  }
+
+  .new-chat {
+    padding: 6px 10px;
+  }
+
+  .history {
+    box-sizing: border-box;
+    min-height: 64px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .sidebar-nav {
+    padding: 3px 10px;
+    gap: 0;
+  }
+
+  .sidebar-nav .nav-link {
+    padding: 3px 10px;
+  }
+
+  .account {
+    padding: 4px 10px;
+  }
+
+  .initial-avatar {
+    width: 30px;
+    height: 30px;
+  }
+}
+
 @media (max-width: 860px) {
   .sidebar {
     position: absolute;
     z-index: 30;
     inset: 0 auto 0 0;
+    visibility: hidden;
     transform: translateX(-105%);
     transition: transform 0.2s ease;
   }
 
   .sidebar.is-open {
+    visibility: visible;
     transform: none;
     box-shadow: 12px 0 32px rgba(32, 36, 42, 0.16);
   }

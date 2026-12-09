@@ -17,6 +17,7 @@ const stickToBottom = ref(true)
 const sidebarOpen = ref(false)
 const reviewingSuggestionId = ref<string | null>(null)
 const scroller = useTemplateRef('scroller')
+const menuButton = useTemplateRef<HTMLButtonElement>('menuButton')
 
 const {
   messages,
@@ -48,6 +49,27 @@ watch(
     if (stickToBottom.value) scrollToBottom()
   },
 )
+
+watch(sidebarOpen, async (open) => {
+  await nextTick()
+
+  if (sidebarOpen.value !== open) return
+
+  const menu = menuButton.value
+
+  // Desktop has a permanently visible sidebar.
+  if (!menu || getComputedStyle(menu).display === 'none') return
+
+  if (open) {
+    const newChatButton = menu
+      .closest('.workspace')
+      ?.querySelector<HTMLButtonElement>('.sidebar .new-chat')
+
+    newChatButton?.focus({ preventScroll: true })
+  } else {
+    menu.focus({ preventScroll: true })
+  }
+})
 
 function onScroll() {
   const element = scroller.value
@@ -160,7 +182,7 @@ function newChat() {
     <button v-if="sidebarOpen" class="backdrop" type="button" aria-label="关闭侧边栏" @click="sidebarOpen = false"></button>
     <div class="chat-main">
       <header class="chat-top">
-        <button class="menu" type="button" aria-label="打开侧边栏" @click="sidebarOpen = true">
+        <button ref="menuButton" class="menu" type="button" aria-label="打开侧边栏" :aria-expanded="sidebarOpen" @click="sidebarOpen = true">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>

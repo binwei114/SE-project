@@ -5,6 +5,7 @@ import { useAuth } from '../auth/useAuth'
 import { requestChatStream, type ChatReference } from '../api/chat'
 import { ApiError } from '../api/request'
 import { researchDirections } from '../data/mentorSubmission'
+import { sessionTitleFromMessages } from '../utils/sessionTitle'
 import type { AnswerBasis } from '../api/types'
 import {
   readReplyMetadata,
@@ -42,13 +43,9 @@ let currentAbort: AbortController | null = null
 let runId = 0
 
 export function useChatSession() {
-  const title = computed(() => {
-    const firstUserMessage = messages.value.find((item) => item.role === 'user')
-    if (!firstUserMessage) return '新对话'
-
-    const text = firstUserMessage.content.replace(/\s+/g, ' ').trim()
-    return text.length > 22 ? `${text.slice(0, 22)}…` : text
-  })
+  const title = computed(() =>
+    sessionTitleFromMessages(messages.value) || '新对话',
+  )
 
   async function send(rawText: string): Promise<string | undefined> {
     const text = rawText.trim()

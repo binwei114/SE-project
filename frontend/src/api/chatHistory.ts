@@ -139,6 +139,7 @@ export interface ChatSessionSummary {
   last_active_at: string
   expires_at: string
   message_count: number
+  title?: string
   last_message: string
 }
 
@@ -203,5 +204,11 @@ export async function requestChatSessions(
     }
   }
 
-  return data
+  return {
+    ...data,
+    items: data.items.map(item => ({
+      ...item,
+      title: typeof item.title === 'string' ? item.title : '',
+    })),
+  }
 }
