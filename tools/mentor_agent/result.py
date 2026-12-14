@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -17,6 +18,8 @@ from typing import Any, Dict, List, Optional
 from tools.mentor_collector.names import clean_person_name
 
 SCHEMA_VERSION = 1
+# 单个文件名的 UTF-8 字节上限（常见文件系统 255 字节，预留 '.json' 等后缀空间）
+MAX_SLUG_BYTES = 240
 
 # 需要证据的非空字段路径
 EVIDENCED_FIELDS = (
@@ -240,4 +243,13 @@ def load(path: str) -> Dict[str, Any]:
 
 
 def slug(sample_id: str) -> str:
-    return sample_id.replace('/', '__')
+    value = sample_id.replace('/', '__')
+    if len(value.encode('utf-8')) <= MAX_SLUG_BYTES:
+        return value
+    digest = hashlib.sha1(sample_id.encode('utf-8')).hexdigest()[:8]
+    suffix = '--' + digest
+    budget = MAX_SLUG_BYTES - len(suffix)
+    head = value
+    while len(head.encode('utf-8')) > budget:
+        head = head[:-1]
+    return head + suffix
