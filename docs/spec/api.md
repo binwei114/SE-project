@@ -1,10 +1,11 @@
 # 接口文档
 
-> 当前版本：v1.13（2026-12-09，#132 后端部分）。在 v1.12 基础上把 AI 对话升级为「回复决策三路径」：新增 `reply_decision` 共享决策入口（`mentor_search` / `general_reply` / `clarify`），响应与 `done` 事件新增 `answer_basis` / `suggested_replies`，重新定义 `no_relevant_info` 语义，检索无结果从固定一句话升级为「资料不足说明 + 通用建议/澄清」。本版与前端 `feature/issue-132-reply-strategy-frontend` 分支的协议字段（`answer_basis` 四值、`suggested_replies` 归一）对齐。
-> 历史版本：v1.12（2026-12-09，#131 后端部分）：§3.1.1 会话列表项新增 `title`。v1.11（2026-12-02，P4-02 / #102）：§3 响应与 §3.2 `done` 事件新增可选字段 `interest_suggestions`，§3 行为约定补画像融合口径（问题优先），§4.4 的 #102 预告转正。v1.10（2026-12-01，P4-07 / #117）：新增 §1.6 本人提交与补正（列表、详情、重提），§2 状态机补 `rejected → pending`，approve/reject 支持可选的 `expected_updated_at` 版本比对。v1.9（2026-12-01，P4-05 / #116）：新增 §5 个人导师收藏契约并更新 §0 权限矩阵。v1.8（2026-11-30，P4-03 流式最终生成）：新增 `POST /api/chat/stream`（SSE），§0 增设 SSE 例外、§3 新增 §3.2 事件协议。v1.6（2026-11-27，P4-10 会话历史，评审冻结）：§3 新增 §3.1 会话列表与详情读取。v1.5（2026-11-23，P4-01 / #96）：新增 §4.4 账号兴趣画像、§0 权限矩阵条目与 §4.3 的兴趣写入来源约定。v1.4（2026-11-18）：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；v1.4 在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态。
-> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为第三阶段实现依据；v1.5 为 P4-01 实现依据；v1.6 为审核与对话接口的实现依据（2026-11-27 评审冻结）；v1.7 仅同步页面实现状态，接口契约仍以 v1.6 为准；v1.8 为流式接口实现依据；v1.9 为个人收藏接口实现依据（P4-05 / #116）；v1.10 为本人提交与补正接口实现依据（P4-07 / #117）；v1.11 为兴趣画像接入对话的实现依据（P4-02 / #102）；v1.12 为会话列表标题字段的实现依据（#131 后端部分）；v1.13 为回复决策三路径的实现依据（#132 后端部分）。
+> 当前版本：v1.14（2026-12-14，P4-12-B / #128）。在 v1.13 基础上定义对话引导与可点击选项的公共契约：JSON 响应与 SSE `done` 增加 `reply_selection_mode`，与 `suggested_replies` 一起按 §3.3 字段规则校验；历史详情 `items[]` 增加 `suggested_replies`、`reply_selection_mode`、`no_relevant_info`（旧消息默认 `[]`、`single`、`false`）；探索/澄清/一般方向解释的无引用正常正文使用 `references=[]`、`no_relevant_info=false`；选项按「选择 → 确定 → 发送」产生普通用户消息（多选合并为 `我选择：选项一；选项二`）。消息内部附加数据 `messages.interaction` 的存储结构与校验见 `docs/spec/database_schema.md` §11 与 `docs/spec/ORM.md`；公共样例见 `docs/spec/phase4/chat_guidance_examples.json`。
+> 历史版本：v1.13（2026-12-09，#132 后端部分）：回复决策三路径与 `answer_basis`/`suggested_replies`。v1.12（2026-12-09，#131 后端部分）：§3.1.1 会话列表项新增 `title`。v1.11（2026-12-02，P4-02 / #102）：§3 响应与 §3.2 `done` 事件新增可选字段 `interest_suggestions`，§3 行为约定补画像融合口径（问题优先），§4.4 的 #102 预告转正。v1.10（2026-12-01，P4-07 / #117）：新增 §1.6 本人提交与补正（列表、详情、重提），§2 状态机补 `rejected → pending`，approve/reject 支持可选的 `expected_updated_at` 版本比对。v1.9（2026-12-01，P4-05 / #116）：新增 §5 个人导师收藏契约并更新 §0 权限矩阵。v1.8（2026-11-30，P4-03 流式最终生成）：新增 `POST /api/chat/stream`（SSE），§0 增设 SSE 例外、§3 新增 §3.2 事件协议。v1.6（2026-11-27，P4-10 会话历史，评审冻结）：§3 新增 §3.1 会话列表与详情读取。v1.5（2026-11-23，P4-01 / #96）：新增 §4.4 账号兴趣画像、§0 权限矩阵条目与 §4.3 的兴趣写入来源约定。v1.4（2026-11-18）：第三阶段 P3-B2 业务接线升版。v1.2 为 2026-10-30 冻结基线；v1.3（2026-11-16）仅改 §0 并转正 §4；v1.4 在 v1.3 基础上更新 §0 权限矩阵三行与审核鉴权、§1 服务端提交者、§2 审核双凭证与本人限制、§3 会话归属与错误码、§4 实现状态。
+> 本版性质：v1.1（2026-10-28）自 v1.2 起降回草案，不再作为实现依据；v1.4 为第三阶段实现依据；v1.5 为 P4-01 实现依据；v1.6 为审核与对话接口的实现依据（2026-11-27 评审冻结）；v1.7 仅同步页面实现状态，接口契约仍以 v1.6 为准；v1.8 为流式接口实现依据；v1.9 为个人收藏接口实现依据（P4-05 / #116）；v1.10 为本人提交与补正接口实现依据（P4-07 / #117）；v1.11 为兴趣画像接入对话的实现依据（P4-02 / #102）；v1.12 为会话列表标题字段的实现依据（#131 后端部分）；v1.13 为回复决策三路径的实现依据（#132 后端部分）；v1.14 为对话引导与可点击选项公共契约的实现依据（P4-12-B / #128）。
+> v1.14 变更（2026-12-14，P4-12-B / #128，升版随 PR 提交评审）：§3 JSON 响应与 §3.2 `done` 事件新增 `reply_selection_mode`（`single`/`multiple`）；明确 `suggested_replies` 校验规则（去首尾空白、按首次出现顺序去重；1 或 5 个有效选项均可用；非数组、任一元素非字符串或空白项整组归一为 `[]`；非法模式含显式 null 归一为 `[]` 与 `single`；选项与内部状态独立校验）；§3.1.2 历史详情 `items[]` 增加 `suggested_replies`、`reply_selection_mode`、`no_relevant_info`，旧消息缺省 `[]`、`single`、`false`；明确探索、澄清与一般方向解释的无引用正常正文使用 `references=[]`、`no_relevant_info=false`，仅执行导师检索且无相关资料时 `no_relevant_info=true`；新增 §3.3 选项提交与字段契约；存储结构 `messages.interaction` 见 `database_schema.md` §11 / `ORM.md`；公共样例见 `docs/spec/phase4/chat_guidance_examples.json`。
 > v1.13 变更（2026-12-09，#132 后端部分，升版随 PR 提交评审）：§3 响应与 §3.2 `done` 事件新增 `answer_basis`（`knowledge_base`/`general`/`mixed`/`clarification`）与 `suggested_replies`（建议问题数组）；重新定义 `no_relevant_info`（仅当本轮执行了导师检索且无相关资料时为 true，未执行检索恒为 false，`references=[]` 不再推出该标志）；检索无结果从固定文案升级为「资料不足说明 + 通用建议或澄清」；新增决策失败错误信封（503「暂时无法理解你的问题，请换个说法或重试」，不回退原始 RAG）；`degraded` 追加 `decision`/`general` 标记。行为细则见 §3 行为约定与 §3.2。
-> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话（含 v1.6 追加的 §3.1 会话历史、v1.8 追加的 §3.2 流式），以及文末冻结记录（v1.2 冻结；v1.3 对 §0、v1.4 对 §0–§3、v1.5 对 §0/§4.3/§4.4、v1.6 对 §3、v1.8 对 §0/§3、v1.10 对 §1/§2、v1.12 对 §3 的改动均经评审升版）。
+> 冻结范围：第 0 节通用约定、第 1 节导师知识库、第 2 节审核接口、第 3 节 AI 对话（含 v1.6 追加的 §3.1 会话历史、v1.8 追加的 §3.2 流式、v1.14 追加的 §3.3 引导选项），以及文末冻结记录（v1.2 冻结；v1.3 对 §0、v1.4 对 §0–§3、v1.5 对 §0/§4.3/§4.4、v1.6 对 §3、v1.8 对 §0/§3、v1.10 对 §1/§2、v1.12 对 §3、v1.14 对 §3 的改动均经评审升版）。
 > 第 4 节用户与认证：v1.2 时仅声明范围（未冻结），随 v1.3 写入实现契约（2026-11-14 PR #88 落地）；第 5 节在 v1.9 写入个人收藏契约；对比页不建独立接口，由页面管理所选导师。
 > 变更依据：`docs/process/phase2/2026-10-30-decisions.md`、`docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`、`docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md`、`docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`、`docs/process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`、`docs/process/phase4/2026-12-09-api-md-v1.12-chat-title.md`；实现基线见 `docs/spec/database_schema.md` 与 `docs/spec/phase2/analysis_models.md`。
 > v1.4 变更（2026-11-18，P3-B2 业务接线，经评审升版）：§0 权限矩阵更新 AI 对话/提交/审核三行、§0 审核开关改为 Cookie + `X-Admin-Token` 双凭证鉴权、§1/§2/§3 补服务端提交者与会话归属规则、§4 实现状态更新。契约权威来源 `docs/spec/phase3/auth_contract.md`。
@@ -479,6 +480,7 @@ withdrawn → pending
     "no_relevant_info": false,
     "answer_basis": "knowledge_base",
     "suggested_replies": [],
+    "reply_selection_mode": "single",
     "interest_suggestions": []
   }
 }
@@ -490,8 +492,9 @@ withdrawn → pending
 - `references[].reason`：LLM 重排给出的客观选择理由，只引用条目内客观字段，不得编造；重排不可用时为模板化理由（引用命中字段名）；
 - 引用条目必须 `status="approved"`；返回前复核状态，`withdrawn` 不得出现；
 - `answer_basis`（v1.13，#132）：`knowledge_base`（知识库依据）/ `general`（通用建议，非知识库内容）/ `mixed`（知识库 + 明确标注的通用建议）/ `clarification`（澄清问题）。仅 `knowledge_base`/`mixed` 附非空 `references`；`general`/`clarification` 引用为空。混合回答正文以「（以下为通用建议，非知识库内容）」分节，导师事实仍只来自知识库；
-- `no_relevant_info`（v1.13 语义）：**仅当本轮执行了导师检索且检索结果中没有与当前问题相关的资料时为 true；未执行导师检索（通用/澄清轮）恒为 false。** `references=[]` 不再推出该标志——是否使用知识库依据由 `answer_basis` 表达，两者独立判定；
-- `suggested_replies`（v1.13）：字符串数组，决策服务给出的 2–4 个建议下一步问题（澄清、无结果、通用回答时尤其需要；导师检索可为空）。服务端过滤空白、按出现顺序去重，非数组归一为 `[]`，不因数量为 1 或 5 拒绝；前端按「选择 → 确定 → 发送」语义消费；
+- `no_relevant_info`（v1.13 语义，v1.14 补充）：**仅当本轮执行了导师检索且检索结果中没有与当前问题相关的资料时为 true；未执行导师检索（通用/澄清/探索轮）恒为 false。** `references=[]` 不再推出该标志——是否使用知识库依据由 `answer_basis` 表达，两者独立判定；探索、澄清和一般方向解释的 `references=[]` 是正常无引用正文，前端照常展示正文；
+- `suggested_replies`（v1.13 引入，v1.14 校验细化）：字符串数组，可点击选项/建议下一步。逐项去首尾空白、按首次出现顺序精确去重；1 个或 5 个有效选项均保持可用，不设数量与文本长度拒绝规则；原始非数组、任一元素非字符串或空白项时整组归一为 `[]`；缺失或空数组表示无选项；
+- `reply_selection_mode`（v1.14，#128）：`single` 或 `multiple`；缺失按 `single`；显式非法值（含 `null`）归一为空选项与 `single`；与 `suggested_replies` 独立校验；JSON 与 SSE `done` 同字段同语义；
 - `interest_suggestions`（v1.11，P4-02 / #102）：字符串数组，取值同 §1.5 研究方向词表。当前消息中**明确出现**且**尚未确认保存**的方向作为候选返回；已确认的标签不再重复出现；无候选时为 `[]`。候选只做建议：界面展示、用户勾选确认后经 `PUT /api/me/interests` 保存（§4.4），服务端不自动写入画像；字段缺省或为空时沿用普通对话行为，旧客户端忽略该字段即可兼容。
 
 行为约定：
@@ -501,6 +504,7 @@ withdrawn → pending
 - 检索不到（执行了检索）：`no_relevant_info=true`，正文包含资料不足说明并继续给通用建议或澄清（`answer_basis` 为 `general`/`clarification`），`references=[]`，不编造导师；未配置 LLM 时回退固定澄清引导文案与建议问题（`degraded` 含 `general`）；
 - 通用问题（未触发导师检索）：`answer_basis=general`、`no_relevant_info=false`、`references=[]`；具体导师事实（姓名、招生情况、指导方式）不得用模型记忆回答，须说明知识库缺少该信息；
 - 澄清轮：`answer_basis=clarification`、`no_relevant_info=false`、`references=[]`；照常创建/续期会话、落 user 与 assistant 消息；
+- 探索/引导轮（v1.14）：`references=[]`、`no_relevant_info=false`，正文正常展示；可附带 `suggested_replies` 与 `reply_selection_mode`（见 §3.3）；
 - 回复决策失败（LLM 已配置但调用/解析失败）：返回 503 信封「暂时无法理解你的问题，请换个说法或重试」（JSON 请求直接返回；SSE 请求开流前返回），**不回退为原始消息走导师检索**，不落 assistant 消息；模型未配置时决策降级为 `mentor_search`（`degraded` 含 `decision`），沿用关键词/Mock 降级链路；
 - 多轮上下文与兴趣画像参与决策：总结失败降级口径由决策降级覆盖；画像只在当前问题未指明研究方向时并入检索串（问题优先）；
 - 向量召回 K=10 候选，LLM 重排后展示 3 条（配置 `RAG_RECALL_K=10`、`RAG_RETURN_K=3`）；
@@ -597,6 +601,9 @@ withdrawn → pending
         "role": "user",
         "content": "我想做体系结构方向的研究",
         "citations": [],
+        "suggested_replies": [],
+        "reply_selection_mode": "single",
+        "no_relevant_info": false,
         "created_at": "2026-11-22T03:04:00Z"
       },
       {
@@ -613,6 +620,9 @@ withdrawn → pending
             "reason": "研究方向与提问一致"
           }
         ],
+        "suggested_replies": [],
+        "reply_selection_mode": "single",
+        "no_relevant_info": false,
         "created_at": "2026-11-22T03:05:00Z"
       }
     ],
@@ -624,6 +634,9 @@ withdrawn → pending
 ```
 
 - `items` 按消息 `id` 升序；`citations` 为该条 assistant 消息落库的 `references` 原样（无引用时为 `[]`）；
+- 每条 `items[]` 含 `suggested_replies`、`reply_selection_mode`、`no_relevant_info`（v1.14，见 §3.3）：从该消息规范化后的内部附加数据填充；旧消息或空附加数据缺省为 `suggested_replies=[]`、`reply_selection_mode="single"`、`no_relevant_info=false`；`no_relevant_info=true` 的新无结果回复在历史中保持为 `true`；
+- 内部引导摘要 `guidance_state` 不通过历史接口公开；服务端继续对话时按最新一条 assistant 的 `interaction` 决定是否处于引导态，缺失、为 null 或非法表示未激活，不向更早消息回溯（存储结构见 `database_schema.md` §11）；
+- 前端可操作规则：只有历史最后一条成功 AI 消息且末尾无用户回答时，其选项可操作；已回答问题的选项保留展示但禁用；历史末尾为用户消息时旧选项全部禁用；
 - `total` 为该会话消息总数；翻页直到 `page * page_size >= total` 即可取回全部历史，超出末页返回空 `items`；
 - 读取**不续期**：重复调用不改变 `expires_at` / `last_active_at`；随后 `POST /api/chat` 带同一 `session_id` 仍可续聊（写路径照常续期）。
 
@@ -645,7 +658,7 @@ event: delta
 data: {"text":"根据知识库，体系结构方向"}
 
 event: done
-data: {"session_id":"b7c3…","references":[{"mentor_id":12,"mentor_name":"秦朗","field":"research_directions","snippet":"研究方向：计算机体系结构与工程","url":"/mentors/12","reason":"研究方向为计算机体系结构与工程，与提问方向一致"}],"no_relevant_info":false,"degraded":[],"answer_basis":"knowledge_base","suggested_replies":[],"interest_suggestions":[]}
+data: {"session_id":"b7c3…","references":[{"mentor_id":12,"mentor_name":"秦朗","field":"research_directions","snippet":"研究方向：计算机体系结构与工程","url":"/mentors/12","reason":"研究方向为计算机体系结构与工程，与提问方向一致"}],"no_relevant_info":false,"degraded":[],"answer_basis":"knowledge_base","suggested_replies":[],"reply_selection_mode":"single","interest_suggestions":[]}
 
 event: error
 data: {"code":"generation_failed","message":"生成中断，请重试","session_id":"b7c3…","retryable":true}
@@ -655,8 +668,10 @@ data: {"code":"generation_failed","message":"生成中断，请重试","session_
 - `delta`：正文增量片段，`text` 为 UTF-8 原文；客户端按到达顺序拼接，`done` 不回传全文；
 - `done`：最终引用与标志——`references`（形状同 §3，含 `status="approved"` 复核）、`no_relevant_info`
   （v1.13 语义：仅当本轮执行导师检索且无相关资料时为 true）、`degraded`（取值同 §3 降级口径，另含
-  `visibility`：生成前后可见性复核剔除了条目）、`answer_basis` / `suggested_replies`
-  （v1.13：与 §3 JSON 回包同字段同语义）、`interest_suggestions`（v1.11：见 §3 响应说明与 §4.4）；
+  `visibility`：生成前后可见性复核剔除了条目）、`answer_basis` / `suggested_replies` / `reply_selection_mode`
+  （v1.13 引入 `suggested_replies`；v1.14 增加 `reply_selection_mode`，与 §3 JSON 回包及 §3.3 同字段同语义）、
+  `interest_suggestions`（v1.11：见 §3 响应说明与 §4.4）；成功 `done` 送达后前端才启用本轮选项，
+  `meta → delta* → done` 顺序与失败终止语义不变；
 - `error`：`code` 为稳定机器码：`generation_failed`（已输出后生成失败）、`empty_generation`（正文为空）、
   `visibility_changed`（生成中引用条目下架）、`storage_failed`（落库失败）、`internal_error`。
 
@@ -683,6 +698,34 @@ data: {"code":"generation_failed","message":"生成中断，请重试","session_
 - 客户端断开：服务端停止生成且不落库 assistant（历史中该轮只有 user 消息）；
 - 本期范围：只流式化最终答案正文；推理过程输出、后台生成、断点续传不在本期（`reasoning_content`
   等推理字段不外发）。
+
+### 3.3 对话引导选项字段与提交契约（v1.14，#128）
+
+JSON 响应 `data`、SSE `done.data`、历史详情每条 `items[]` 使用下列字段：
+
+| 字段 | 类型 | 缺省与兼容规则 |
+|---|---|---|
+| `suggested_replies` | `string[]` | 缺失或空数组表示无选项 |
+| `reply_selection_mode` | `single` 或 `multiple` | 缺失按 `single`；显式非法值（含 `null`）停用该组选项 |
+| `no_relevant_info` | `boolean` | JSON/SSE 沿用现有必填规则；旧历史缺失时为 `false` |
+
+校验规则：
+
+- 选项逐项去除首尾空白，按首次出现顺序精确去重；1 个或 5 个有效选项都保持可用；「通常 2–4 个」用于生成提示和界面设计，不作为数量拒绝条件；不新增文本长度拒绝规则；
+- 原始非数组、任一元素非字符串或空白项时，整组选项归一为 `[]`；
+- 非法模式归一为空选项和 `single`（显式 `null` 视为非法模式）；选项与状态独立校验，合法部分保留；
+- 字段默认值为 `suggested_replies=[]`、`reply_selection_mode="single"`、`no_relevant_info=false`、`guidance_state=null`；
+- 正文与自由输入在新选项字段异常时保持可用；原有 SSE、引用和兴趣候选校验沿用；
+- 探索、澄清与一般方向解释的无引用回答使用 `references=[]`、`no_relevant_info=false`，正常展示正文；导师检索确实无结果时使用 `references=[]`、`no_relevant_info=true`，说明情况并引导调整条件。
+
+选项提交：
+
+- 选项文本直接展示；单选确认发送所选原文；多选按展示顺序拼成 `我选择：选项一；选项二`，一次确认提交一条普通用户消息；
+- 请求保持 `{message, session_id?}`，沿用现有消息长度校验与错误处理；每次确认产生一次发送请求；
+- JSON/SSE 的选项、模式、兴趣候选与无结果标志一致；SSE 使用 `meta → delta* → done`，选项在成功 `done` 后启用；
+- `messages.interaction` 保存选项、选择模式、无结果标志与内部 `guidance_state` 摘要（结构见 `database_schema.md` §11）：user 消息存 `{}`，assistant 保存规范化完整对象；内部摘要仅服务端继续对话使用，不在历史 HTTP 回包公开；
+- 服务端读取引导态以按 `id` 倒序的最新一条 assistant 为准；该消息附加数据为空、版本不支持、状态缺失/为 null/非法时返回未激活（`None`），不向更早消息回溯；
+- 公共固定样例见 `docs/spec/phase4/chat_guidance_examples.json`（`{"cases":[{"name","input","expected"}]}`）：数据校验样例使用 `options`/`mode`，历史样例使用 `messages`（`expected` 含公开字段、`options_enabled` 与 `guidance_state`），回复样例使用公开回复字段。
 
 ## 4. 用户与认证（F5）
 
@@ -818,6 +861,7 @@ GET 和成功的 PUT 返回 `ETag`。提交候选兴趣时把读取画像获得�
 | 对话流式（v1.8） | 无 | 新增 `POST /api/chat/stream`：SSE `meta`/`delta`/`done`/`error`；`done` 在落库后发送 |
 | 兴趣画像接入对话（v1.11） | 无 | 对话响应与 `done` 事件新增 `interest_suggestions`；已确认兴趣参与宽泛推荐检索（问题优先） |
 | 回复决策三路径（v1.13） | 无 | `answer_basis` / `suggested_replies`；`no_relevant_info` 语义重定义；无结果→资料不足说明+通用/澄清；决策失败显式 503 |
+| 对话引导选项（v1.14，#128） | 无 | JSON/SSE 增加 `reply_selection_mode`；历史 `items[]` 增加 `suggested_replies`/`reply_selection_mode`/`no_relevant_info`（旧消息默认 `[]`/`single`/`false`）；明确选项校验与探索无引用正常正文语义 |
 
 ## 7. 冻结记录
 
@@ -851,6 +895,7 @@ GET 和成功的 PUT 返回 `ETag`。提交候选兴趣时把读取画像获得�
   升版随 PR #133 提交评审；审查与测试记录见 `docs/tmp/phase4/pr133-review-report.md`、
   `docs/tmp/phase4/pr133-test-report-draft.md`，升版记录见
   `docs/process/phase4/2026-12-09-api-md-v1.12-chat-title.md`。
+- v1.14（2026-12-14，P4-12-B / #128）：§3 JSON 响应与 §3.2 `done` 新增 `reply_selection_mode`；细化 `suggested_replies` 校验（去空白/去重、1 或 5 项可用、非法数组或模式停用选项）；§3.1.2 历史 `items[]` 增加 `suggested_replies`、`reply_selection_mode`、`no_relevant_info`（旧消息默认 `[]`/`single`/`false`，内部 `guidance_state` 不公开）；明确探索/澄清无引用正常正文语义；新增 §3.3 选项契约与公共样例 `docs/spec/phase4/chat_guidance_examples.json`。存储 `messages.interaction` 见 `database_schema.md` §11 与 `ORM.md`；升版随 PR 提交评审。
 - v1.2 组内确认（2026-10-29 生效；三方签字后补，确认记录另存）：
   - [ ] 前端负责人（王愉博、汪奕成）
   - [ ] 后端负责人（杨须濡、王尧）

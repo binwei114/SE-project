@@ -29,15 +29,16 @@
 | 文件 | 性质 | 内容 | 状态 |
 |---|---|---|---|
 | `docs/spec/requirements.md` | 活文档 | 需求规格（F1–F7、N1–N5、优先级、数据范围） | **v0.5 冻结**（2026-10-30；2026-10-29 组内确认；签字后补） |
-| `docs/spec/api.md` | 活文档 | 接口契约：通用约定、导师库、审核、AI 对话、认证；附录 A 为数据层实现对照（非契约） | **v1.13**（2026-12-09，#132 后端部分：回复决策三路径——`answer_basis`/`suggested_replies`、`no_relevant_info` 语义重定义、无结果→资料不足说明+通用/澄清、决策失败显式 503；v1.12：#131 会话标题；v1.11：P4-02 / #102：`interest_suggestions` 与画像融合；v1.10：P4-07 / #117：§1.6 本人提交与补正；v1.9：P4-05 / #116：§5 个人收藏；v1.8：P4-03 流式 §3.2；v1.6：P4-10 会话历史 §3.1；v1.5：P4-01 账号兴趣；v1.4：P3-B2 业务接线；v1.2 为 2026-10-30 冻结基线；v1.1 已降回草案；签字后补；评审记录见 `docs/process/phase4/2026-11-27-api-md-v1.6-chat-history.md`、`docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`、`docs/process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`、`docs/process/phase4/2026-12-02-api-md-v1.11-chat-interests.md`、`docs/process/phase4/2026-12-09-api-md-v1.12-chat-title.md`、`docs/process/phase4/2026-12-09-p132-reply-decision-evidence.md`） |
-| `docs/spec/database_schema.md` | 活文档 | PostgreSQL 16 + pgvector DDL、索引、关键事务、迁移；§7 为第三阶段认证表，§8 为第四阶段账号兴趣表，§9 为个人导师收藏表 | **v1.4**（2026-12-01，P4-07 / #117：新增 §10 本人补正事务，无表结构变更；v1.3：P4-05 / #116：新增 §9 `mentor_favorites`，迁移 `20261125_0005`；v1.2：P4-01 账号兴趣表；v1.1：2026-11-16 自 phase2/ 上移并追加认证五表；§1–§6 为 v1.0 冻结基线；见 process/phase3 上移/解冻记录与 process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`） |
+| `docs/spec/api.md` | 活文档 | 接口契约：通用约定、导师库、审核、AI 对话、认证；附录 A 为数据层实现对照（非契约） | **v1.14**（2026-12-14，P4-12-B / #128：对话引导与可点击选项公共契约——JSON/SSE 增加 `reply_selection_mode`，`suggested_replies` 校验细化，历史 `items[]` 增加 `suggested_replies`/`reply_selection_mode`/`no_relevant_info`，明确探索/澄清无引用正常正文语义与 §3.3 提交契约；v1.13：#132 后端部分：回复决策三路径——`answer_basis`/`suggested_replies`、`no_relevant_info` 语义重定义、无结果→资料不足说明+通用/澄清、决策失败显式 503；v1.12：#131 会话标题；v1.11：P4-02 / #102：`interest_suggestions` 与画像融合；v1.10：P4-07 / #117：§1.6 本人提交与补正；v1.9：P4-05 / #116：§5 个人收藏；v1.8：P4-03 流式 §3.2；v1.6：P4-10 会话历史 §3.1；v1.5：P4-01 账号兴趣；v1.4：P3-B2 业务接线；v1.2 为 2026-10-30 冻结基线；v1.1 已降回草案；签字后补；评审记录见 `docs/process/phase4/2026-11-27-api-md-v1.6-chat-history.md`、`docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`、`docs/process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`、`docs/process/phase4/2026-12-02-api-md-v1.11-chat-interests.md`、`docs/process/phase4/2026-12-09-api-md-v1.12-chat-title.md`、`docs/process/phase4/2026-12-09-p132-reply-decision-evidence.md`、`docs/process/phase4/2026-12-14-issue128-chat-interaction-evidence.md`） |
+| `docs/spec/database_schema.md` | 活文档 | PostgreSQL 16 + pgvector DDL、索引、关键事务、迁移；§7 为第三阶段认证表，§8 为第四阶段账号兴趣表，§9 为个人导师收藏表，§11 为对话引导附加数据 | **v1.5**（2026-12-14，P4-12-B / #128：新增 §11 `messages.interaction` 与迁移 `20261214_0006`；v1.4：2026-12-01，P4-07 / #117：新增 §10 本人补正事务，无表结构变更；v1.3：P4-05 / #116：新增 §9 `mentor_favorites`，迁移 `20261125_0005`；v1.2：P4-01 账号兴趣表；v1.1：2026-11-16 自 phase2/ 上移并追加认证五表；§1–§6 为 v1.0 冻结基线；见 process/phase3 上移/解冻记录与 process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`、`docs/process/phase4/2026-12-14-issue128-chat-interaction-evidence.md`） |
 | `docs/spec/整体模块与数据关系模型.md` | 活文档 | 系统上下文、模块关系、数据关系、演进路线；§5 为第三阶段认证补充 | **v1.2**（2026-11-16 自 phase2/ 上移并补认证模块关系；§1–§4 为 v1.1 冻结基线） |
 | `docs/spec/backend_architecture.md` | 活文档 | 后端分层、RAG 流程、选型与部署；§7 数据层实现；§8 认证模块；§9 会话历史读取；§10 流式最终生成；§11 兴趣画像接入对话；§12 回复决策三路径 | v0.6 冻结（2026-10-30；2026-10-29 组内确认）；2026-11-01 追加 §7、2026-11-14 追加 §8、2026-11-22 追加 §9、2026-11-30 追加 §10、2026-12-02 追加 §11、2026-12-09 追加 §12（#132 后端部分；未改版本号，待评审） |
-| `docs/spec/ORM.md` | 活文档 | SQLAlchemy ORM 模型、约束命名、会话/事务、迁移与种子约定（P2-02） | v1.0（2026-11-01，新建） |
+| `docs/spec/ORM.md` | 活文档 | SQLAlchemy ORM 模型、约束命名、会话/事务、迁移与种子约定（P2-02）；§10 `messages.interaction` | v1.1（2026-12-14，P4-12-B / #128：追加 §10 `messages.interaction` 与公共校验模块；v1.0：2026-11-01，新建） |
 | `docs/spec/db_usage.md` | 活文档 | 数据层使用手册：已实现方法、业务查询范式、向量/embedding 用法、踩坑与待补接口（P2-02） | v1.0（2026-11-01，新建） |
 | `docs/spec/frontend_architecture.md` | 活文档 | 页面、交互、目录、接口与状态约定 | **v0.15**（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，可选 `label` 作为 legend；会话接入由 #130 主负责人继续完成；v0.14：2026-12-08，#132：回复依据、资料不足状态、通用回答与澄清展示、建议问题确认提交及历史兼容；2026-12-09 评审与联合验证通过，记录见 `docs/process/phase4/2026-12-09-issue132-review.md`；v0.13：2026-12-08，#131 第二部分：侧栏布局、独立滚动及键盘验证；v0.12：2026-12-07，#131 第一部分：会话标题修复；v0.11：2026-12-02，P4-06 / #104 与 P4-08 / #103：收藏与 2–3 人对比、本人提交与驳回重提；v0.10：2026-12-02，P4-11 / #106：历史会话列表、分页、消息恢复、续聊及身份隔离；v0.9：2026-12-01，P4-04 / #101：§1 数据格式改 SSE、§2.2 流式对话与消息状态/取消隔离/模块职责、§4 受保护流式请求、§5.1 流式专项验证；v0.8：P4-09 管理员审核后台；v0.7：P4-01 兴趣管理；v0.6：2026-10-30 冻结 v0.4；2026-11-18 升版补登录页、2026-11-19 升版补 P3-F2 登录态与守卫，记录见 `docs/process/phase3/2026-11-18-frontend-arch-v0.5-f1-login.md` 与 `docs/process/phase3/2026-11-19-frontend-arch-v0.6-f2-auth.md`；提交页与审核页均做） |
 | `docs/spec/phase1/chat.md` | 归档 | 第一阶段对话窗口切片、C1–C7 | v0.3（归档，仅追溯；会话口径已被 v1.2 取代） |
 | `docs/spec/phase4/AI对话引导与可点击选项开发方案.md` | 计划 | 对话式兴趣探索、单选与多选确认发送、历史选项恢复、接口与消息存储增量及 #102 衔接 | v0.5，2026-12-02，已批准 |
+| `docs/spec/phase4/chat_guidance_examples.json` | 契约样例 | 对话引导公共样例：数据校验（options/mode）、历史恢复（messages）与回复字段用例 | 2026-12-14，#128（P4-12-B） |
 
 ## 3. `docs/spec/phase3/` 第三阶段产物
 
@@ -139,6 +140,7 @@
 | `docs/process/phase4/2026-12-02-api-md-v1.11-chat-interests.md` | api.md 升版记录（v1.10 → v1.11，P4-02 / #102：兴趣画像接入对话） | v1.0（2026-12-02，只增不改） |
 | `docs/process/phase4/2026-12-09-p132-reply-decision-evidence.md` | #132 后端回复决策三路径变更与验证证据（含真实 LLM 决策冒烟） | v1.0（2026-12-09，只增不改；随 #132 后端 PR） |
 | `docs/process/phase4/2026-12-09-api-md-v1.12-chat-title.md` | api.md 升版记录（v1.11 → v1.12，#131 后端部分：会话列表新增 `title`） | v1.0（2026-12-09，只增不改，随 PR #133） |
+| `docs/process/phase4/2026-12-14-issue128-chat-interaction-evidence.md` | #128 对话引导数据基础与公共契约迁移/服务/样例/测试证据 | v1.0（2026-12-14，只增不改；随 #128 PR） |
 | `docs/process/phase4/2026-11-25-mentor-favorites.md` | P4-05 收藏接口验证记录（鉴权、并发、隔离、分页、下架、迁移） | v1.0（2026-11-25，只增不改；随 PR #116） |
 | `docs/spec/adr/0001-zero-ddl-controlled-batch-import.md` | ADR：零 DDL 受控批次直导与审核审计状态机对齐（2026-11-29 自 `docs/adr/` 迁入） | 已采纳（2026-11-25） |
 | `docs/spec/adr/0002-evidenced-hybrid-mentor-extraction.md` | ADR：本地抓取、DOM 规则优先与原文子串强校验的混合细化抽取（2026-11-29 自 `docs/adr/` 迁入） | 已采纳（2026-11-25） |
@@ -161,6 +163,7 @@
 | `docs/logs/backend/2026-11-25-p4-03.md` | P4-03 流式最终生成开发日志（事务拆分、降级口径、验证结果） |
 | `docs/logs/backend/2026-12-02-p4-02.md` | P4-02 兴趣画像接入对话开发日志（对齐口径、融合规则、验证结果） |
 | `docs/logs/backend/2026-12-09-p132.md` | #132 后端回复决策三路径开发日志（关键决策、验证结果） |
+| `docs/logs/backend/2026-12-14-issue128.md` | #128 对话引导数据基础与公共契约开发日志（校验、迁移、服务、验证结果） |
 
 ## 9. 已知遗留（文档层面）
 

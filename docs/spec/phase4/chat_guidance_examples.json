@@ -1,0 +1,575 @@
+{
+  "cases": [
+    {
+      "name": "explore_multiple",
+      "input": {
+        "reply": "学过的课程或做过的事情里，哪些体验让你更想继续探索？",
+        "references": [],
+        "no_relevant_info": false,
+        "suggested_replies": [
+          "编程实现一个功能",
+          "理解数学原理",
+          "分析数据或实验现象"
+        ],
+        "reply_selection_mode": "multiple"
+      },
+      "expected": {
+        "reply": "学过的课程或做过的事情里，哪些体验让你更想继续探索？",
+        "references": [],
+        "no_relevant_info": false,
+        "suggested_replies": [
+          "编程实现一个功能",
+          "理解数学原理",
+          "分析数据或实验现象"
+        ],
+        "reply_selection_mode": "multiple"
+      }
+    },
+    {
+      "name": "clarify_single",
+      "input": {
+        "reply": "你想先了解具体研究问题，还是直接看看这个方向的导师？",
+        "references": [],
+        "no_relevant_info": false,
+        "suggested_replies": [
+          "想先了解具体研究问题",
+          "看看这个方向的导师",
+          "换个方向"
+        ],
+        "reply_selection_mode": "single"
+      },
+      "expected": {
+        "reply": "你想先了解具体研究问题，还是直接看看这个方向的导师？",
+        "references": [],
+        "no_relevant_info": false,
+        "suggested_replies": [
+          "想先了解具体研究问题",
+          "看看这个方向的导师",
+          "换个方向"
+        ],
+        "reply_selection_mode": "single"
+      }
+    },
+    {
+      "name": "no_options",
+      "input": {
+        "options": [],
+        "mode": "single"
+      },
+      "expected": {
+        "options": [],
+        "mode": "single"
+      }
+    },
+    {
+      "name": "legacy_options",
+      "input": {
+        "options": [
+          "先看看人工智能方向的导师",
+          "换个方向"
+        ]
+      },
+      "expected": {
+        "options": [
+          "先看看人工智能方向的导师",
+          "换个方向"
+        ],
+        "mode": "single"
+      }
+    },
+    {
+      "name": "single_valid_option",
+      "input": {
+        "options": [
+          "先了解具体研究问题"
+        ],
+        "mode": "single"
+      },
+      "expected": {
+        "options": [
+          "先了解具体研究问题"
+        ],
+        "mode": "single"
+      }
+    },
+    {
+      "name": "five_valid_options",
+      "input": {
+        "options": [
+          "编程实现一个功能",
+          "理解数学原理",
+          "分析数据或实验现象",
+          "阅读论文了解方向",
+          "先看看导师推荐"
+        ],
+        "mode": "multiple"
+      },
+      "expected": {
+        "options": [
+          "编程实现一个功能",
+          "理解数学原理",
+          "分析数据或实验现象",
+          "阅读论文了解方向",
+          "先看看导师推荐"
+        ],
+        "mode": "multiple"
+      }
+    },
+    {
+      "name": "trim_deduplicate",
+      "input": {
+        "options": [
+          " 人工智能 ",
+          "人工智能",
+          "计算机图形学"
+        ],
+        "mode": "multiple"
+      },
+      "expected": {
+        "options": [
+          "人工智能",
+          "计算机图形学"
+        ],
+        "mode": "multiple"
+      }
+    },
+    {
+      "name": "invalid_item",
+      "input": {
+        "options": [
+          "人工智能",
+          123
+        ],
+        "mode": "multiple"
+      },
+      "expected": {
+        "options": [],
+        "mode": "multiple"
+      }
+    },
+    {
+      "name": "blank_item",
+      "input": {
+        "options": [
+          "人工智能",
+          "   "
+        ],
+        "mode": "single"
+      },
+      "expected": {
+        "options": [],
+        "mode": "single"
+      }
+    },
+    {
+      "name": "invalid_mode",
+      "input": {
+        "options": [
+          "看看导师",
+          "换个方向"
+        ],
+        "mode": "multi"
+      },
+      "expected": {
+        "options": [],
+        "mode": "single"
+      }
+    },
+    {
+      "name": "null_mode",
+      "input": {
+        "options": [
+          "看看导师"
+        ],
+        "mode": null
+      },
+      "expected": {
+        "options": [],
+        "mode": "single"
+      }
+    },
+    {
+      "name": "non_array_options",
+      "input": {
+        "options": "人工智能",
+        "mode": "single"
+      },
+      "expected": {
+        "options": [],
+        "mode": "single"
+      }
+    },
+    {
+      "name": "old_history",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "帮我推荐一位做体系结构的导师"
+          },
+          {
+            "role": "assistant",
+            "content": "根据知识库，这里有一位导师。",
+            "citations": [
+              {
+                "mentor_id": 12,
+                "mentor_name": "秦朗",
+                "field": "research_directions",
+                "snippet": "研究方向：计算机体系结构与工程",
+                "url": "/mentors/12",
+                "reason": "研究方向与提问一致"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "帮我推荐一位做体系结构的导师",
+            "citations": [],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "assistant",
+            "content": "根据知识库，这里有一位导师。",
+            "citations": [
+              {
+                "mentor_id": 12,
+                "mentor_name": "秦朗",
+                "field": "research_directions",
+                "snippet": "研究方向：计算机体系结构与工程",
+                "url": "/mentors/12",
+                "reason": "研究方向与提问一致"
+              }
+            ],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          }
+        ],
+        "guidance_state": null
+      }
+    },
+    {
+      "name": "ordinary_no_result",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "量子引力方向有哪些导师？"
+          },
+          {
+            "role": "assistant",
+            "content": "知识库中暂无该方向的导师信息，可以调整研究方向或先看看其他方向。",
+            "interaction": {
+              "schema_version": 1,
+              "suggested_replies": [
+                "调整研究方向",
+                "先看看人工智能方向的导师"
+              ],
+              "reply_selection_mode": "single",
+              "no_relevant_info": true,
+              "guidance_state": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "量子引力方向有哪些导师？",
+            "citations": [],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "assistant",
+            "content": "知识库中暂无该方向的导师信息，可以调整研究方向或先看看其他方向。",
+            "citations": [],
+            "suggested_replies": [
+              "调整研究方向",
+              "先看看人工智能方向的导师"
+            ],
+            "reply_selection_mode": "single",
+            "no_relevant_info": true,
+            "options_enabled": true
+          }
+        ],
+        "guidance_state": null
+      }
+    },
+    {
+      "name": "state_reset",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "你好"
+          },
+          {
+            "role": "assistant",
+            "content": "你现在更接近哪种情况？",
+            "interaction": {
+              "schema_version": 1,
+              "suggested_replies": [
+                "还不知道自己喜欢什么",
+                "已有感兴趣的方向，想找导师",
+                "已有候选导师，想进一步了解"
+              ],
+              "reply_selection_mode": "single",
+              "no_relevant_info": false,
+              "guidance_state": {
+                "phase": "explore",
+                "summary": "用户开始探索兴趣，尚未选择起点。"
+              }
+            }
+          },
+          {
+            "role": "user",
+            "content": "帮我推荐做体系结构的导师"
+          },
+          {
+            "role": "assistant",
+            "content": "根据知识库，体系结构方向有两位导师……",
+            "interaction": {
+              "schema_version": 1,
+              "suggested_replies": [],
+              "reply_selection_mode": "single",
+              "no_relevant_info": false,
+              "guidance_state": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "你好",
+            "citations": [],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "assistant",
+            "content": "你现在更接近哪种情况？",
+            "citations": [],
+            "suggested_replies": [
+              "还不知道自己喜欢什么",
+              "已有感兴趣的方向，想找导师",
+              "已有候选导师，想进一步了解"
+            ],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "user",
+            "content": "帮我推荐做体系结构的导师",
+            "citations": [],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "assistant",
+            "content": "根据知识库，体系结构方向有两位导师……",
+            "citations": [],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          }
+        ],
+        "guidance_state": null
+      }
+    },
+    {
+      "name": "pending_history",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "你好"
+          },
+          {
+            "role": "assistant",
+            "content": "你现在更接近哪种情况？",
+            "interaction": {
+              "schema_version": 1,
+              "suggested_replies": [
+                "还不知道自己喜欢什么",
+                "已有感兴趣的方向，想找导师",
+                "已有候选导师，想进一步了解"
+              ],
+              "reply_selection_mode": "single",
+              "no_relevant_info": false,
+              "guidance_state": {
+                "phase": "explore",
+                "summary": "用户开始探索兴趣，尚未选择起点。"
+              }
+            }
+          },
+          {
+            "role": "user",
+            "content": "还不知道自己喜欢什么"
+          },
+          {
+            "role": "assistant",
+            "content": "学过的课程或做过的事情里，哪些体验让你更想继续探索？",
+            "interaction": {
+              "schema_version": 1,
+              "suggested_replies": [
+                "编程实现一个功能",
+                "理解数学原理",
+                "分析数据或实验现象"
+              ],
+              "reply_selection_mode": "multiple",
+              "no_relevant_info": false,
+              "guidance_state": {
+                "phase": "explore",
+                "summary": "用户正在探索兴趣，尚未回答第一个探索问题。"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "你好",
+            "citations": [],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "assistant",
+            "content": "你现在更接近哪种情况？",
+            "citations": [],
+            "suggested_replies": [
+              "还不知道自己喜欢什么",
+              "已有感兴趣的方向，想找导师",
+              "已有候选导师，想进一步了解"
+            ],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "user",
+            "content": "还不知道自己喜欢什么",
+            "citations": [],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "assistant",
+            "content": "学过的课程或做过的事情里，哪些体验让你更想继续探索？",
+            "citations": [],
+            "suggested_replies": [
+              "编程实现一个功能",
+              "理解数学原理",
+              "分析数据或实验现象"
+            ],
+            "reply_selection_mode": "multiple",
+            "no_relevant_info": false,
+            "options_enabled": true
+          }
+        ],
+        "guidance_state": {
+          "phase": "explore",
+          "summary": "用户正在探索兴趣，尚未回答第一个探索问题。"
+        }
+      }
+    },
+    {
+      "name": "answered_history",
+      "input": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "还不知道自己喜欢什么"
+          },
+          {
+            "role": "assistant",
+            "content": "学过的课程或做过的事情里，哪些体验让你更想继续探索？",
+            "interaction": {
+              "schema_version": 1,
+              "suggested_replies": [
+                "编程实现一个功能",
+                "理解数学原理",
+                "分析数据或实验现象"
+              ],
+              "reply_selection_mode": "multiple",
+              "no_relevant_info": false,
+              "guidance_state": {
+                "phase": "explore",
+                "summary": "用户正在探索兴趣，尚未回答第一个探索问题。"
+              }
+            }
+          },
+          {
+            "role": "user",
+            "content": "编程实现一个功能"
+          }
+        ]
+      },
+      "expected": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "还不知道自己喜欢什么",
+            "citations": [],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "assistant",
+            "content": "学过的课程或做过的事情里，哪些体验让你更想继续探索？",
+            "citations": [],
+            "suggested_replies": [
+              "编程实现一个功能",
+              "理解数学原理",
+              "分析数据或实验现象"
+            ],
+            "reply_selection_mode": "multiple",
+            "no_relevant_info": false,
+            "options_enabled": false
+          },
+          {
+            "role": "user",
+            "content": "编程实现一个功能",
+            "citations": [],
+            "suggested_replies": [],
+            "reply_selection_mode": "single",
+            "no_relevant_info": false,
+            "options_enabled": false
+          }
+        ],
+        "guidance_state": {
+          "phase": "explore",
+          "summary": "用户正在探索兴趣，尚未回答第一个探索问题。"
+        }
+      }
+    }
+  ]
+}
