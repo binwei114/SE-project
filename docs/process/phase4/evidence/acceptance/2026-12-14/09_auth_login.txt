@@ -1,0 +1,6 @@
+=== account_2400012978 HTTP 200
+{"code": 0, "user_id": "447f0b00-e8b6-4c3f-895e-caba74bda8ef", "display_name": "北大用户2978", "expires_at": "2026-12-15T13:21:21Z"}
+cookie_jar=set lines=1
+=== account_nkwhale HTTP 200
+{"code": 0, "user_id": "14edc792-b10e-402e-b629-d6b8ff0a6632", "display_name": "北大用户hale", "expires_at": "2026-12-15T13:21:21Z"}
+cookie_jar=set lines=1

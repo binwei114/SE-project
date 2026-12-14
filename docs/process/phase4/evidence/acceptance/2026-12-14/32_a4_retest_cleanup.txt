@@ -1,0 +1,29 @@
+BEGIN
+DELETE 32
+DELETE 7
+DELETE 1
+DELETE 2
+DELETE 1
+DELETE 2
+COMMIT
+--- post cleanup
+approved|476
+pending|1
+withdrawn|14
+476
+15e7365f-b084-4b02-b729-f56f151eb546|41
+447f0b00-e8b6-4c3f-895e-caba74bda8ef|32
+447f0b00-e8b6-4c3f-895e-caba74bda8ef|43
+0
+0
+--- health
+{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}
+home=200
+--- pypinyin
+pypinyin=0.55.0
+--- git status
+?? backend/.env.bak.20261110-112544
+?? frontend-dist.backup-markdown-20261111T110306Z/
+?? frontend-dist.bak.20261110-111519/
+?? frontend-dist.old/
+?? frontend-dist.prev-20261119/

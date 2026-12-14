@@ -1,0 +1,41 @@
+CHECK {"check": "A11_me_anon", "ok": true, "detail": {"status": 401, "code": 401}}
+CHECK {"check": "A11_me_unknown", "ok": true, "detail": {"status": 401, "code": 401}}
+CHECK {"check": "A11_me_A", "ok": true, "detail": {"status": 200, "code": 0}}
+CHECK {"check": "A11_me_B", "ok": true, "detail": {"status": 200, "code": 0}}
+CHECK {"check": "A11_unauth_writes_401", "ok": true, "detail": {"bad": []}}
+CHECK {"check": "A11_guest_mentors", "ok": true, "detail": {"status": 200, "total": 476}}
+CHECK {"check": "A11_guest_mentor_detail", "ok": true, "detail": {"status": 200}}
+CHECK {"check": "A4_knowledge_base", "ok": true, "detail": {"status": 200, "answer_basis": "knowledge_base", "refs": 3, "no_relevant_info": false, "reply_len": 432, "ref_keys": ["field", "mentor_id", "mentor_name", "reason", "snippet", "url"], "session_id": "69eb8e51-1ec2-49bc-a069-63244ab4e992", "reply_head": "知识库中与计算机视觉方向相关的导师有以下三位：\n\n1. **蒋婷婷**（副教授，计算机学院 视频与视觉技术研究所）[1]\n   - 研究方向：人工智能\n   - 具体涉及计算机视觉，包括物体跟踪、识别"}}
+CHECK {"check": "A4_general_reply", "ok": false, "detail": {"status": 200, "answer_basis": "general", "refs": 0, "no_relevant_info": false, "reply_head": "以下为通用建议，非知识库内容。\n\n**《秋日短章》**\n\n风把黄昏吹薄了，\n落叶在石阶上写信。\n一行是凉，\n一行是金，\n最后一行，\n留给南飞的雁声。", "suggested": ["能换成五言绝句的形式吗？", "再写一首更偏现代自由诗风格的秋天短诗", "帮我把这首诗改成适合发朋友圈的版本", "这首诗能再加一个与收获有关的意象吗？"]}}
+CHECK {"check": "A4_clarify", "ok": false, "detail": {"status": 200, "answer_basis": "clarification", "refs": 0, "reply_head": "您具体想让我帮您规划哪方面的科研需求？", "suggested": ["你是想让我帮你查找某位导师或某个研究方向的课题组吗？", "需要我介绍平台能提供哪些导师检索功能吗？", "请补充你想了解的研究方向、学校或导师姓名。"]}}
+CHECK {"check": "A4_mixed_probe", "ok": false, "detail": {"status": 200, "answer_basis": "knowledge_base", "refs": 3, "reply_head": "推荐做计算机视觉方向的导师，优先考虑以下两位：\n\n- **英向华（教授，智能学院 信息科学中心）**：简介中明确写有“计算机视觉、虚拟现实、计算成像学”，并有 CVPR、ICCV 等计算机视觉顶会程序委员会经历，方向匹配度高。[2]\n- *"}}
+CHECK {"check": "A4_no_relevant_info_probe", "ok": true, "detail": {"status": 200, "answer_basis": "mixed", "refs": 1, "no_relevant_info": false, "reply_head": "知识库中没有导师的研究方向或课题明确涉及“火星基地选址”。唯一候选导师马修军的研究方向为人工智能、操作系统与网络、数据库管理系统、安全，并从事群体智能、GIS、大数据等研究 [1]，但与火星基地选址不直接对应，因此不能据此强行推荐。\n\n（以", "suggested": []}}
+CHECK {"check": "A4_multiturn_10", "ok": false, "detail": {"session_id": "ac600e85-9305-44d9-bf4c-7ef754fe3c80", "rounds": [{"round": 1, "status": 200, "basis": "mixed", "refs": 3, "len": 689, "no_rel": false, "sid_same": true, "reply_sha": "f8f5322e"}, {"round": 2, "status": 200, "basis": "mixed", "refs": 3, "len": 600, "no_rel": false, "sid_same": true, "reply_sha": "268ba656"}, {"round": 3, "status": 200, "basis": "clarification", "refs": 0, "len": 22, "no_rel": false, "sid_same": true, "reply_sha": "97c3e216"}, {"round": 4, "status": 200, "basis": "mixed", "refs": 3, "len": 634, "no_rel": false, "sid_same": true, "reply_sha": "eef625d3"}, {"round": 5, "status": 200, "basis": "mixed", "refs": 3, "len": 531, "no_rel": false, "sid_same": true, "reply_sha": "aed3db3b"}, {"round": 6, "status": 503, "basis": null, "refs": 0, "len": 0, "no_rel": null, "sid_same": false, "reply_sha": "e3b0c442"}, {"round": 7, "status": 200, "basis": "general", "refs": 0, "len": 526, "no_rel": true, "sid_same": true, "reply_sha": "4a2a3f70"}, {"round": 8, "status": 200, "basis": "clarification", "refs": 0, "len": 28, "no_rel": false, "sid_same": true, "reply_sha": "65580543"}, {"round": 9, "status": 200, "basis": "mixed", "refs": 3, "len": 777, "no_rel": false, "sid_same": true, "reply_sha": "10df39bc"}, {"round": 10, "status": 200, "basis": "general", "refs": 0, "len": 772, "no_rel": false, "sid_same": true, "reply_sha": "af5d44a0"}], "distinct_replies": 10}}
+CHECK {"check": "A6_long_title_created", "ok": true, "detail": {"status": 200, "sid": "a8e6bd81-b48e-42af-b595-56d4b76f319d", "msg_len": 50}}
+CHECK {"check": "A6_title_30_codepoints", "ok": false, "detail": {"status": 200, "expected": "请帮我推荐几位计算机视觉、自然语言处理、体系结构、集成电路和", "observed": "请帮我推荐几位计算机视觉、自然语言处理、体系结构、集成电路和…", "title_len": 31}}
+CHECK {"check": "A6_sessions_list", "ok": true, "detail": {"status": 200, "total": 8, "page": 1, "page_size": 5, "count": 5, "sort_keys": ["2026-12-14T13:26:34Z", "2026-12-14T13:26:17Z", "2026-12-14T13:25:33Z", "2026-12-14T13:23:56Z", "2026-12-14T13:23:19Z"]}}
+CHECK {"check": "A6_sessions_pagination", "ok": true, "detail": {"status": 200, "page": 2, "count": 2, "total": 8}}
+CHECK {"check": "A6_session_detail_restore", "ok": true, "detail": {"status": 200, "message_count": 2, "keys": ["created_at", "expires_at", "items", "last_active_at", "page", "page_size", "session_id", "total"]}}
+CHECK {"check": "A6_other_user_403", "ok": true, "detail": {"status": 403}}
+CHECK {"check": "A6_continue_history", "ok": true, "detail": {"status": 200, "same_sid": true}}
+CHECK {"check": "A6_continue_persisted", "ok": false, "detail": {"before": 2, "after": 0}}
+CHECK {"check": "A6_invalid_session_410", "ok": true, "detail": {"status": 410}}
+CHECK {"check": "A7_get_initial", "ok": true, "detail": {"status": 200, "tags": [], "etag": true}}
+CHECK {"check": "A7_put_A", "ok": true, "detail": {"status": 200, "tags": ["人工智能", "计算机体系结构与工程"]}}
+CHECK {"check": "A7_isolation_B", "ok": true, "detail": {"status": 200, "tags": []}}
+CHECK {"check": "A7_put_B", "ok": true, "detail": {"status": 200}}
+CHECK {"check": "A7_B_saved", "ok": true, "detail": {"tags": ["生物系统与计算生物学"]}}
+CHECK {"check": "A7_invalid_tag_rejected", "ok": true, "detail": {"status": 400}}
+CHECK {"check": "A7_clear_A", "ok": true, "detail": {"status": 200}}
+CHECK {"check": "A7_set_A_again", "ok": true, "detail": {"status": 200}}
+CHECK {"check": "A7_interest_in_chat", "ok": true, "detail": {"status": 200, "basis": "mixed", "suggestions": [], "refs": 3}}
+CHECK {"check": "A8_favorite_idempotent", "ok": true, "detail": {"s1": 200, "s2": 200}}
+CHECK {"check": "A8_status_true", "ok": true, "detail": {"status": 200}}
+CHECK {"check": "A8_list_A", "ok": true, "detail": {"status": 200, "total": 3, "ids": [23, 32, 43]}}
+CHECK {"check": "A8_isolation_B_status", "ok": true, "detail": {"status": 200}}
+CHECK {"check": "A8_isolation_B_list", "ok": true, "detail": {"status": 200}}
+CHECK {"check": "A8_non_public_404", "ok": true, "detail": {"status": 404}}
+CHECK {"check": "A8_concurrent_no_dup", "ok": true, "detail": {"codes": [200, 200, 200, 200, 200], "ids": [23, 24, 32, 43]}}
+CHECK {"check": "A8_pagination", "ok": true, "detail": {"status": 200, "count": 1}}
+CHECK {"check": "A8_remove_cleanup", "ok": false, "detail": {"status": 200, "total": 2}}
+SUITE1_DONE {"passed": 33, "failed": 7, "total": 40}

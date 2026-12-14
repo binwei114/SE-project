@@ -1,0 +1,2 @@
+CHECK {"check":"A4_retest_UI_refs","ok":true,"detail":{"refCount":3,"firstHref":"/mentors/182","firstText":"蒋婷婷 | 标签：计算机视觉、图像视频处理 | 推荐理由：标签包含“计算机视觉、图像视频处理”，简介明确研究计算机视觉，包括物体跟踪、识别、检测、形状分析、动作识别、视觉注意等；论文涉及图像质量评估与皮肤诊断图像分析。 | 查看简介 →"}}
+CHECK {"check":"A4_retest_UI_ref_click","ok":true,"detail":{"url":"http://127.0.0.1:8000/mentors/182","hasResearch":true,"head":"未名研途 | 探索导师 | 对话 | 提交资料 | 我的兴趣 | 我的收藏 | 我的提交 | 北大用户2978 | 退出登录 | ← 返回导师库 | 蒋 |  | 导师档案 / FACULTY |  | 蒋婷婷 |  | 计算机学院 · 副教授 |  | 收藏 | 研究方向 | "}}

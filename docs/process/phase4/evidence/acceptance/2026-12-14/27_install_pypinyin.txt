@@ -1,0 +1,7 @@
+pypinyin= 0.55.0
+Name: pypinyin
+Version: 0.55.0
+Summary: 汉字拼音转换模块/工具.
+ERROR: Pipe to stdout was broken
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='utf-8'>
+BrokenPipeError: [Errno 32] Broken pipe

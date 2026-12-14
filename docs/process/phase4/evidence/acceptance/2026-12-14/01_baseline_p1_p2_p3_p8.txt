@@ -1,0 +1,27 @@
+2026-12-14 13:10:56 UTC
+---git
+be0df13
+?? backend/.env.bak.20261110-112544
+?? frontend-dist.backup-markdown-20261111T110306Z/
+?? frontend-dist.bak.20261110-111519/
+?? frontend-dist.old/
+?? frontend-dist.prev-20261119/
+?? frontend-dist.prev-20261206T082442Z/
+?? frontend-dist.prev-20261210/
+?? frontend-dist.prev2/
+?? frontend-dist/
+---health
+{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}} HTTP 200
+---home
+ HTTP 200assets/index-LaJYVXdr.js
+---assets
+assets/index-LaJYVXdr.js 200
+/login 200
+/admin/review 200
+/mentors 200
+---api
+{"code":0,"message":"ok","data":{"items":[{"id":23,"name":"于敦山","title":"正高级工程师，博导","college":"集成电路学院","major":"","research_directions":["集成电路","信号处理"],"topics":[],"description":"【公开信息】电子邮箱：y***@pku.edu.cn；办公电话：010-62765928；来源核验：北大官方条目","homepage_url":"","papers":[],"tags":["系统芯片设计方法及数字信号处理电路设计"],"status":"approved","created_by":"batch:p4-l1-20261125","source_url":"https://ic.pku.edu.cn/szdw/zzjs/jcdlsjx1/yds/index.htm","created_at":"2026-12-06T08:
+---embcols
+ERROR:  column "mentor_embeddings" does not exist
+LINE 1: ...ROM information_schema.columns WHERE table_name = mentor_emb...
+                                                             ^

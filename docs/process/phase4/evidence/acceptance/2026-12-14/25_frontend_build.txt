@@ -1,0 +1,24 @@
+
+> s***@0.1.0 build
+> npm run type-check && vite build
+
+
+> s***@0.1.0 type-check
+> vue-tsc --noEmit
+
+[36mvite v8.3.3 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 1707 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.42 kB │ gzip:   0.31 kB
+dist/assets/index-Dwal3r96.css   84.23 kB │ gzip:  14.62 kB
+dist/assets/sample-FDBMXsum.js   16.99 kB │ gzip:   5.69 kB
+dist/assets/index-LaJYVXdr.js   361.97 kB │ gzip: 137.39 kB
+
+[32m✓ built in 6.47s[39m
+[33m[33m[PLUGIN_TIMINGS] [0mJavaScript callbacks ran for 1.7s of this 6.5s build (26%).
+1 callback is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To find its cost, profile the build with `node --cpu-prof`:
+  - plugin vite:css transform (21 calls)
+See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.
+[39m

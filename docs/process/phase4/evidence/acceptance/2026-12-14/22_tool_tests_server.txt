@@ -1,0 +1,80 @@
+test_same_image_reuses_transcription_without_spending_another_call (tests.mentor_collector.test_model.ModelTests.test_same_image_reuses_transcription_without_spending_another_call) ... ok
+test_uncertain_image_result_is_retried_then_certain_result_is_reused (tests.mentor_collector.test_model.ModelTests.test_uncertain_image_result_is_retried_then_certain_result_is_reused) ... ok
+test_long_research_paragraph_is_retained_when_bio_has_many_paragraphs (tests.mentor_collector.test_profile_fields.ProfileFieldsTests.test_long_research_paragraph_is_retained_when_bio_has_many_paragraphs) ... ok
+test_multiline_table_and_standalone_sections (tests.mentor_collector.test_profile_fields.ProfileFieldsTests.test_multiline_table_and_standalone_sections) ... ok
+test_name_variants (tests.mentor_collector.test_profile_fields.ProfileFieldsTests.test_name_variants) ... ok
+test_research_narratives_become_description_with_numbered_topics (tests.mentor_collector.test_profile_fields.ProfileFieldsTests.test_research_narratives_become_description_with_numbered_topics) ... ok
+test_title_falls_back_to_name_or_bio_and_header_bio_is_objective (tests.mentor_collector.test_profile_fields.ProfileFieldsTests.test_title_falls_back_to_name_or_bio_and_header_bio_is_objective) ... ok
+test_explicit_supplementary_person_page_is_used_as_a_separate_source (tests.mentor_collector.test_summarization.SummarizationTests.test_explicit_supplementary_person_page_is_used_as_a_separate_source) ... ok
+test_failed_summary_keeps_raw_extraction_and_previous_supported_summary (tests.mentor_collector.test_summarization.SummarizationTests.test_failed_summary_keeps_raw_extraction_and_previous_supported_summary) ... ok
+test_model_organizes_unlabelled_body_into_evidenced_fields (tests.mentor_collector.test_summarization.SummarizationTests.test_model_organizes_unlabelled_body_into_evidenced_fields) ... ok
+test_named_paper_keeps_missing_link_and_report_cites_source (tests.mentor_collector.test_summarization.SummarizationTests.test_named_paper_keeps_missing_link_and_report_cites_source) ... ok
+test_rejected_summary_can_use_supported_model_directions_as_a_short_summary (tests.mentor_collector.test_summarization.SummarizationTests.test_rejected_summary_can_use_supported_model_directions_as_a_short_summary) ... ok
+test_research_topic_can_be_inferred_from_attributed_publication_with_evidence (tests.mentor_collector.test_summarization.SummarizationTests.test_research_topic_can_be_inferred_from_attributed_publication_with_evidence) ... ok
+test_topic_uses_source_paragraph_ids_instead_of_model_written_quotes (tests.mentor_collector.test_summarization.SummarizationTests.test_topic_uses_source_paragraph_ids_instead_of_model_written_quotes) ... ok
+test_unchanged_sources_reuse_summary_across_runs_without_extra_api_calls (tests.mentor_collector.test_summarization.SummarizationTests.test_unchanged_sources_reuse_summary_across_runs_without_extra_api_calls) ... ok
+test_untraceable_claims_guessed_email_and_fabricated_papers_are_rejected (tests.mentor_collector.test_summarization.SummarizationTests.test_untraceable_claims_guessed_email_and_fabricated_papers_are_rejected) ... ok
+test_bot_challenge_is_not_treated_as_a_publication_page (tests.mentor_collector.test_transport.TransportTests.test_bot_challenge_is_not_treated_as_a_publication_page) ... ok
+test_dynamic_fallback_uses_browser_only_for_empty_app_shell (tests.mentor_collector.test_transport.TransportTests.test_dynamic_fallback_uses_browser_only_for_empty_app_shell) ... ok
+test_respects_robots_and_reports_access_barriers_with_bounded_retries (tests.mentor_collector.test_transport.TransportTests.test_respects_robots_and_reports_access_barriers_with_bounded_retries) ... ok
+
+======================================================================
+ERROR: test_aais_evidenced_employment_and_manifest_limits (tests.mentor_agent.test_export_batch.ExportTests.test_aais_evidenced_employment_and_manifest_limits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/group6/app/tests/mentor_agent/test_export_batch.py", line 135, in test_aais_evidenced_employment_and_manifest_limits
+    self.save(aais)
+  File "/home/group6/app/tests/mentor_agent/test_export_batch.py", line 38, in save
+    result.save(person, self.root / 'people' / (result.slug(filename or person['sample_id']) + '.json'))
+  File "/home/group6/app/tools/mentor_agent/result.py", line 229, in save
+    os.replace(handle.name, path)
+OSError: [Errno 36] File name too long: '/tmp/tmp6p6r675j/people/tmpnfa6ni7n' -> '/tmp/tmp6p6r675j/people/interdisciplinary__张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张.json'
+
+======================================================================
+ERROR: test_english_query_has_no_quotes (tests.mentor_agent.test_search_providers.EnglishNameTest.test_english_query_has_no_quotes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/group6/app/tests/mentor_agent/test_search_providers.py", line 185, in test_english_query_has_no_quotes
+    query = search_providers.english_queries('曹东刚')[0]
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+IndexError: list index out of range
+
+======================================================================
+FAIL: test_compound_surname (tests.mentor_agent.test_search_providers.EnglishNameTest.test_compound_surname)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/group6/app/tests/mentor_agent/test_search_providers.py", line 181, in test_compound_surname
+    self.assertEqual(search_providers.english_names('欧阳锋'),
+AssertionError: Lists differ: [] != ['Feng Ouyang', 'Ouyang Feng']
+
+Second list contains 2 additional elements.
+First extra element 0:
+'Feng Ouyang'
+
+- []
++ ['Feng Ouyang', 'Ouyang Feng']
+
+======================================================================
+FAIL: test_two_orders_for_single_surname (tests.mentor_agent.test_search_providers.EnglishNameTest.test_two_orders_for_single_surname)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/group6/app/tests/mentor_agent/test_search_providers.py", line 178, in test_two_orders_for_single_surname
+    self.assertEqual(names, ['Tengjiao Wang', 'Wang Tengjiao'])
+AssertionError: Lists differ: [] != ['Tengjiao Wang', 'Wang Tengjiao']
+
+Second list contains 2 additional elements.
+First extra element 0:
+'Tengjiao Wang'
+
+- []
++ ['Tengjiao Wang', 'Wang Tengjiao']
+
+----------------------------------------------------------------------
+Ran 144 tests in 21.337s
+
+FAILED (failures=2, errors=2, skipped=1)
+完成 1 条：{'done': 1}
+报告：/tmp/tmpc35o9lc5/pipeline/report.md
+已导出 1 位导师 → /tmp/tmpc35o9lc5/pipeline/manifest.json
+已细化 1 条 → /tmp/tmpc35o9lc5/refined
+已导出 1 位导师 → /tmp/tmpc35o9lc5/manifest.json

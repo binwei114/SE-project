@@ -1,0 +1,13 @@
+temp_health=200 pid=826120
+temp_ps= 826120 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8012 --no-proxy-headers
+no_cookie=401
+with_cookie=503
+{"code":503,"message":"审核服务暂时不可用","data":{}}
+temp_exited=yes
+--- temp_log_tail
+INFO:     127.0.0.1:40838 - "GET /api/review/pending HTTP/1.1" 503 Service Unavailable
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [826120]
+prod_health=200

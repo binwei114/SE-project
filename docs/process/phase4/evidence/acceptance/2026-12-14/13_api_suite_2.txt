@@ -1,0 +1,28 @@
+CHECK {"check": "A10_review_no_cookie_401", "ok": true, "detail": {"status": 401}}
+CHECK {"check": "A10_review_cookie_no_token_403", "ok": true, "detail": {"status": 403}}
+CHECK {"check": "A10_review_wrong_token_403", "ok": true, "detail": {"status": 403}}
+CHECK {"check": "A10_review_cookie_token_200", "ok": true, "detail": {"status": 200, "total": 1, "keys": ["items", "page", "page_size", "total"]}}
+CHECK {"check": "A9_submit", "ok": true, "detail": {"status": 201, "id": 500, "keys": ["id", "message", "status"], "note": "pending"}}
+CHECK {"check": "A9_owned_list", "ok": true, "detail": {"status": 200, "ids": [500], "keys": ["college", "created_at", "created_by", "description", "embedding_status", "homepage_url", "id", "latest_rejection_reason", "major", "name", "papers", "research_directions", "source_url", "status", "tags", "title", "topics", "updated_at"]}}
+CHECK {"check": "A9_owned_list_isolation", "ok": true, "detail": {"status": 200, "ids": []}}
+CHECK {"check": "A9_other_detail_404", "ok": true, "detail": {"status": 404}}
+CHECK {"check": "A9_owned_detail", "ok": true, "detail": {"status": 200, "keys": ["college", "created_at", "created_by", "description", "embedding_status", "homepage_url", "id", "latest_rejection_reason", "major", "name", "papers", "research_directions", "source_url", "status", "tags", "title", "topics", "updated_at"], "status_field": "pending", "updated_at": "2026-12-14T13:26:02.583524+00:00"}}
+CHECK {"check": "A10_review_post_no_origin_403", "ok": true, "detail": {"status": 403}}
+CHECK {"check": "A10_self_review_blocked", "ok": true, "detail": {"approve": 403, "reject": 403, "withdraw": 403, "restore": 403}}
+CHECK {"check": "A10_reject", "ok": true, "detail": {"status": 200, "data_status": "rejected"}}
+CHECK {"check": "A9_reject_reason_visible", "ok": true, "detail": {"status": 200, "has_reason": true, "keys": ["college", "created_at", "created_by", "description", "embedding_status", "homepage_url", "id", "latest_rejection_reason", "major", "name", "papers", "research_directions", "source_url", "status", "tags", "title", "topics", "updated_at"], "updated_at": "2026-12-14T13:26:02.623501+00:00"}}
+CHECK {"check": "A9_resubmit_stale_409", "ok": true, "detail": {"status": 409}}
+CHECK {"check": "A9_resubmit_missing_version_rejected", "ok": true, "detail": {"status": 400}}
+CHECK {"check": "A9_resubmit_ok", "ok": true, "detail": {"status": 200, "keys": ["id", "status", "updated_at"], "data_status": "pending"}}
+CHECK {"check": "A9_resubmit_pending", "ok": true, "detail": {"status": 200, "data_status": "pending"}}
+CHECK {"check": "A10_pending_contains", "ok": true, "detail": {"status": 200, "total": 2}}
+CHECK {"check": "A10_review_stale_version_409", "ok": true, "detail": {"status": 409}}
+CHECK {"check": "A10_approve", "ok": true, "detail": {"status": 200, "data_status": "approved"}}
+CHECK {"check": "A10_public_after_approve", "ok": true, "detail": {"status": 200, "name": "验收临时导师"}}
+CHECK {"check": "A10_vector_ready", "ok": true, "detail": {"embeddings": "1"}}
+CHECK {"check": "A10_self_withdraw_restore_blocked", "ok": true, "detail": {"withdraw": 403, "restore": 403}}
+CHECK {"check": "A10_admin_withdraw", "ok": true, "detail": {"status": 200}}
+CHECK {"check": "A10_public_hidden_after_withdraw", "ok": true, "detail": {"status": 404}}
+CHECK {"check": "A10_admin_restore", "ok": true, "detail": {"status": 200}}
+CHECK {"check": "A10_public_after_restore", "ok": false, "detail": {"status": 404}}
+SUITE2_DONE {"passed": 26, "failed": 1, "total": 27}

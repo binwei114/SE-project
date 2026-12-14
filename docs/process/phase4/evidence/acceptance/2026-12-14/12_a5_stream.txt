@@ -1,0 +1,80 @@
+cookie_len=43
+=== verify_chat_stream
+[  6.823s] event=meta data={"session_id":"029f6d15-62fa-432a-85f5-b97d2934a394"}
+[ 13.108s] event=delta data={"text":"知识库中方向"}
+[ 13.132s] event=delta data={"text":"匹配"}
+[ 13.159s] event=delta data={"text":"“"}
+[ 13.188s] event=delta data={"text":"体系结构”"}
+[ 13.213s] event=delta data={"text":"的导师有 3 "}
+[ 13.236s] event=delta data={"text":"位，均来自计算机学院"}
+[ 13.265s] event=delta data={"text":"系统结构"}
+[ 13.287s] event=delta data={"text":"研究所，"}
+[ 13.305s] event=delta data={"text":"研究方向为"}
+[ 13.328s] event=delta data={"text":"“计算机体系结构与"}
+[ 13.350s] event=delta data={"text":"工程”：\n\n1. **"}
+[ 13.373s] event=delta data={"text":"刘先华"}
+[ 13.396s] event=delta data={"text":"**，"}
+[ 13.421s] event=delta data={"text":"教授，计算机学院系统"}
+[ 13.447s] event=delta data={"text":"结构研究所；研究方向："}
+[ 13.469s] event=delta data={"text":"计算机体系结构与工程；"}
+[ 13.492s] event=delta data={"text":"公开邮箱：lx"}
+[ 13.515s] event=delta data={"text":"h***@mpr"}
+[ 13.539s] event=delta data={"text":"c.pku.edu.cn ["}
+[ 13.560s] event=delta data={"text":"1]  \n2. **"}
+[ 13.582s] event=delta data={"text":"管雪涛**，副"}
+[ 13.611s] event=delta data={"text":"研究员，计算机学院系统结构"}
+[ 13.638s] event=delta data={"text":"研究所；研究方向：计算机体系"}
+[ 13.650s] event=delta data={"text":"结构与工程；公开邮箱："}
+[ 13.675s] event=delta data={"text":"g***@pku.edu.cn"}
+[ 13.696s] event=delta data={"text":" [2]  \n3."}
+[ 13.722s] event=delta data={"text":" **易江"}
+[ 13.740s] event=delta data={"text":"芳**，副教授，计算机"}
+[ 13.762s] event=delta data={"text":"学院系统结构研究所；研究方向"}
+[ 13.788s] event=delta data={"text":"：计算机体系结构与工程；"}
+[ 13.820s] event=delta data={"text":"公开邮箱：yijiang"}
+[ 13.844s] event=delta data={"text":"fang@"}
+[ 13.857s] event=delta data={"text":"mprc.pku.edu"}
+[ 13.882s] event=delta data={"text":".cn [3]\n\n知识库"}
+[ 13.904s] event=delta data={"text":"未"}
+[ 13.935s] event=delta data={"text":"提供上述"}
+[ 13.965s] event=delta data={"text":"导师的招生名额"}
+[ 13.988s] event=delta data={"text":"、是否"}
+[ 14.012s] event=delta data={"text":"接收学生等招生"}
+[ 14.037s] event=delta data={"text":"情况，建议进一步"}
+[ 14.059s] event=delta data={"text":"核实"}
+[ 14.085s] event=delta data={"text":"。\n\n（以下"}
+[ 14.109s] event=delta data={"text":"为通用建议，非"}
+[ 14.136s] event=delta data={"text":"知识库内容）\n"}
+[ 14.158s] event=delta data={"text":"你可以"}
+[ 14.185s] event=delta data={"text":"优先"}
+[ 14.211s] event=delta data={"text":"根据"}
+[ 14.235s] event=delta data={"text":"研究方向关键词"}
+[ 14.304s] event=delta data={"text":"检索"}
+[ 14.324s] event=delta data={"text":"这些"}
+[ 14.352s] event=delta data={"text":"导师近期"}
+[ 14.379s] event=delta data={"text":"论文和"}
+[ 14.408s] event=delta data={"text":"课题组主页，再通过"}
+[ 14.434s] event=delta data={"text":"邮件简要"}
+[ 14.470s] event=delta data={"text":"说明自己的"}
+[ 14.495s] event=delta data={"text":"研究兴趣"}
+[ 14.528s] event=delta data={"text":"、课程"}
+[ 14.545s] event=delta data={"text":"背景"}
+[ 14.582s] event=delta data={"text":"和项目经历，询问是否"}
+[ 14.596s] event=delta data={"text":"接收科研"}
+[ 14.622s] event=delta data={"text":"训练"}
+[ 14.647s] event=delta data={"text":"或"}
+[ 14.647s] event=delta data={"text":"招生。"}
+[ 14.653s] event=done data={"session_id":"029f6d15-62fa-432a-85f5-b97d2934a394","references":[{"mentor_id":108,"mentor_name":"刘先华","field":"researc
+
+收到 63 段 delta，正文 413 字符
+首段 delta 到达于 13.108s，末段 14.647s，done 于 14.653s
+PASS: 生成结束（done）前正文已逐段到达
+PASS: 历史中的 assistant 正文与 delta 拼接一致
+STREAM_EXIT=0
+=== stream pre-open failures (JSON envelope)
+empty_message status=400 type=application/json
+{"code":400,"message":"message 不能为空","data":{}}
+invalid_session status=410 type=application/json
+{"code":410,"message":"会话已失效，请开启新会话","data":{}}
+no_cookie status=401 type=application/json
+{"code":401,"message":"登录已失效，请重新登录","data":{}}

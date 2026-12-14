@@ -1,0 +1,58 @@
+
+> s***@0.1.0 test
+> vitest run
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.0 [39m[90mC:/Users/Whale/Desktop/notes/univ/202609fall/软件工程/lab/grouphw-261003/SE-project/frontend[39m
+
+ [32m✓[39m tests/unit/protected-stream-request.spec.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 71[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-sync-flow.spec.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 250[2mms[22m[39m
+ [32m✓[39m tests/unit/chat-stream-api.spec.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 239[2mms[22m[39m
+ [32m✓[39m tests/unit/chat-history-list.spec.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 565[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-revalidation.spec.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 71[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-state.spec.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 141[2mms[22m[39m
+ [32m✓[39m tests/unit/submission-cancel.spec.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+ [32m✓[39m tests/unit/request.spec.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 81[2mms[22m[39m
+ [32m✓[39m tests/unit/sample.spec.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 245[2mms[22m[39m
+ [32m✓[39m tests/unit/auth.spec.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 48[2mms[22m[39m
+ [32m✓[39m tests/unit/sample-auth.spec.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+ [32m✓[39m tests/unit/chat-history-session.spec.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 33[2mms[22m[39m
+ [32m✓[39m tests/unit/api-adapters.spec.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 48[2mms[22m[39m
+ [32m✓[39m tests/unit/chat-sse.spec.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/unit/chat-history-api.spec.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/unit/protected-request.spec.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-navigation.spec.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/unit/chat-stream-protocol.spec.ts [2m([22m[2m27 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/unit/chat-history-list-api.spec.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/unit/chat-stream-session.spec.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-navigation-state.spec.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-503-recovery.spec.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/unit/no-sample-account.spec.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/unit/reply-metadata.spec.ts [2m([22m[2m35 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-sync-channel.spec.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/session-title.spec.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/admin-review.spec.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-guard.spec.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/unit/account-display.spec.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-mutation-lock.spec.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-library-route-key.spec.ts [2m([22m[2m1 test[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/unit/auth-sync-lifecycle.spec.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 127[2mms[22m[39m
+ [32m✓[39m tests/unit/chat-reply-options.spec.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 98[2mms[22m[39m
+ [32m✓[39m tests/unit/app-auth-sync.spec.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 142[2mms[22m[39m
+ [32m✓[39m tests/unit/markdown.spec.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 82[2mms[22m[39m
+[90mstderr[2m | tests/unit/favorites-submissions.spec.ts[2m > [22m[2mrejected detail refills the form, keeps it after a conflict, and shows pending after success
+[22m[39m[VUE_ROUTER_R0004] No match found for location with path "/my-submissions"
+├▶ fix: Add a route matching this path or check for typos in the location.
+╰▶ see: https://router.vuejs.org/guide/essentials/dynamic-matching.html#Catch-all-404-Not-found-Route
+
+ [32m✓[39m tests/unit/favorites-submissions.spec.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 655[2mms[22m[39m
+ [32m✓[39m tests/unit/interests.spec.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 963[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m37 passed[39m[22m[90m (37)[39m
+[2m      Tests [22m [1m[32m354 passed[39m[22m[90m (354)[39m
+[2m   Start at [22m 21:13:16
+[2m   Duration [22m 15.78s[2m (environment 78%, transform 10%, import 7%, tests 4%, worker 1%)[22m
+
+[2m    Isolate [22m [33m37 workers spawned[39m[2m · ~3.00s startup each (spawn + environment, per file)[22m
+[2m            [22m [2mat least ~4.40s faster with [22m[33misolate: false[39m[2m — reuses workers across files instead of one per file[22m
+
