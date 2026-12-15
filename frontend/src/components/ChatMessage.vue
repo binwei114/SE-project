@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { AnswerBasis } from '../api/types'
 import type { ChatReference } from '../api/chat'
 import { useAccountDisplay } from '../auth/accountDisplay'
 import { assistantProfile } from '../data/profile'
@@ -13,12 +14,40 @@ const props = defineProps<{
   error: string
   references: ChatReference[]
   noRelevantInfo: boolean
+  answerBasis?: AnswerBasis
   canRetry: boolean
 }>()
 
 const emit = defineEmits<{
   retry: []
 }>()
+
+const completedAssistant = computed(() =>
+  props.role === 'assistant' &&
+  !props.loading &&
+  !props.stopped &&
+  !props.error,
+)
+
+const legacyNoResultText = '知识库中暂无相关信息'
+
+const showFallback = computed(() =>
+  completedAssistant.value &&
+  props.noRelevantInfo &&
+  !props.content.trim(),
+)
+
+const showRetrievalNotice = computed(() =>
+  completedAssistant.value &&
+  props.noRelevantInfo &&
+  Boolean(props.content.trim()) &&
+  props.content.trim() !== legacyNoResultText,
+)
+
+const showMentorLink = computed(() =>
+  completedAssistant.value &&
+  (props.noRelevantInfo || props.answerBasis === 'general'),
+)
 
 const renderedAnswer = computed(() => props.role === 'assistant' ? renderMarkdown(props.content) : '')
 
@@ -57,9 +86,25 @@ const userLabel = computed(() => userName.value || '已登录用户')
       </div>
 
       <div class="bubble">
+        <div
+          v-if="completedAssistant && (answerBasis === 'general' || answerBasis === 'mixed')"
+          class="answer-basis"
+        >
+          {{ answerBasis === 'general'
+            ? '通用建议（非知识库内容）'
+            : '知识库 + 通用建议' }}
+        </div>
+
         <p
-          v-if="noRelevantInfo"
-          class="notice"
+          v-if="showRetrievalNotice"
+          class="notice retrieval-notice"
+        >
+          知识库未覆盖该问题
+        </p>
+
+        <p
+          v-if="showFallback"
+          class="notice legacy-fallback"
         >
           知识库中暂无相关信息
         </p>
@@ -68,7 +113,7 @@ const userLabel = computed(() => userName.value || '已登录用户')
           v-if="loading && !content"
           class="thinking"
         >
-          正在检索知识库<span
+          正在生成回复<span
             class="dots"
             aria-hidden="true"
           ></span>
@@ -147,10 +192,15 @@ const userLabel = computed(() => userName.value || '已登录用户')
           </span>
         </RouterLink>
       </div>
-      <slot
-        v-if="role === 'assistant' && !loading && !stopped && !error"
-        name="reply-options"
-      />
+      <slot v-if="completedAssistant" name="reply-options" />
+
+      <RouterLink
+        v-if="showMentorLink"
+        class="mentor-library-link"
+        to="/mentors"
+      >
+        去导师库看看 →
+      </RouterLink>
 
       <slot name="interest-suggestions" />
     </div>
@@ -303,6 +353,33 @@ const userLabel = computed(() => userName.value || '已登录用户')
   color: #8a5a16;
   font-size: 13px;
   margin-bottom: 6px;
+}
+
+.answer-basis {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
+.retrieval-notice {
+  font-size: 12px;
+  padding-left: 8px;
+  border-left: 2px solid #d8b478;
+  margin-bottom: 8px;
+}
+
+.mentor-library-link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.mentor-library-link {
+  justify-self: start;
+  font-size: 13px;
+  color: var(--color-primary);
+  overflow-wrap: anywhere;
 }
 
 .thinking {

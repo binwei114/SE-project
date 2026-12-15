@@ -1,12 +1,10 @@
 import { ApiError } from '../request'
-import type {
-  ChatReference,
-  ChatInteractionFields,
-} from '../types'
+import type { ChatReference, ReplyMetadata } from '../types'
 import { normalizeChatInteraction } from '../chatInteraction'
+import { readReplyMetadata } from '../replyMetadata'
 import type { ChatSseFrame } from './chatSseParser'
 
-export interface ChatStreamDone extends ChatInteractionFields {
+export interface ChatStreamDone extends ReplyMetadata {
   session_id: string
   references: ChatReference[]
   no_relevant_info: boolean
@@ -168,6 +166,11 @@ export class ChatStreamProtocol {
       session_id: this.sessionId,
       references: data.references,
       degraded: data.degraded,
+      ...readReplyMetadata(
+        data,
+        data.references.length,
+        true,
+      ),
       ...normalizeChatInteraction(data),
       ...(suggestions !== undefined
         ? { interest_suggestions: suggestions }

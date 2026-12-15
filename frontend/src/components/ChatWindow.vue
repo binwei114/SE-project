@@ -3,18 +3,14 @@ import { nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useChatSession } from '../composables/useChatSession'
 import {
   GUIDANCE_WELCOME_OPTIONS,
+  GUIDANCE_WELCOME_TEXT,
   formatSelectedReply,
 } from '../api/chatInteraction'
 import ChatComposer from './ChatComposer.vue'
 import ChatMessage from './ChatMessage.vue'
+import ChatReplyOptions from './ChatReplyOptions.vue'
 import ChatSidebar from './ChatSidebar.vue'
 import InterestSuggestionReview from './InterestSuggestionReview.vue'
-
-const suggestions = [
-  '帮我寻找导师',
-  '按方向找导师',
-  '如何联系导师',
-]
 
 const draft = ref('')
 const replyResetKey = ref(0)
@@ -26,6 +22,7 @@ const stickToBottom = ref(true)
 const sidebarOpen = ref(false)
 const reviewingSuggestionId = ref<string | null>(null)
 const scroller = useTemplateRef('scroller')
+const menuButton = useTemplateRef<HTMLButtonElement>('menuButton')
 
 const {
   messages,
@@ -57,6 +54,27 @@ watch(
     if (stickToBottom.value) scrollToBottom()
   },
 )
+
+watch(sidebarOpen, async (open) => {
+  await nextTick()
+
+  if (sidebarOpen.value !== open) return
+
+  const menu = menuButton.value
+
+  // Desktop has a permanently visible sidebar.
+  if (!menu || getComputedStyle(menu).display === 'none') return
+
+  if (open) {
+    const newChatButton = menu
+      .closest('.workspace')
+      ?.querySelector<HTMLButtonElement>('.sidebar .new-chat')
+
+    newChatButton?.focus({ preventScroll: true })
+  } else {
+    menu.focus({ preventScroll: true })
+  }
+})
 
 function onScroll() {
   const element = scroller.value
@@ -106,15 +124,6 @@ async function submit() {
   }
 }
 
-function ask(text: string) {
-  void send(text, {
-    onAccepted() {
-      stickToBottom.value = true
-      resetReplySelection()
-    },
-  })
-}
-
 function confirmReply(
   messageId: string | null,
   selected: string[],
@@ -127,7 +136,7 @@ function confirmReply(
 
   if (messageId === null) {
     // The welcome message is local UI, not a server message.
-    if (messages.value.length !== 0 || sessionId.value) return
+    if (messages.value.length !== 0) return
 
     text = formatSelectedReply(
       GUIDANCE_WELCOME_OPTIONS,
@@ -195,7 +204,7 @@ function newChat() {
     <button v-if="sidebarOpen" class="backdrop" type="button" aria-label="关闭侧边栏" @click="sidebarOpen = false"></button>
     <div class="chat-main">
       <header class="chat-top">
-        <button class="menu" type="button" aria-label="打开侧边栏" @click="sidebarOpen = true">
+        <button ref="menuButton" class="menu" type="button" aria-label="打开侧边栏" :aria-expanded="sidebarOpen" @click="sidebarOpen = true">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
@@ -238,12 +247,32 @@ function newChat() {
           </div>
         </div>
 
-        <div v-else-if="messages.length === 0" class="empty">
-          <span class="empty-eyebrow">开启探索</span><h1>想从哪里开始探索？</h1>
-          <p class="description">说说你的兴趣、课程经历，或想了解的研究领域。</p>
-          <div class="suggestions">
-            <button v-for="item in suggestions" :key="item" type="button" @click="ask(item)">{{ item }}</button>
-          </div>
+        <div v-else-if="messages.length === 0" class="thread welcome">
+          <ChatMessage
+            key="guidance-welcome"
+            role="assistant"
+            :content="GUIDANCE_WELCOME_TEXT"
+            :loading="false"
+            :stopped="false"
+            error=""
+            :references="[]"
+            :no-relevant-info="false"
+            :can-retry="false"
+          >
+            <template #reply-options>
+              <ChatReplyOptions
+                key="guidance-welcome-options"
+                :options="[...GUIDANCE_WELCOME_OPTIONS]"
+                mode="single"
+                label="请选择"
+                :disabled="loading || historyLoading || Boolean(historyError)"
+                :reset-key="replyResetKey"
+                @confirm="confirmReply(null, $event)"
+              />
+              <p class="guidance-hint">也可以直接输入你的想法。</p>
+              <p class="guidance-hint">可以直接输入“跳过这个问题”或“暂时不确定”。</p>
+            </template>
+          </ChatMessage>
         </div>
         <div v-else class="thread" role="log" aria-label="对话记录">
           <ChatMessage
@@ -256,9 +285,27 @@ function newChat() {
             :error="message.error"
             :references="message.references"
             :no-relevant-info="message.noRelevantInfo"
+            :answer-basis="message.answerBasis"
             :can-retry="message.status === 'error' && message.retryable !== false && index === messages.length - 1 && !loading"
             @retry="retry"
           >
+            <template
+              v-if="message.role === 'assistant' && message.status === 'done' && message.suggestedReplies.length"
+              #reply-options
+            >
+              <ChatReplyOptions
+                :key="message.id"
+                :options="message.suggestedReplies"
+                :mode="message.replySelectionMode"
+                :disabled="index !== messages.length - 1 || loading || historyLoading || Boolean(historyError)"
+                :reset-key="replyResetKey"
+                label="你可以继续询问"
+                @confirm="confirmReply(message.id, $event)"
+              />
+              <p v-if="index === messages.length - 1 && !loading" class="guidance-hint">
+                可以直接输入“跳过这个问题”或“暂时不确定”。
+              </p>
+            </template>
             <template v-if="message.interestSuggestions?.length" #interest-suggestions>
               <InterestSuggestionReview
                 v-if="reviewingSuggestionId === message.id"
@@ -289,7 +336,7 @@ function newChat() {
             @stop="stop"
           />
           <p class="hint">
-            回答来自知识库。可从侧栏恢复服务端保存的有效历史对话。
+            导师信息以知识库为依据，通用建议另行标注。可从侧栏恢复有效历史对话。
             Enter 发送，Shift+Enter 换行。
           </p>
         </div>
@@ -390,24 +437,9 @@ function newChat() {
   cursor: pointer;
 }
 
-.suggestions {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-  width: min(640px, 100%);
-}
-.suggestions button {
-  text-align: left;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--color-border);
-  background: #fff;
-  color: inherit;
-  cursor: pointer;
-  line-height: 1.5;
-}
-.suggestions button:hover { border-color: var(--color-accent); background: var(--color-background-accent); }
 .thread { width: min(768px, 100%); margin: 0 auto; padding: 8px 20px 8px; }
+.welcome { padding-top: 24px; }
+.guidance-hint { margin: 2px 0 0; font-size: 12px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .dock { position: relative; padding: 8px 0 16px; }
 .dock-inner { width: min(768px, 100%); margin: 0 auto; padding: 0 20px; }
 .jump {
@@ -446,7 +478,6 @@ function newChat() {
   cursor: pointer;
 }
 
-.suggestions { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 860px) {
   .menu { display: grid; }

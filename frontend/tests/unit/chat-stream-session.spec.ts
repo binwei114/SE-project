@@ -285,7 +285,7 @@ describe('P4-04 incremental chat session', () => {
 
     expect(assistant().status).toBe('done')
     expect(assistant().noRelevantInfo).toBe(true)
-    expect(assistant().content).toBe('')
+    expect(assistant().content).toBe('知识库中暂无相关信息')
     expect(assistant().references).toEqual([])
   })
 
@@ -310,6 +310,177 @@ describe('P4-04 incremental chat session', () => {
     expect(assistant().status).toBe('error')
     expect(assistant().content).toBe('')
     expect(assistant().references).toEqual([])
+  })
+})
+
+describe('issue 132 reply strategy session', () => {
+  it.each([
+    ['general', false],
+    ['general', true],
+    ['clarification', false],
+    ['clarification', true],
+  ] as const)(
+    'preserves %s body with retrieval flag %s',
+    async (basis, noRelevantInfo) => {
+      const pending = deferred()
+
+      stream.mockReturnValue(pending.promise)
+
+      const sending = chat.send('怎么联系导师')
+
+      handlers().onSession('session-a')
+      handlers().onDelta('当前资料覆盖有限。')
+      handlers().onDelta('可以先准备个人介绍。')
+
+      pending.resolve({
+        ...done,
+        references: [],
+        answer_basis: basis,
+        no_relevant_info: noRelevantInfo,
+        suggested_replies: [
+          '帮我写个人介绍',
+          '换个方向',
+        ],
+      })
+
+      await sending
+
+      expect(assistant()).toMatchObject({
+        status: 'done',
+        content: '当前资料覆盖有限。可以先准备个人介绍。',
+        references: [],
+        answerBasis: basis,
+        noRelevantInfo,
+        suggestedReplies: [
+          '帮我写个人介绍',
+          '换个方向',
+        ],
+      })
+    },
+  )
+
+  it('preserves mixed answers and references', async () => {
+    const pending = deferred()
+
+    stream.mockReturnValue(pending.promise)
+
+    const sending = chat.send('推荐导师并给出联系建议')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('知识库事实与通用建议')
+
+    pending.resolve({
+      ...done,
+      answer_basis: 'mixed',
+    })
+
+    await sending
+
+    expect(assistant()).toMatchObject({
+      status: 'done',
+      answerBasis: 'mixed',
+      references: done.references,
+      content: '知识库事实与通用建议',
+      noRelevantInfo: false,
+    })
+  })
+
+  it('preserves ordinary legacy content without inferring a basis', async () => {
+    const pending = deferred()
+
+    stream.mockReturnValue(pending.promise)
+
+    const sending = chat.send('question')
+
+    handlers().onSession('session-a')
+    handlers().onDelta('普通正文')
+
+    pending.resolve({
+      ...done,
+      references: [],
+      no_relevant_info: false,
+    })
+
+    await sending
+
+    expect(assistant().content).toBe('普通正文')
+    expect(assistant().answerBasis).toBeUndefined()
+    expect(assistant().noRelevantInfo).toBe(false)
+  })
+
+  it('forwards punctuation as an ordinary user message', async () => {
+    const pending = deferred()
+
+    stream.mockReturnValue(pending.promise)
+
+    const sending = chat.send('。')
+
+    expect(stream.mock.calls[0][0]).toEqual({
+      message: '。',
+    })
+
+    handlers().onSession('session-a')
+    handlers().onDelta('你想继续了解哪一方面？')
+
+    pending.resolve({
+      ...done,
+      references: [],
+      no_relevant_info: false,
+      answer_basis: 'clarification',
+    })
+
+    await sending
+
+    expect(assistant().answerBasis).toBe('clarification')
+    expect(assistant().content)
+      .toBe('你想继续了解哪一方面？')
+  })
+
+  it('preserves explicit pre-stream failure and allows retry', async () => {
+    stream.mockRejectedValueOnce(
+      new ApiError(
+        503,
+        '暂时无法理解你的问题，请换个说法或重试',
+        'http',
+      ),
+    )
+
+    await chat.send('？')
+
+    expect(assistant()).toMatchObject({
+      status: 'error',
+      content: '',
+      references: [],
+      noRelevantInfo: false,
+      retryable: true,
+      error: '暂时无法理解你的问题，请换个说法或重试',
+    })
+
+    const pending = deferred()
+    stream.mockReturnValueOnce(pending.promise)
+
+    const retrying = chat.retry()
+
+    expect(stream.mock.calls[1][0]).toEqual({
+      message: '？',
+    })
+
+    handlers().onSession('session-b')
+    handlers().onDelta('你想了解什么？')
+
+    pending.resolve({
+      ...done,
+      session_id: 'session-b',
+      references: [],
+      no_relevant_info: false,
+      answer_basis: 'clarification',
+    })
+
+    await retrying
+
+    expect(assistant().status).toBe('done')
+    expect(assistant().content).toBe('你想了解什么？')
+    expect(chat.messages.value).toHaveLength(2)
   })
 })
 

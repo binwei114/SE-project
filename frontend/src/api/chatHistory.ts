@@ -1,8 +1,5 @@
 import { protectedRequest } from '../auth/protectedRequest'
-import type {
-  ChatReference,
-  ChatInteractionFields,
-} from './types'
+import type { ChatReference, ReplyMetadata } from './types'
 import { normalizeChatInteraction } from './chatInteraction'
 
 /**
@@ -14,12 +11,12 @@ import { normalizeChatInteraction } from './chatInteraction'
 
 export const HISTORY_PAGE_SIZE = 100
 
-export interface HistoryMessage extends ChatInteractionFields {
-  no_relevant_info?: boolean
+export interface HistoryMessage extends ReplyMetadata {
   id: number
   role: 'user' | 'assistant'
   content: string
   citations: ChatReference[] | null
+  no_relevant_info?: boolean
   created_at: string
 }
 
@@ -148,6 +145,7 @@ export interface ChatSessionSummary {
   last_active_at: string
   expires_at: string
   message_count: number
+  title?: string
   last_message: string
 }
 
@@ -212,5 +210,11 @@ export async function requestChatSessions(
     }
   }
 
-  return data
+  return {
+    ...data,
+    items: data.items.map(item => ({
+      ...item,
+      title: typeof item.title === 'string' ? item.title : '',
+    })),
+  }
 }

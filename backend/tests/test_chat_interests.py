@@ -67,8 +67,8 @@ def test_fuse_interests_question_priority_and_dedup():
     assert interest_hints.fuse_interests("推荐导师", "帮我推荐", []) == "推荐导师"
 
 
-def test_interests_reach_rewrite_llm_prompt(monkeypatch):
-    """LLM 可用路径：已确认兴趣必须真正进入意图总结的请求 prompt。
+def test_interests_reach_decision_llm_prompt(monkeypatch):
+    """LLM 可用路径：已确认兴趣必须真正进入回复决策的请求 prompt。
 
     拦截 `llm.chat_completion` 的入参（不依赖真实 API）：
     - 兴趣非空 → user 消息含【用户画像·已确认兴趣】与标签本身；
@@ -77,24 +77,28 @@ def test_interests_reach_rewrite_llm_prompt(monkeypatch):
     """
     import asyncio
 
-    from app.services import query_rewriter
+    from app.services import reply_decision
 
     captured = {}
 
     async def fake_chat_completion(messages, *, temperature, max_tokens):
         captured["messages"] = messages
-        return '{"intent_summary":"宽泛推荐","constraints":[],"search_query":"导师推荐"}'
+        return (
+            '{"mode":"mentor_search","intent_summary":"宽泛推荐","constraints":[],'
+            '"search_query":"导师推荐"}'
+        )
 
-    monkeypatch.setattr(query_rewriter.llm, "chat_completion", fake_chat_completion)
-    monkeypatch.setattr(query_rewriter.llm, "llm_configured", lambda: True)
+    monkeypatch.setattr(reply_decision.llm, "chat_completion", fake_chat_completion)
+    monkeypatch.setattr(reply_decision.llm, "llm_configured", lambda: True)
 
     result = asyncio.run(
-        query_rewriter.summarize(
-            [], "帮我推荐一些导师", interests=["人工智能", "理论"]
+        reply_decision.decide(
+            "帮我推荐一些导师", [], interests=["人工智能", "理论"]
         )
     )
 
     assert result.degraded is False
+    assert result.mode == "mentor_search"
     assert result.search_query == "导师推荐"
     system_prompt = captured["messages"][0]["content"]
     user_content = captured["messages"][1]["content"]
@@ -102,7 +106,7 @@ def test_interests_reach_rewrite_llm_prompt(monkeypatch):
     assert "人工智能" in user_content and "理论" in user_content
     assert "以问题为准" in system_prompt  # 问题优先约束随请求下发
 
-    asyncio.run(query_rewriter.summarize([], "帮我推荐一些导师"))
+    asyncio.run(reply_decision.decide("帮我推荐一些导师"))
     assert "【用户画像·已确认兴趣】" not in captured["messages"][1]["content"]
 
 
@@ -236,7 +240,10 @@ def test_no_candidates_keeps_fixed_reply(user_client, db_ops, keyword_rag):
 
     assert data["no_relevant_info"] is True
     assert data["references"] == []
-    assert data["reply"] == "知识库中暂无相关信息"
+    # #132：无 LLM 时无结果走固定澄清引导（含资料不足说明 + 建议问题）
+    assert data["reply"].startswith("知识库中暂无相关信息")
+    assert data["answer_basis"] == "clarification"
+    assert data["suggested_replies"]
     assert "interest_suggestions" in data and data["interest_suggestions"] == []
     db_ops.cleanup(user_client, data["session_id"])
 

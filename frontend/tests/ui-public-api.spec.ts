@@ -15,7 +15,7 @@ test('chat timeout keeps the original question available for manual retry', asyn
   const question = '超时后仍保留这段问题'
   await page.getByRole('textbox', { name: '输入问题' }).fill(question)
   await page.getByRole('button', { name: '发送', exact: true }).click()
-  await expect(page.getByText('正在检索知识库')).toBeVisible()
+  await expect(page.getByText('正在生成回复')).toBeVisible()
   await expect.poll(() => requested).toBe(true)
   await page.clock.fastForward(120_000)
   await expect(page.getByText('请求超时，暂时无法确认结果')).toBeVisible()

@@ -125,7 +125,7 @@ test('renders partial Markdown before done and publishes final citations', async
   await send(page, '推荐GIS方向导师')
   await waitForAttempts(page, 1)
 
-  await expect(page.getByText('正在检索知识库')).toBeVisible()
+  await expect(page.getByText('正在生成回复')).toBeVisible()
 
   await push(page, 0, 'meta', {
     session_id: 'browser-stream',
@@ -305,8 +305,10 @@ test('starting a new conversation cancels the old stream and resets its session'
     exact: true,
   }).click()
 
-  await expect(page.locator('.assistant')).toHaveCount(0)
-  await expect(page.locator('.user')).toHaveCount(0)
+  await expect(page.getByRole('log', { name: '对话记录' }).locator('.assistant')).toHaveCount(0)
+  await expect(page.getByRole('log', { name: '对话记录' }).locator('.user')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: '请选择', exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: '请选择', exact: true }).getByRole('radio', { checked: true })).toHaveCount(0)
 
   await expect.poll(() => page.evaluate(
     () => (window as StreamWindow).__p4Attempts[0].cancelled,
@@ -390,8 +392,10 @@ test('account change cancels generation and removes the previous account convers
     () => (window as StreamWindow).__p4Attempts[0].cancelled,
   )).toBe(true)
 
-  await expect(page.locator('.assistant')).toHaveCount(0)
-  await expect(page.locator('.user')).toHaveCount(0)
+  await expect(page.getByRole('log', { name: '对话记录' }).locator('.assistant')).toHaveCount(0)
+  await expect(page.getByRole('log', { name: '对话记录' }).locator('.user')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: '请选择', exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: '请选择', exact: true }).getByRole('radio', { checked: true })).toHaveCount(0)
   await expect(page.getByText('账号A的私有回答')).toHaveCount(0)
 
   await send(page, '账号B的问题')

@@ -50,7 +50,17 @@ export interface ChatInteractionFields {
   reply_selection_mode?: ReplySelectionMode
 }
 
-export interface ChatResponse extends ChatInteractionFields {
+export type AnswerBasis =
+  | 'knowledge_base'
+  | 'general'
+  | 'mixed'
+  | 'clarification'
+
+export interface ReplyMetadata extends ChatInteractionFields {
+  answer_basis?: AnswerBasis
+}
+
+export interface ChatResponse extends ReplyMetadata {
   session_id: string
   reply: string
   references: ChatReference[]

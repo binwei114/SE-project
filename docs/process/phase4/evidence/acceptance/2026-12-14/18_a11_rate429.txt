@@ -1,0 +1,10 @@
+temp_health=200 pid=827530
+=== first chat
+first_status=200
+{"code":0,"message":"ok","data":{"session_id":"40549222-f0c3-4e39-9f52-f9d539a0eaaf","reply":"您想了解科研规划中的哪个具体方向或需求？","references":[],"no_relevant_info":false,"answer_basis":"clarifi
+=== second chat
+second_status=429
+{"code":429,"message":"请求过于频繁，请稍后再试","data":{}}
+created_session= True
+temp_exited=yes
+prod_health=200

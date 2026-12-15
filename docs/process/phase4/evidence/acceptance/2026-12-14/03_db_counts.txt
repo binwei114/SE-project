@@ -1,0 +1,34 @@
+--- teacher columns
+mentor_id
+embedding
+model
+source_fields
+updated_at
+--- mentor_embeddings counts
+476
+ERROR:  column "status" does not exist
+LINE 1: SELECT status, count(*) FROM mentor_embeddings GROUP BY stat...
+               ^
+--- mentor status / created_by
+approved|batch:p4-l1-20261125|476
+pending|anonymous|1
+withdrawn|anonymous|1
+withdrawn|seed|13
+--- pending detail
+1|温予|withdrawn|seed|
+2|叶衡|withdrawn|seed|
+3|宋研|withdrawn|seed|
+4|顾安|withdrawn|seed|
+5|陆行|withdrawn|seed|
+6|林知远|withdrawn|seed|
+7|沈悦|withdrawn|seed|
+8|周景|withdrawn|seed|
+9|许清|withdrawn|seed|
+10|陈墨|withdrawn|seed|
+11|江宁|withdrawn|seed|
+12|秦朗|withdrawn|seed|
+13|季远|withdrawn|seed|
+15|真实嵌入检查-19866|withdrawn|anonymous|
+22|课堂演示导师-截图|pending|anonymous|
+--- vectors distinct model/provider
+qwen3.7-text-embedding-flash|476

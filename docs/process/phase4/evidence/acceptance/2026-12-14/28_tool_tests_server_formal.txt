@@ -1,0 +1,43 @@
+...../home/group6/app/tests/mentor_agent/test_directory.py:55: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmphrxp7fh2/batch/directory.html' mode='r' encoding='utf-8'>
+  body = open(directory.render(self.batch), encoding='utf-8').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./home/group6/app/tests/mentor_agent/test_directory.py:61: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmp2zz1j2yf/batch/directory.html' mode='r' encoding='utf-8'>
+  body = open(directory.render(self.batch), encoding='utf-8').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./home/group6/app/tests/mentor_agent/test_directory.py:50: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmp5z40ty3t/batch/directory.html' mode='r' encoding='utf-8'>
+  body = open(directory.render(self.batch), encoding='utf-8').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./home/group6/app/tests/mentor_agent/test_directory.py:41: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmpk83u853_/batch/directory.html' mode='r' encoding='utf-8'>
+  body = open(directory.render(self.batch), encoding='utf-8').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+...........E................../home/group6/app/tests/mentor_agent/test_preview.py:59: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmpah4at_an/batch/preview.html' mode='r' encoding='utf-8'>
+  body = open(preview.render(self.batch), encoding='utf-8').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./home/group6/app/tests/mentor_agent/test_preview.py:54: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmp9ouieo1c/batch/preview.html' mode='r' encoding='utf-8'>
+  body = open(preview.render(self.batch), encoding='utf-8').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./home/group6/app/tests/mentor_agent/test_preview.py:46: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmpd9qzspld/batch/preview.html' mode='r' encoding='utf-8'>
+  body = open(target, encoding='utf-8').read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.............................................................................s..........................
+======================================================================
+ERROR: test_aais_evidenced_employment_and_manifest_limits (tests.mentor_agent.test_export_batch.ExportTests.test_aais_evidenced_employment_and_manifest_limits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/group6/app/tests/mentor_agent/test_export_batch.py", line 135, in test_aais_evidenced_employment_and_manifest_limits
+    self.save(aais)
+  File "/home/group6/app/tests/mentor_agent/test_export_batch.py", line 38, in save
+    result.save(person, self.root / 'people' / (result.slug(filename or person['sample_id']) + '.json'))
+  File "/home/group6/app/tools/mentor_agent/result.py", line 229, in save
+    os.replace(handle.name, path)
+OSError: [Errno 36] File name too long: '/tmp/tmppdl4wxd3/people/tmp9fvyv2t_' -> '/tmp/tmppdl4wxd3/people/interdisciplinary__张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张张.json'
+
+----------------------------------------------------------------------
+Ran 144 tests in 21.824s
+
+FAILED (errors=1, skipped=1)
+完成 1 条：{'done': 1}
+报告：/tmp/tmpffm7_kd0/pipeline/report.md
+已导出 1 位导师 → /tmp/tmpffm7_kd0/pipeline/manifest.json
+已细化 1 条 → /tmp/tmpffm7_kd0/refined
+已导出 1 位导师 → /tmp/tmpffm7_kd0/manifest.json

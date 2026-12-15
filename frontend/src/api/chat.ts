@@ -1,5 +1,7 @@
 import { isSampleMode } from './mode'
 import { normalizeChatInteraction } from './chatInteraction'
+import { readReplyMetadata } from './replyMetadata'
+import type { ReplyMetadata } from './types'
 import { protectedStreamRequest } from '../auth/protectedRequest'
 import {
   ChatStreamProtocol,
@@ -32,6 +34,7 @@ export interface ChatStreamHandlers {
   ) => void
   onSession?: (sessionId: string) => void
   onDelta: (chunk: string) => void
+  onReplyMetadata?: (metadata: ReplyMetadata) => void
   onReferences?: (
     references: ChatReference[],
     noRelevantInfo: boolean,
@@ -66,6 +69,11 @@ export function requestChat(
     timeoutMs: CHAT_TIMEOUT_MS,
   }).then(data => ({
     ...data,
+    ...readReplyMetadata(
+      data,
+      data.references.length,
+      true,
+    ),
     ...normalizeChatInteraction(data),
   }))
 }
@@ -94,6 +102,10 @@ export async function streamChat(
   input.handlers.onReferences?.(
     data.references,
     data.no_relevant_info,
+  )
+
+  input.handlers.onReplyMetadata?.(
+    readReplyMetadata(data, data.references.length),
   )
 
   input.handlers.onInteraction?.(
@@ -140,6 +152,7 @@ export async function requestChatStream(
       session_id: data.session_id,
       references: data.references,
       degraded: [],
+      ...readReplyMetadata(data, data.references.length),
       interest_suggestions: data.interest_suggestions,
       ...normalizeChatInteraction(data),
     }

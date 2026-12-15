@@ -7,6 +7,12 @@ import { useAuth } from '../auth/useAuth'
 import { requestChatStream, type ChatReference } from '../api/chat'
 import { ApiError } from '../api/request'
 import { researchDirections } from '../data/mentorSubmission'
+import { sessionTitleFromMessages } from '../utils/sessionTitle'
+import type { AnswerBasis } from '../api/types'
+import {
+  readReplyMetadata,
+  resolveAnswerBasis,
+} from '../api/replyMetadata'
 
 export interface ChatMessage {
   id: string
@@ -14,6 +20,7 @@ export interface ChatMessage {
   content: string
   status: 'done' | 'loading' | 'error' | 'stopped'
   references: ChatReference[]
+  answerBasis?: AnswerBasis
   interestSuggestions?: string[]
   suggestedReplies: string[]
   replySelectionMode: ReplySelectionMode
@@ -39,13 +46,9 @@ let currentAbort: AbortController | null = null
 let runId = 0
 
 export function useChatSession() {
-  const title = computed(() => {
-    const firstUserMessage = messages.value.find((item) => item.role === 'user')
-    if (!firstUserMessage) return '新对话'
-
-    const text = firstUserMessage.content.replace(/\s+/g, ' ').trim()
-    return text.length > 22 ? `${text.slice(0, 22)}…` : text
-  })
+  const title = computed(() =>
+    sessionTitleFromMessages(messages.value) || '新对话',
+  )
 
   async function send(
     rawText: string,
@@ -118,9 +121,15 @@ export function useChatSession() {
         message.stopped = false
         message.error = ''
 
-        if (data.no_relevant_info) {
-          message.content = ''
-        }
+        const metadata = readReplyMetadata(
+          data,
+          data.references.length,
+        )
+
+        message.answerBasis = resolveAnswerBasis(
+          metadata,
+          data.references.length,
+        )
 
         if (Array.isArray(data.interest_suggestions)) {
           message.interestSuggestions = [...new Set(
@@ -364,18 +373,22 @@ export function useChatSession() {
 }
 
 function restoreMessage(row: HistoryMessage): ChatMessage {
-  const interaction = normalizeChatInteraction(
-    row.role === 'assistant' ? row : {},
-  )
+  const isAssistant = row.role === 'assistant'
+  const references = isAssistant ? (row.citations ?? []) : []
+  const interaction = normalizeChatInteraction(isAssistant ? row : {})
+  const metadata = isAssistant
+    ? readReplyMetadata(row, references.length)
+    : {}
 
   return {
     id: `history-${row.id}`,
     role: row.role,
     content: row.content,
     status: 'done',
-    references: row.role === 'assistant'
-      ? (row.citations ?? [])
-      : [],
+    references,
+    ...(isAssistant
+      ? { answerBasis: resolveAnswerBasis(metadata, references.length) }
+      : {}),
     suggestedReplies: interaction.suggested_replies,
     replySelectionMode: interaction.reply_selection_mode,
     noRelevantInfo: interaction.no_relevant_info,
@@ -441,7 +454,8 @@ function handleChatError(error: unknown): string {
     }
 
     if (error.status >= 500) {
-      return '对话服务暂时不可用，请稍后重试。'
+      return error.message ||
+        '对话服务暂时不可用，请稍后重试。'
     }
 
     return error.message || '请求失败，请稍后重试。'

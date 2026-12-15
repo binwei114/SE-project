@@ -7,13 +7,8 @@ import {
   it,
   vi,
 } from 'vitest'
-import {
-  requestChat,
-  requestChatStream,
-} from '../../src/api/chat'
-import {
-  normalizeChatInteraction,
-} from '../../src/api/chatInteraction'
+import { requestChat, requestChatStream } from '../../src/api/chat'
+import { normalizeChatInteraction } from '../../src/api/chatInteraction'
 
 const status = ref('authenticated')
 const authRound = ref(1)
@@ -240,6 +235,229 @@ describe('P4-04 chat stream API integration', () => {
 
     expect(fetchMock.mock.calls[0][0])
       .toMatch(/\/api\/chat\/stream$/)
+  })
+})
+
+describe('issue 132 JSON and SSE reply consistency', () => {
+  const reply = '完整回答与通用建议。'
+
+  function jsonResponse(data: unknown) {
+    return new Response(
+      JSON.stringify({
+        code: 0,
+        message: 'ok',
+        data,
+      }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      },
+    )
+  }
+
+  const scenarios = [
+    {
+      answer_basis: 'general',
+      no_relevant_info: false,
+      references: [],
+    },
+    {
+      answer_basis: 'general',
+      no_relevant_info: true,
+      references: [],
+    },
+    {
+      answer_basis: 'clarification',
+      no_relevant_info: false,
+      references: [],
+    },
+    {
+      answer_basis: 'clarification',
+      no_relevant_info: true,
+      references: [],
+    },
+    {
+      answer_basis: 'knowledge_base',
+      no_relevant_info: false,
+      references: finalData.references,
+    },
+    {
+      answer_basis: 'mixed',
+      no_relevant_info: false,
+      references: finalData.references,
+    },
+    {
+      no_relevant_info: false,
+      references: [],
+    },
+  ]
+
+  for (const scenario of scenarios) {
+    it(
+      `preserves JSON/SSE semantics: ${scenario.answer_basis ?? 'legacy'}, ${scenario.no_relevant_info}`,
+      async () => {
+        const payload = {
+          session_id: 'session-a',
+          ...scenario,
+          suggested_replies: ['继续了解', '换个方向'],
+          interest_suggestions: [],
+          degraded: [],
+        }
+
+        fetchMock.mockResolvedValueOnce(
+          jsonResponse({
+            ...payload,
+            reply,
+          }),
+        )
+
+        const json = await requestChat({
+          message: '测试问题',
+        })
+
+        fetchMock.mockResolvedValueOnce(response(
+          meta +
+          frame('delta', { text: '完整回答' }) +
+          frame('delta', { text: '与通用建议。' }) +
+          frame('done', payload),
+        ))
+
+        let content = ''
+
+        const sse = await requestChatStream(
+          { message: '测试问题' },
+          new AbortController().signal,
+          {
+            onSession: vi.fn(),
+            onDelta: text => {
+              content += text
+            },
+          },
+        )
+
+        expect(content).toBe(reply)
+        expect(json.reply).toBe(reply)
+
+        expect(json.session_id).toBe(sse.session_id)
+        expect(json.references).toEqual(sse.references)
+
+        expect(json.answer_basis)
+          .toBe(sse.answer_basis)
+
+        expect(json.no_relevant_info)
+          .toBe(sse.no_relevant_info)
+
+        expect(json.suggested_replies)
+          .toEqual(sse.suggested_replies)
+
+        expect(json.interest_suggestions)
+          .toEqual(sse.interest_suggestions)
+
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+      },
+    )
+  }
+
+  for (const invalid of [
+    {
+      answer_basis: 'general',
+      references: finalData.references,
+      no_relevant_info: false,
+    },
+    {
+      references: finalData.references,
+      no_relevant_info: true,
+    },
+  ]) {
+    it('rejects inconsistent metadata in both transports', async () => {
+      const payload = {
+        session_id: 'session-a',
+        degraded: [],
+        ...invalid,
+      }
+
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({
+          ...payload,
+          reply,
+        }),
+      )
+
+      await expect(requestChat({
+        message: '测试问题',
+      })).rejects.toMatchObject({
+        kind: 'protocol',
+      })
+
+      fetchMock.mockResolvedValueOnce(response(
+        meta +
+        frame('delta', { text: reply }) +
+        frame('done', payload),
+      ))
+
+      await expect(requestChatStream(
+        { message: '测试问题' },
+        new AbortController().signal,
+        {
+          onSession: vi.fn(),
+          onDelta: vi.fn(),
+        },
+      )).rejects.toMatchObject({
+        kind: 'protocol',
+      })
+    })
+  }
+
+  it('normalizes malformed suggestions consistently', async () => {
+    const payload = {
+      session_id: 'session-a',
+      answer_basis: 'general',
+      references: [],
+      no_relevant_info: false,
+      degraded: [],
+      suggested_replies: [
+        '继续',
+        ' 继续 ',
+        '',
+        123,
+        null,
+        '换个方向',
+      ],
+    }
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        ...payload,
+        reply,
+      }),
+    )
+
+    const json = await requestChat({
+      message: '测试问题',
+    })
+
+    fetchMock.mockResolvedValueOnce(response(
+      meta +
+      frame('delta', { text: reply }) +
+      frame('done', payload),
+    ))
+
+    const sse = await requestChatStream(
+      { message: '测试问题' },
+      new AbortController().signal,
+      {
+        onSession: vi.fn(),
+        onDelta: vi.fn(),
+      },
+    )
+
+    expect(json.suggested_replies)
+      .toEqual([])
+
+    expect(sse.suggested_replies)
+      .toEqual(json.suggested_replies)
   })
 })
 

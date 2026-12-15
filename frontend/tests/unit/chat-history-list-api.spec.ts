@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/auth/protectedRequest', () => ({
   protectedRequest: vi.fn(),
@@ -20,6 +20,7 @@ const session: ChatSessionSummary = {
   last_active_at: '2026-11-29T01:05:00Z',
   expires_at: '2026-12-06T01:05:00Z',
   message_count: 2,
+  title: '',
   last_message: '已保存的对话摘要',
 }
 
@@ -122,4 +123,60 @@ describe('P4-11 history list API', () => {
       controller.signal,
     )).rejects.toMatchObject({ name: 'AbortError' })
   })
+})
+
+describe('Issue #131 history title compatibility', () => {
+  beforeEach(() => {
+    requestMock.mockReset()
+  })
+
+  it('preserves the server title and last message independently', async () => {
+    const item = {
+      ...session,
+      title: '人工智能方向有哪些导师',
+      last_message: '知识库中暂无相关信息',
+    }
+
+    requestMock.mockResolvedValueOnce(list([item]))
+
+    const result = await requestChatSessions()
+
+    expect(result.items[0]).toEqual(item)
+    expect(requestMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts legacy responses without title', async () => {
+    const legacy = { ...session }
+
+    delete legacy.title
+
+    requestMock.mockResolvedValueOnce(list([legacy]))
+
+    const result = await requestChatSessions()
+
+    expect(result.items[0]?.title).toBe('')
+    expect(result.items[0]?.last_message)
+      .toBe(legacy.last_message)
+
+    expect(requestMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([null, 123, {}, []])(
+    'normalizes malformed title %j without rejecting the list',
+    async value => {
+      requestMock.mockResolvedValueOnce({
+        ...list([session]),
+        items: [{
+          ...session,
+          title: value,
+        }],
+      })
+
+      const result = await requestChatSessions()
+
+      expect(result.items[0]?.title).toBe('')
+      expect(result.items[0]?.last_message)
+        .toBe(session.last_message)
+    },
+  )
 })

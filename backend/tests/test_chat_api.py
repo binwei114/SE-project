@@ -89,7 +89,12 @@ def test_first_request_creates_session_and_persists_reply(user_client, db_ops):
     data = body["data"]
     assert uuid.UUID(data["session_id"])                 # 后端签发的合法 UUID
     assert isinstance(data["reply"], str) and data["reply"]  # Full RAG may return matches
-    assert data["no_relevant_info"] == (not data["references"])
+    # #132：no_relevant_info 仅在执行了导师检索且无相关资料时为 true；
+    # references 为空不再推出该标志（通用/澄清轮引用为空且 no_info=false）
+    if data["no_relevant_info"]:
+        assert data["references"] == []
+    assert data["answer_basis"] in ("knowledge_base", "general", "mixed", "clarification")
+    assert isinstance(data["suggested_replies"], list)
 
     rows = db_ops.messages(user_client, data["session_id"])
     assert [role for role, _ in rows] == ["user", "assistant"]

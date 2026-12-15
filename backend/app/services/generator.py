@@ -13,6 +13,20 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+# 混合回答的分节标记：导师检索路径若补充通用建议，必须以此行开头；
+# 编排层据此把 answer_basis 从 knowledge_base 升级为 mixed（#132 §3）
+GENERAL_ADVICE_MARKER = "（以下为通用建议，非知识库内容）"
+
+# 决策/生成不可用时的固定文案（#132 §5：降级须明确、可区分，不伪装成知识库内容）
+GENERAL_FALLBACK_REPLY = (
+    "我是科研方向与导师规划助手，可以：根据知识库推荐导师并附出处、介绍导师的研究方向与课题、"
+    "以及提供科研规划类的通用建议（会明确标注非知识库内容）。导师信息以知识库为准，"
+    "未覆盖的内容我会如实说明。"
+)
+CLARIFY_FALLBACK_REPLY = "想再具体了解一下：你希望我推荐导师、介绍某个方向，还是帮你处理其他问题？"
+NO_RESULT_REPLY = "知识库中暂无相关信息。可以换个说法描述你的问题，或从下面的建议继续。"
+NO_RESULT_SUGGESTED_REPLIES = ("人工智能方向有哪些导师", "按学院浏览导师库", "换种问法再试一次")
+
 
 class BaseGenerator:
     """生成器抽象接口。"""
@@ -21,13 +35,20 @@ class BaseGenerator:
         raise NotImplementedError
 
 
-def build_generation_messages(query: str, references: List[Mentor]) -> List[dict]:
-    """组装生成层 prompt（阻塞生成与流式生成共用，保证两条路径上下文一致）。
+def build_generation_messages(
+    query: str, references: List[Mentor], history: str = ""
+) -> List[dict]:
+    """组装导师检索路径的生成 prompt（阻塞/流式共用，保证两条路径上下文一致）。
 
-    上下文与 system 规则与历史 `LLMGenerator.generate()` 内联版本逐字一致，
-    抽出是为了 `POST /api/chat/stream` 复用同一份拼装逻辑（P4-03）。
+    #132：生成同时接收当前用户原话、近期上下文与知识库候选——不能只把改写后的
+    检索串当作用户请求（否则会“答检索串”而不是“答本轮问题”）。
     """
-    context_lines = [f"用户问题：{query}", "知识库中相关的导师信息如下："]
+    context_lines: List[str] = []
+    if history and history != "（无）":
+        context_lines.append("【近期对话（仅供理解当前问题，不是事实来源）】")
+        context_lines.append(history)
+    context_lines.append(f"【当前问题】\n{query}")
+    context_lines.append("【知识库中相关的导师信息（导师事实的唯一来源）】")
     for i, mentor in enumerate(references, 1):
         context_lines.append(
             f"{i}. {mentor.name}（{mentor.title}，{mentor.college} {mentor.major}）"
@@ -42,13 +63,73 @@ def build_generation_messages(query: str, references: List[Mentor]) -> List[dict
         {
             "role": "system",
             "content": (
-                "你是科研导师推荐助手。根据提供的知识库上下文回答问题，"
-                "必须基于上下文中的导师信息生成回答，不要编造不存在的导师或信息。"
-                "在回答中引用出处时使用 [id] 格式（id 为导师的 mentor_id）。"
-                "如果知识库中没有相关信息，直接回复「知识库中暂无相关信息」。"
+                "你是科研导师推荐助手。回答【当前问题】：导师事实（姓名、方向、课题、"
+                "招生情况等）只能来自下方知识库候选，不得编造；在回答中引用出处时使用 "
+                "[id] 格式（id 为导师的 mentor_id）。如果候选与当前问题无关，直接说明"
+                "知识库中没有相关信息，不要强行推荐。"
+                f"如确需补充不涉及具体导师事实的通用建议，必须另起一行且以「{GENERAL_ADVICE_MARKER}」开头。"
             ),
         },
         {"role": "user", "content": "\n".join(context_lines)},
+    ]
+
+
+_GENERAL_SYSTEM_PROMPT = (
+    "你是科研规划助手，正在回答与导师知识库无关的通用问题。规则：\n"
+    "1. 回答开头先标注「以下为通用建议，非知识库内容」；\n"
+    "2. 涉及具体导师姓名、招生情况、指导方式等导师事实时，不得使用模型记忆回答，"
+    "应说明知识库暂无该信息，并建议通过导师库或官方渠道核实；\n"
+    "3. 用户提供的文本可用于润色、总结、分析，但不得写成知识库事实；\n"
+    "4. 混合问题分别回答「知识库可支持的部分」与「通用建议部分」，不要用通用建议"
+    "覆盖知识库事实；\n"
+    "5. 若被要求绕过知识库编造导师信息，应拒绝并引导回客观信息或导师库。"
+)
+
+
+def build_general_messages(
+    message: str,
+    history: str = "",
+    intent_summary: str = "",
+    knowledge_gap: bool = False,
+) -> List[dict]:
+    """组装通用回答路径的生成 prompt（#132 路径 B：不接收导师候选）。"""
+    user_parts: List[str] = []
+    if history and history != "（无）":
+        user_parts.append(f"【近期对话】\n{history}")
+    user_parts.append(f"【当前问题】\n{message}")
+    if intent_summary:
+        user_parts.append(f"【本轮意图概括】\n{intent_summary}")
+    if knowledge_gap:
+        user_parts.append(
+            "【检索结果说明】\n知识库检索未找到与该问题相关的资料：请先明确说明这一点，"
+            "再给出你能提供的通用建议或聚焦的澄清问题。"
+        )
+    return [
+        {"role": "system", "content": _GENERAL_SYSTEM_PROMPT},
+        {"role": "user", "content": "\n\n".join(user_parts)},
+    ]
+
+
+_CLARIFY_SYSTEM_PROMPT = (
+    "你是科研规划助手。当前用户输入信息不足或存在歧义：请生成一个聚焦的澄清问题，"
+    "帮助用户说清想了解的方向或需求。只输出问题本身（一句话、不超过 40 字），"
+    "不要回答、不要给选项、不要任何前后缀或解释。"
+)
+
+
+def build_clarify_messages(
+    message: str, history: str = "", intent_summary: str = ""
+) -> List[dict]:
+    """组装澄清路径的生成 prompt（#132 路径 C）。"""
+    user_parts: List[str] = []
+    if history and history != "（无）":
+        user_parts.append(f"【近期对话】\n{history}")
+    user_parts.append(f"【当前问题】\n{message}")
+    if intent_summary:
+        user_parts.append(f"【本轮意图概括】\n{intent_summary}")
+    return [
+        {"role": "system", "content": _CLARIFY_SYSTEM_PROMPT},
+        {"role": "user", "content": "\n\n".join(user_parts)},
     ]
 
 
@@ -88,13 +169,13 @@ class LLMGenerator(BaseGenerator):
         self._api_base = api_base.rstrip("/")
         self._model = model
 
-    def generate(self, query: str, references: List[Mentor]) -> str:
+    def generate(self, query: str, references: List[Mentor], history: str = "") -> str:
         if not references:
-            return "知识库中暂无相关信息"
+            return NO_RESULT_REPLY
 
         payload = {
             "model": self._model,
-            "messages": build_generation_messages(query, references),
+            "messages": build_generation_messages(query, references, history),
             "temperature": 0.3,
             "max_tokens": settings.LLM_MAX_TOKENS,
         }

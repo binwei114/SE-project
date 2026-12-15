@@ -55,11 +55,14 @@ export function normalizeChatInteraction(
   const mode: ReplySelectionMode =
     rawMode === 'multiple' ? 'multiple' : 'single'
 
-  const options = Array.isArray(data.suggested_replies)
-    ? data.suggested_replies
-        .filter((item): item is string => typeof item === 'string')
-        .map(item => item.trim())
-        .filter(Boolean)
+  const rawOptions = data.suggested_replies
+
+  const options = Array.isArray(rawOptions) &&
+    rawOptions.every(
+      (item): item is string =>
+        typeof item === 'string' && item.trim().length > 0,
+    )
+    ? rawOptions.map(item => item.trim())
     : []
 
   return {

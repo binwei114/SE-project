@@ -89,7 +89,7 @@ describe('P4-12-C interaction normalization', () => {
     })
   })
 
-  it('trims and deduplicates valid options in display order', () => {
+  it('rejects the entire option group containing invalid entries', () => {
     expect(normalizeChatInteraction({
       suggested_replies: [
         ' 人工智能 ',
@@ -102,11 +102,30 @@ describe('P4-12-C interaction normalization', () => {
         '数据科学',
       ],
       reply_selection_mode: 'multiple',
-    }).suggested_replies).toEqual([
-      '人工智能',
-      '地理信息科学',
-      '数据科学',
-    ])
+    }).suggested_replies).toEqual([])
+  })
+
+  it('trims and deduplicates a fully valid group in display order', () => {
+    expect(normalizeChatInteraction({
+      suggested_replies: [' 人工智能 ', '人工智能', ' 地理信息科学 ', '数据科学'],
+      reply_selection_mode: 'multiple',
+    })).toEqual({
+      suggested_replies: ['人工智能', '地理信息科学', '数据科学'],
+      reply_selection_mode: 'multiple',
+      no_relevant_info: false,
+    })
+  })
+
+  it.each([['   '], [123], [null]])('rejects invalid option %s but retains valid mode and retrieval flag', (invalid) => {
+    expect(normalizeChatInteraction({
+      suggested_replies: ['继续了解', invalid],
+      reply_selection_mode: 'multiple',
+      no_relevant_info: true,
+    })).toEqual({
+      suggested_replies: [],
+      reply_selection_mode: 'multiple',
+      no_relevant_info: true,
+    })
   })
 
   it.each([

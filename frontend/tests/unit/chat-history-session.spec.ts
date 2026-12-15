@@ -333,6 +333,228 @@ describe('P4-11 history restoration', () => {
   })
 })
 
+describe('Issue #131 conversation title integration', () => {
+  const chat = useChatSession()
+
+  beforeEach(() => {
+    chat.startNew()
+    auth.status.value = 'authenticated'
+    auth.authRound.value = 1
+    historyMock.mockReset()
+    streamMock.mockReset()
+  })
+
+  it('uses the default title for a new conversation', () => {
+    expect(chat.title.value).toBe('新对话')
+  })
+
+  it('skips invalid questions when restoring history', async () => {
+    const rows = history('A')
+
+    historyMock.mockResolvedValueOnce([
+      { ...rows[0]!, content: '。' },
+      { ...rows[1]! },
+      {
+        ...rows[0]!,
+        id: 103,
+        content: '  计算机视觉\n研究方向  ',
+      },
+    ])
+
+    expect(await chat.openHistory('session-a')).toBe(true)
+
+    expect(chat.title.value).toBe('计算机视觉 研究方向')
+  })
+
+  it('uses the 30 code point rule for restored conversations', async () => {
+    const rows = history('A')
+
+    rows[0]!.content = '中'.repeat(29) + '😀文'
+
+    historyMock.mockResolvedValueOnce(rows)
+
+    await chat.openHistory('session-a')
+
+    expect(chat.title.value).toBe('中'.repeat(29) + '😀…')
+  })
+
+  it('keeps the original title after sending and retrying', async () => {
+    historyMock.mockResolvedValueOnce(history('A'))
+
+    await chat.openHistory('session-a')
+
+    expect(chat.title.value).toBe('A的问题')
+
+    streamMock.mockRejectedValueOnce(
+      new ApiError(503, '服务暂不可用', 'http'),
+    )
+
+    await chat.send('新的问题')
+
+    expect(chat.title.value).toBe('A的问题')
+
+    streamMock.mockResolvedValueOnce(done('session-a'))
+
+    await chat.retry()
+
+    expect(chat.title.value).toBe('A的问题')
+    expect(chat.sessionId.value).toBe('session-a')
+  })
+
+  it('clears the previous title when starting a new conversation', async () => {
+    historyMock.mockResolvedValueOnce(history('A'))
+
+    await chat.openHistory('session-a')
+
+    expect(chat.title.value).toBe('A的问题')
+
+    chat.startNew()
+
+    expect(chat.title.value).toBe('新对话')
+  })
+})
+
+describe('issue 132 reply metadata history restoration', () => {
+  const chat = useChatSession()
+
+  beforeEach(() => {
+    chat.startNew()
+    auth.status.value = 'authenticated'
+    auth.authRound.value = 1
+    historyMock.mockReset()
+    streamMock.mockReset()
+  })
+
+  it.each([
+    ['general', true],
+    ['general', false],
+    ['clarification', true],
+    ['clarification', false],
+  ] as const)(
+    'restores %s with retrieval flag %s',
+    async (basis, noRelevantInfo) => {
+      const rows = history('A')
+
+      rows[1] = {
+        ...rows[1]!,
+        content: '完整历史正文与**Markdown**',
+        citations: [],
+        answer_basis: basis,
+        no_relevant_info: noRelevantInfo,
+        suggested_replies: ['继续', '换个方向'],
+      }
+
+      historyMock.mockResolvedValueOnce(rows)
+
+      expect(await chat.openHistory('session-a')).toBe(true)
+
+      expect(chat.messages.value.at(-1)).toMatchObject({
+        content: '完整历史正文与**Markdown**',
+        answerBasis: basis,
+        noRelevantInfo,
+        suggestedReplies: ['继续', '换个方向'],
+        references: [],
+        status: 'done',
+      })
+    },
+  )
+
+  it('restores mixed responses with original citations', async () => {
+    const rows = history('A')
+
+    rows[1] = {
+      ...rows[1]!,
+      answer_basis: 'mixed',
+      no_relevant_info: false,
+    }
+
+    historyMock.mockResolvedValueOnce(rows)
+
+    await chat.openHistory('session-a')
+
+    expect(chat.messages.value.at(-1)).toMatchObject({
+      content: 'A的**回答**',
+      answerBasis: 'mixed',
+      references: [reference],
+    })
+  })
+
+  it('preserves legacy history with no metadata or citations', async () => {
+    const rows = history('A')
+
+    rows[1] = {
+      ...rows[1]!,
+      content: '历史中保留的普通回复',
+      citations: null,
+    }
+
+    historyMock.mockResolvedValueOnce(rows)
+
+    await chat.openHistory('session-a')
+
+    const restored = chat.messages.value.at(-1)!
+
+    expect(restored.content).toBe('历史中保留的普通回复')
+    expect(restored.answerBasis).toBeUndefined()
+    expect(restored.noRelevantInfo).toBe(false)
+    expect(restored.references).toEqual([])
+  })
+
+  it('restores legacy citations without inventing new metadata', async () => {
+    historyMock.mockResolvedValueOnce(history('A'))
+
+    await chat.openHistory('session-a')
+
+    expect(chat.messages.value.at(-1)).toMatchObject({
+      answerBasis: 'knowledge_base',
+      noRelevantInfo: false,
+      references: [reference],
+      suggestedReplies: [],
+    })
+  })
+
+  it('continues a restored conversation using the same session', async () => {
+    const rows = history('A')
+
+    rows[1] = {
+      ...rows[1]!,
+      content: '还需要了解什么？',
+      citations: [],
+      answer_basis: 'clarification',
+      suggested_replies: ['继续推荐'],
+    }
+
+    historyMock.mockResolvedValueOnce(rows)
+
+    await chat.openHistory('session-a')
+
+    streamMock.mockImplementationOnce(
+      async (input, _signal, handlers) => {
+        expect(input).toEqual({
+          message: '好',
+          session_id: 'session-a',
+        })
+
+        handlers.onSession('session-a')
+        handlers.onDelta('继续当前对话')
+
+        return {
+          ...done('session-a'),
+          answer_basis: 'general',
+        }
+      },
+    )
+
+    await chat.send('好')
+
+    expect(chat.messages.value).toHaveLength(4)
+    expect(chat.messages.value.at(-1)).toMatchObject({
+      content: '继续当前对话',
+      answerBasis: 'general',
+    })
+  })
+})
+
 describe('P4-12-C interaction history restoration', () => {
   const chat = useChatSession()
 

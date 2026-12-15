@@ -1,8 +1,6 @@
-import type {
-  ChatInteractionFields,
-} from '../../src/api/types'
+import type { ReplyMetadata } from '../../src/api/types'
 
-interface ChatSseFixture extends ChatInteractionFields {
+interface ChatSseFixture extends ReplyMetadata {
   session_id: string
   reply: string
   references: unknown[]

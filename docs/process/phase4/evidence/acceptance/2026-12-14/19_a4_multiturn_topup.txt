@@ -1,0 +1,2 @@
+CHECK {"check": "A4_multiturn_topup_attempt", "ok": true, "detail": {"status": 200, "basis": "general", "refs": 0}}
+COUNTS user=12,assistant=10

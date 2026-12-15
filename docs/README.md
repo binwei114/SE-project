@@ -29,13 +29,13 @@
 | 文件 | 性质 | 内容 | 状态 |
 |---|---|---|---|
 | `docs/spec/requirements.md` | 活文档 | 需求规格（F1–F7、N1–N5、优先级、数据范围） | **v0.5 冻结**（2026-10-30；2026-10-29 组内确认；签字后补） |
-| `docs/spec/api.md` | 活文档 | 接口契约：通用约定、导师库、审核、AI 对话、认证；附录 A 为数据层实现对照（非契约） | **v1.11**（2026-12-02，P4-02 / #102：兴趣画像接入对话——§3/§3.2 新增 `interest_suggestions`、§4.4 预告转正；v1.10：P4-07 / #117：新增 §1.6 本人提交与补正、§2 状态机补 `rejected → pending`、approve/reject 支持 `expected_updated_at`；v1.9：P4-05 / #116：§0 权限矩阵「收藏/对比」行与 §5 个人收藏契约；v1.8：P4-03 流式 §3.2；v1.6：P4-10 会话历史 §3.1；v1.5：P4-01 账号兴趣；v1.4：P3-B2 业务接线；v1.2 为 2026-10-30 冻结基线；v1.1 已降回草案；签字后补；评审记录见 `docs/process/phase4/2026-11-27-api-md-v1.6-chat-history.md`、`docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`、`docs/process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`、`docs/process/phase4/2026-12-02-api-md-v1.11-chat-interests.md`） |
+| `docs/spec/api.md` | 活文档 | 接口契约：通用约定、导师库、审核、AI 对话、认证；附录 A 为数据层实现对照（非契约） | **v1.13**（2026-12-09，#132 后端部分：回复决策三路径——`answer_basis`/`suggested_replies`、`no_relevant_info` 语义重定义、无结果→资料不足说明+通用/澄清、决策失败显式 503；v1.12：#131 会话标题；v1.11：P4-02 / #102：`interest_suggestions` 与画像融合；v1.10：P4-07 / #117：§1.6 本人提交与补正；v1.9：P4-05 / #116：§5 个人收藏；v1.8：P4-03 流式 §3.2；v1.6：P4-10 会话历史 §3.1；v1.5：P4-01 账号兴趣；v1.4：P3-B2 业务接线；v1.2 为 2026-10-30 冻结基线；v1.1 已降回草案；签字后补；评审记录见 `docs/process/phase4/2026-11-27-api-md-v1.6-chat-history.md`、`docs/process/phase4/2026-11-30-api-md-v1.8-chat-stream.md`、`docs/process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`、`docs/process/phase4/2026-12-02-api-md-v1.11-chat-interests.md`、`docs/process/phase4/2026-12-09-api-md-v1.12-chat-title.md`、`docs/process/phase4/2026-12-09-p132-reply-decision-evidence.md`） |
 | `docs/spec/database_schema.md` | 活文档 | PostgreSQL 16 + pgvector DDL、索引、关键事务、迁移；§7 为第三阶段认证表，§8 为第四阶段账号兴趣表，§9 为个人导师收藏表 | **v1.4**（2026-12-01，P4-07 / #117：新增 §10 本人补正事务，无表结构变更；v1.3：P4-05 / #116：新增 §9 `mentor_favorites`，迁移 `20261125_0005`；v1.2：P4-01 账号兴趣表；v1.1：2026-11-16 自 phase2/ 上移并追加认证五表；§1–§6 为 v1.0 冻结基线；见 process/phase3 上移/解冻记录与 process/phase4/2026-12-01-api-md-v1.9-mentor-favorites.md`、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`） |
 | `docs/spec/整体模块与数据关系模型.md` | 活文档 | 系统上下文、模块关系、数据关系、演进路线；§5 为第三阶段认证补充 | **v1.2**（2026-11-16 自 phase2/ 上移并补认证模块关系；§1–§4 为 v1.1 冻结基线） |
-| `docs/spec/backend_architecture.md` | 活文档 | 后端分层、RAG 流程、选型与部署；§7 数据层实现；§8 认证模块；§9 会话历史读取；§10 流式最终生成；§11 兴趣画像接入对话 | v0.6 冻结（2026-10-30；2026-10-29 组内确认）；2026-11-01 追加 §7、2026-11-14 追加 §8、2026-11-22 追加 §9、2026-11-30 追加 §10、2026-12-02 追加 §11（P4-02 / #102；未改版本号，待评审） |
+| `docs/spec/backend_architecture.md` | 活文档 | 后端分层、RAG 流程、选型与部署；§7 数据层实现；§8 认证模块；§9 会话历史读取；§10 流式最终生成；§11 兴趣画像接入对话；§12 回复决策三路径 | v0.6 冻结（2026-10-30；2026-10-29 组内确认）；2026-11-01 追加 §7、2026-11-14 追加 §8、2026-11-22 追加 §9、2026-11-30 追加 §10、2026-12-02 追加 §11、2026-12-09 追加 §12（#132 后端部分；未改版本号，待评审） |
 | `docs/spec/ORM.md` | 活文档 | SQLAlchemy ORM 模型、约束命名、会话/事务、迁移与种子约定（P2-02） | v1.0（2026-11-01，新建） |
 | `docs/spec/db_usage.md` | 活文档 | 数据层使用手册：已实现方法、业务查询范式、向量/embedding 用法、踩坑与待补接口（P2-02） | v1.0（2026-11-01，新建） |
-| `docs/spec/frontend_architecture.md` | 活文档 | 页面、交互、目录、接口与状态约定 | **v0.11**（2026-12-02，P4-06 / #104 与 P4-08 / #103：收藏与 2–3 人对比、本人提交与驳回重提；v0.10：2026-12-02，P4-11 / #106：历史会话列表、分页、消息恢复、续聊及身份隔离；v0.9：2026-12-01，P4-04 / #101：§1 数据格式改 SSE、§2.2 流式对话与消息状态/取消隔离/模块职责、§4 受保护流式请求、§5.1 流式专项验证；v0.8：P4-09 管理员审核后台；v0.7：P4-01 兴趣管理；v0.6：2026-10-30 冻结 v0.4；2026-11-18 升版补登录页、2026-11-19 升版补 P3-F2 登录态与守卫，记录见 `docs/process/phase3/2026-11-18-frontend-arch-v0.5-f1-login.md` 与 `docs/process/phase3/2026-11-19-frontend-arch-v0.6-f2-auth.md`；提交页与审核页均做） |
+| `docs/spec/frontend_architecture.md` | 活文档 | 页面、交互、目录、接口与状态约定 | **v0.16（待评审）**（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，可选 `label` 作为 legend；会话接入由 #130 主负责人继续完成；v0.14：2026-12-08，#132：回复依据、资料不足状态、通用回答与澄清展示、建议问题确认提交及历史兼容；2026-12-09 评审与联合验证通过，记录见 `docs/process/phase4/2026-12-09-issue132-review.md`；v0.13：2026-12-08，#131 第二部分：侧栏布局、独立滚动及键盘验证；v0.12：2026-12-07，#131 第一部分：会话标题修复；v0.11：2026-12-02，P4-06 / #104 与 P4-08 / #103：收藏与 2–3 人对比、本人提交与驳回重提；v0.10：2026-12-02，P4-11 / #106：历史会话列表、分页、消息恢复、续聊及身份隔离；v0.9：2026-12-01，P4-04 / #101：§1 数据格式改 SSE、§2.2 流式对话与消息状态/取消隔离/模块职责、§4 受保护流式请求、§5.1 流式专项验证；v0.8：P4-09 管理员审核后台；v0.7：P4-01 兴趣管理；v0.6：2026-10-30 冻结 v0.4；2026-11-18 升版补登录页、2026-11-19 升版补 P3-F2 登录态与守卫，记录见 `docs/process/phase3/2026-11-18-frontend-arch-v0.5-f1-login.md` 与 `docs/process/phase3/2026-11-19-frontend-arch-v0.6-f2-auth.md`；提交页与审核页均做） |
 | `docs/spec/phase1/chat.md` | 归档 | 第一阶段对话窗口切片、C1–C7 | v0.3（归档，仅追溯；会话口径已被 v1.2 取代） |
 | `docs/spec/phase4/AI对话引导与可点击选项开发方案.md` | 计划 | 对话式兴趣探索、单选与多选确认发送、历史选项恢复、接口与消息存储增量及 #102 衔接 | v0.5，2026-12-02，已批准 |
 
@@ -114,6 +114,12 @@
 | `docs/process/phase2/ai报告.pdf` | 同上，PDF 版 | 2026-11-15 |
 | `docs/process/phase2/evidence/acceptance/2026-11-10/` | 第一轮验收原始输出（pytest、F1/F4 脚本、契约样本、A6、429/503、前端四套、Kanban 快照与页面截图） | 2026-11-10，只增不改 |
 | `docs/process/phase3/acceptance.md` | 第三阶段验收标准（A1–A10） | **v0.4 草案**（2026-11-15，Q1 维护；待评审，未冻结未执行） |
+| `docs/process/phase4/acceptance.md` | 第四阶段验收标准（A1–A12；A12 为注明项，验收测试不执行材料定位；部署门槛、20 题语义检索对比等） | **v1.1**（2026-12-14；在 v1.0 冻结基础上文字勘误：§3.5 `answer_basis` 取值对齐 `api.md` v1.13，判据语义不变；勘误记录见 `docs/process/phase4/2026-12-14-acceptance-errata.md`；v1.0 冻结记录见 `docs/process/phase4/2026-12-14-acceptance-freeze.md`） |
+| `docs/process/phase4/2026-12-14-acceptance-freeze.md` | 第四阶段验收标准冻结记录（冻结清单、冻结口径、A12 范围） | v1.0（2026-12-14，只增不改） |
+| `docs/process/phase4/2026-12-14-acceptance-errata.md` | 第四阶段验收标准文字勘误记录（v1.0 → v1.1，§3.5 `answer_basis` 与 `no_relevant_info` 措辞对齐 `api.md` v1.13，判据语义不变） | v1.1（2026-12-14，只增不改） |
+| `docs/process/phase4/acceptance_record.md` | 第四阶段验收记录（索引与总判定：轮次索引、A1–A12 状态、前置条件、未关闭项） | v1.1（2026-12-14，只增不改） |
+| `docs/process/phase4/2026-12-14-acceptance-record.md` | 第四阶段第一轮正式验收记录（A1–A12 判定、复跑明细、A4 复验与原结果存档；结论：通过（带说明）） | v1.1（2026-12-14，只增不改） |
+| `docs/process/phase4/evidence/acceptance/2026-12-14/` | 第四阶段第一轮验收脱敏证据（文本 `01`–`32`、A3 题集、`ui/` 截图；不含 Token/Cookie/验证码，邮箱已脱敏） | 2026-12-14，只增不改 |
 | `docs/process/phase3/branch-merge-record.md` | 第三阶段分支合并记录（§1 = PR #88 B1 后端认证） | 只增不改；2026-11-15 #88 合并建立 |
 | `docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md` | 数据模型文档上移与版本升级记录（schema v1.1 / 整体模型 v1.2 / api.md v1.3） | v1.0（2026-11-16，只增不改） |
 | `docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md` | api.md 升版记录（v1.3 → v1.4，P3-B2 业务接线；Q1 代拟，随 PR #91） | v1.0（2026-11-18，只增不改） |
@@ -126,6 +132,9 @@
 | `docs/process/phase4/2026-12-01-p4-04-review-and-joint-verification.md` | P4-04 审查与联合验证记录（真后端 20/20、真浏览器 9/9、E2E 结论） | v1.0（2026-12-01，只增不改，随 PR #120） |
 | `docs/process/phase4/2026-11-29-p4-11-history-evidence.md` | P4-11 历史会话前端实现与验证记录 | v1.0（2026-11-29，只增不改；2026-12-02 补联合复验） |
 | `docs/process/phase4/2026-12-02-p4-11-review-and-joint-verification.md` | P4-11 审查与联合验证记录（真后端 18/18、真浏览器 9/9、E2E 结论） | v1.0（2026-12-02，只增不改，随 PR #121） |
+| `docs/process/phase4/2026-12-09-issue131-sidebar-review.md` | PR #135 审查与联合验证记录（#131 侧栏布局与独立滚动） | v1.0（2026-12-09，只增不改，随 PR #135） |
+| `docs/process/phase4/2026-12-08-issue132-frontend-evidence.md` | #132 回复策略前端验证记录 | v1.0（2026-12-08，只增不改，待评审） |
+| `docs/process/phase4/2026-12-09-issue132-review.md` | PR #136 审查与联合验证记录（#132 前端） | v1.0（2026-12-09，只增不改，随 PR #136） |
 | `docs/process/phase4/2026-12-02-p4-06-p4-08-review.md` | P4-06 / P4-08 审查与联合验证记录（真后端 38/38、真浏览器 25/25、样例模式 6/6） | v1.0（2026-12-02，只增不改，随 PR #123） |
 | `docs/logs/frontend/2026-11-29-p4-04.md` | P4-04 前端开发日志 | 2026-11-29，过程记录 |
 | `docs/process/phase4/2026-11-25-p4-03-stream-evidence.md` | P4-03 流式最终生成变更与验证证据（事务拆分、失败语义、部署环境复跑清单） | v1.0（2026-11-25，只增不改；随 P4-03 PR #115） |
@@ -134,6 +143,8 @@
 | `docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md` | 文档升版记录（P4-07：api.md v1.9 → v1.10、database_schema.md v1.3 → v1.4，新增 §1.6 与 §10） | v1.0（2026-12-01，只增不改，随 PR #117） |
 | `docs/process/phase4/2026-12-02-p4-02-interest-evidence.md` | P4-02 兴趣画像接入对话变更与验证证据（含 Q1 固定对照样例 A–G） | v1.0（2026-12-02，只增不改；随 P4-02 / #102 PR） |
 | `docs/process/phase4/2026-12-02-api-md-v1.11-chat-interests.md` | api.md 升版记录（v1.10 → v1.11，P4-02 / #102：兴趣画像接入对话） | v1.0（2026-12-02，只增不改） |
+| `docs/process/phase4/2026-12-09-p132-reply-decision-evidence.md` | #132 后端回复决策三路径变更与验证证据（含真实 LLM 决策冒烟） | v1.0（2026-12-09，只增不改；随 #132 后端 PR） |
+| `docs/process/phase4/2026-12-09-api-md-v1.12-chat-title.md` | api.md 升版记录（v1.11 → v1.12，#131 后端部分：会话列表新增 `title`） | v1.0（2026-12-09，只增不改，随 PR #133） |
 | `docs/process/phase4/2026-11-25-mentor-favorites.md` | P4-05 收藏接口验证记录（鉴权、并发、隔离、分页、下架、迁移） | v1.0（2026-11-25，只增不改；随 PR #116） |
 | `docs/spec/adr/0001-zero-ddl-controlled-batch-import.md` | ADR：零 DDL 受控批次直导与审核审计状态机对齐（2026-11-29 自 `docs/adr/` 迁入） | 已采纳（2026-11-25） |
 | `docs/spec/adr/0002-evidenced-hybrid-mentor-extraction.md` | ADR：本地抓取、DOM 规则优先与原文子串强校验的混合细化抽取（2026-11-29 自 `docs/adr/` 迁入） | 已采纳（2026-11-25） |
@@ -145,6 +156,9 @@
 | `docs/logs/frontend/2026-11-04-issue30-tdd.md` | #30 TDD 红绿与真实联调过程 |
 | `docs/logs/frontend/frontend_dev_log.md` | 前端开发日志与联调约定 |
 | `docs/logs/frontend/2026-11-29-p4-11.md` | P4-11 历史会话开发日志 |
+| `docs/logs/frontend/2026-12-07-issue131-title.md` | #131 第一部分：会话标题开发日志 |
+| `docs/logs/frontend/2026-12-08-issue131-layout.md` | #131 第二部分：侧栏布局开发日志 |
+| `docs/logs/frontend/2026-12-08-issue132.md` | #132 回复策略前端开发日志 |
 | `docs/logs/frontend/2026-12-02-p4-06-p4-08.md` | P4-06 / P4-08 审查与联调日志 |
 | `docs/logs/frontend/mentors_dev_log.md` | 导师库页面设计/实现记录 |
 | `docs/logs/frontend/scaffold_implementation.md` | 前端脚手架记录 |
@@ -152,6 +166,7 @@
 | `docs/logs/backend/deploy_dev_log.md` | 部署整合开发日志（P2-12） |
 | `docs/logs/backend/2026-11-25-p4-03.md` | P4-03 流式最终生成开发日志（事务拆分、降级口径、验证结果） |
 | `docs/logs/backend/2026-12-02-p4-02.md` | P4-02 兴趣画像接入对话开发日志（对齐口径、融合规则、验证结果） |
+| `docs/logs/backend/2026-12-09-p132.md` | #132 后端回复决策三路径开发日志（关键决策、验证结果） |
 
 ## 9. 已知遗留（文档层面）
 

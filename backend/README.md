@@ -352,8 +352,8 @@ curl -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" 
 
 - **会话**：首次不传（或传空）`session_id`，后端签发；之后原样回传；未知/非法/过期 → **410**；
 - **上下文**：服务端维护最近 `CONTEXT_MAX_TURNS=10` 轮且 ≤ `CONTEXT_MAX_TOKENS=4000`（先到者为准，至少保留最新 1 轮）；
-- **RAG 管线**（`app/routers/chat.py::_run_rag`）：意图总结 → 向量召回（`RAG_RECALL_K=10`）→ LLM 重排（展示 `RAG_RETURN_K=3`）→ 生成；`references` 含 `mentor_id/mentor_name/field/snippet/url/reason`，逐条复核 `status='approved'`，非 approved 条目不引用；
-- **降级**（响应结构不变，见 RAG 计划 §5）：embedding 未配置/失败/索引为空 → 关键词检索；总结失败 → 原始 `message` 检索；重排失败 → 距离/匹配度排序 + 模板 `reason`；生成失败 → Mock 拼装；检索无结果 → `知识库中暂无相关信息`（不编造）；
+- **回复编排**（`app/routers/chat.py`，JSON/SSE 共用）：频控 → 会话/上下文 → 回复决策（`reply_decision`：`mentor_search` / `general_reply` / `clarify`）→（仅导师检索）向量召回（`RAG_RECALL_K=10`）→ LLM 重排（展示 `RAG_RETURN_K=3`）→ 三路径生成 → 落库；`references` 含 `mentor_id/mentor_name/field/snippet/url/reason`，逐条复核 `status='approved'`，非 approved 条目不引用；
+- **降级**（响应结构不变，见 RAG 计划 §5）：embedding 未配置/失败/索引为空 → 关键词检索；重排失败 → 距离/匹配度排序 + 模板 `reason`；通用/澄清生成失败 → 固定文案；导师生成失败 → Mock 拼装；检索无结果 → 资料不足说明 + 通用/澄清建议（`no_relevant_info=true`，不编造）；决策失败（LLM 已配置）→ 503 信封，不回退原始 RAG；
 - **频控**：按 IP 单进程 `CHAT_RATE_LIMIT_PER_MINUTE=60`（`<=0` 关闭）→ 超限 **429**；
 - **需要数据库**：`DATABASE_URL` 不可用 → **503**（不静默返回空答案）；
 - 方案与事务提交点：`docs/spec/phase2/conversation_and_chat_backend_1.md`。

@@ -299,3 +299,111 @@ describe('chat stream protocol', () => {
     expect(() => protocol.finish()).toThrow()
   })
 })
+
+describe('issue 132 reply strategy stream protocol', () => {
+  it.each([
+    ['general', false],
+    ['general', true],
+    ['clarification', false],
+    ['clarification', true],
+  ])(
+    'preserves %s with no_relevant_info=%s',
+    (basis, noRelevantInfo) => {
+      const protocol = initialized()
+
+      protocol.accept({
+        event: 'done',
+        data: {
+          ...done,
+          references: [],
+          answer_basis: basis,
+          no_relevant_info: noRelevantInfo,
+          suggested_replies: [
+            '继续了解',
+            '换个方向',
+          ],
+        },
+      })
+
+      expect(protocol.finish()).toMatchObject({
+        references: [],
+        answer_basis: basis,
+        no_relevant_info: noRelevantInfo,
+        suggested_replies: [
+          '继续了解',
+          '换个方向',
+        ],
+      })
+    },
+  )
+
+  it('preserves a mixed response and its citations', () => {
+    const protocol = initialized()
+
+    protocol.accept({
+      event: 'done',
+      data: {
+        ...done,
+        answer_basis: 'mixed',
+        suggested_replies: [],
+      },
+    })
+
+    expect(protocol.finish()).toMatchObject({
+      answer_basis: 'mixed',
+      references: [reference],
+      no_relevant_info: false,
+      suggested_replies: [],
+    })
+  })
+
+  it('accepts legacy replies with empty references', () => {
+    const protocol = initialized()
+
+    protocol.accept({
+      event: 'done',
+      data: {
+        ...done,
+        references: [],
+        no_relevant_info: false,
+      },
+    })
+
+    expect(protocol.finish().answer_basis).toBeUndefined()
+    expect(protocol.finish().no_relevant_info).toBe(false)
+  })
+
+  it('disables the entire malformed suggestion group', () => {
+    const protocol = initialized()
+
+    protocol.accept({
+      event: 'done',
+      data: {
+        ...done,
+        references: [],
+        answer_basis: 'general',
+        suggested_replies: [
+          '继续',
+          ' 继续 ',
+          '',
+          123,
+        ],
+      },
+    })
+
+    expect(protocol.finish().suggested_replies)
+      .toEqual([])
+  })
+
+  it('rejects an explicit contradictory answer basis', () => {
+    const protocol = initialized()
+
+    expect(() => protocol.accept({
+      event: 'done',
+      data: {
+        ...done,
+        answer_basis: 'general',
+      },
+    })).toThrow()
+  })
+})

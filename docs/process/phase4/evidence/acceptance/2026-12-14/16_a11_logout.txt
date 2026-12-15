@@ -1,0 +1,8 @@
+CHECK {"check": "A11_before_logout_active_sessions", "ok": true, "detail": {"active": "1"}}
+CHECK {"check": "A11_logout_200", "ok": true, "detail": {"status": 200, "set_cookie_clears": true}}
+CHECK {"check": "A11_me_after_logout_401", "ok": true, "detail": {"status": 401}}
+CHECK {"check": "A11_protected_after_logout_401", "ok": true, "detail": {"status": 401}}
+CHECK {"check": "A11_write_after_logout_401", "ok": true, "detail": {"status": 401}}
+CHECK {"check": "A11_session_revoked_in_db", "ok": true, "detail": {"revoked": "1"}}
+CHECK {"check": "A11_logout_keeps_fixed_expiry", "ok": true, "detail": {"count": "1"}}
+A11_LOGOUT_DONE

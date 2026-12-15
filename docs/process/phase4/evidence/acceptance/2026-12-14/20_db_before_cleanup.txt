@@ -1,0 +1,41 @@
+--- mentors status
+approved|476
+pending|2
+withdrawn|14
+--- embeddings
+476
+--- users
+447f0b00-e8b6-4c3f-895e-caba74bda8ef|2***@stu.pku.edu.cn|2026-11-19 03:43:16.923889+00
+2aa1e08a-9d32-4e2f-aceb-65796cc8bab2|2***@stu.pku.edu.cn|2026-12-06 08:32:30.634195+00
+15e7365f-b084-4b02-b729-f56f151eb546|2***@stu.pku.edu.cn|2026-12-07 02:36:55.836717+00
+3c8941ca-6ec5-439f-af93-a43118aff781|2***@stu.pku.edu.cn|2026-12-10 02:42:58.476117+00
+14edc792-b10e-402e-b629-d6b8ff0a6632|n***@stu.pku.edu.cn|2026-12-14 13:21:21.555201+00
+--- sessions by user
+3c8941ca-6ec5-439f-af93-a43118aff781|2
+447f0b00-e8b6-4c3f-895e-caba74bda8ef|11
+--- messages count
+54
+--- favorites
+15e7365f-b084-4b02-b729-f56f151eb546|1
+--- interests
+14edc792-b10e-402e-b629-d6b8ff0a6632|1
+447f0b00-e8b6-4c3f-895e-caba74bda8ef|1
+2aa1e08a-9d32-4e2f-aceb-65796cc8bab2|1
+--- auth_sessions
+447f0b00-e8b6-4c3f-895e-caba74bda8ef|1|1
+14edc792-b10e-402e-b629-d6b8ff0a6632|1|0
+--- review_records columns
+id
+mentor_id
+decision
+reason
+reviewer
+previous_status
+new_status
+created_at
+--- review_records for 500
+6
+--- tabs
+auth_email_codes=4
+auth_email_states=2
+auth_rate_counters=3

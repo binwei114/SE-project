@@ -1,0 +1,8 @@
+CHECK {"check": "A11_session_ttl_86400", "ok": true, "detail": {"rows": ["14edc792-b10e-402e-b629-d6b8ff0a6632|86400", "447f0b00-e8b6-4c3f-895e-caba74bda8ef|86400"]}}
+CHECK {"check": "A11_expired_session_created_for_test", "ok": true, "detail": {"sid": "34aeebd1-03e1-4baa-aa9c-b6bbd2c0b91b"}}
+CHECK {"check": "A11_expired_session_410", "ok": true, "detail": {"status": 410}}
+CHECK {"check": "A11_other_owner_before_ttl_403", "ok": true, "detail": {"status": 403}}
+CHECK {"check": "A11_expired_session_hidden_from_list", "ok": true, "detail": {"status": 200, "count": 11}}
+CHECK {"check": "A11_expired_session_cleanup", "ok": true, "detail": {"left": "0"}}
+CHECK {"check": "A11_auth_session_fixed_24h_unrevoked", "ok": true, "detail": {"count": "1"}}
+A11_EXPIRY_DONE {"passed": 7, "failed": 0}

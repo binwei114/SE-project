@@ -1,0 +1,7 @@
+CHECK {"check": "A4_multiturn_topup", "ok": false, "detail": {"status": 503, "basis": null, "refs": 0}}
+CHECK {"check": "A4_multiturn_db_rounds", "ok": false, "detail": {"counts": "user=11,assistant=9"}}
+CHECK {"check": "A4_mixed_marker_seen", "ok": true, "detail": {"messages_with_marker": "7"}}
+CHECK {"check": "A6_continue_persisted_recheck", "ok": true, "detail": {"status": 200, "items": 4, "total": 4}}
+CHECK {"check": "A8_state_recheck", "ok": true, "detail": {"total": 2, "ids": [32, 43]}}
+CHECK {"check": "A8_cleanup_zero", "ok": true, "detail": {"total": 0}}
+RECHECK_DONE

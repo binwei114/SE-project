@@ -30,7 +30,7 @@ from app.services import llm as llm_service
 from app.services import reranker
 from conftest import ORIGIN_HEADERS, auth_env, login_user  # noqa: F401
 
-NO_INFO_REPLY = "知识库中暂无相关信息"
+NO_INFO_REPLY = "知识库中暂无相关信息。可以换个说法描述你的问题，或从下面的建议继续。"
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +290,7 @@ def _fake_retrieval(mentor_row: Mentor) -> RagRetrieval:
 
 
 def _patch_retrieval(monkeypatch, retrieval: Optional[RagRetrieval]):
-    async def fake_retrieve(_session, _context, _message, interests=None):
+    async def fake_retrieve(_session, _search_query):
         return retrieval if retrieval is not None else RagRetrieval(
             search_query="测试检索",
             by_id={},
@@ -305,8 +305,20 @@ def _patch_retrieval(monkeypatch, retrieval: Optional[RagRetrieval]):
 
 
 def _patch_llm_generator(monkeypatch, chunks: List[str], fail_after: Optional[int] = None):
-    """伪造 LLM 流式输出：先吐 chunks，fail_after 后抛 LLMError。"""
+    """伪造 LLM 流式输出：先吐 chunks，fail_after 后抛 LLMError。
+
+    同时伪造决策调用（chat_completion）：#132 起决策先于生成执行，
+    保证 mentor_search 路径的确定性（不触真实 API）。
+    """
     monkeypatch.setattr(llm_service, "llm_configured", lambda: True)
+
+    async def fake_decision(messages, **_kwargs):
+        return (
+            '{"mode":"mentor_search","intent_summary":"测试检索",'
+            '"constraints":[],"search_query":"测试检索"}'
+        )
+
+    monkeypatch.setattr(llm_service, "chat_completion", fake_decision)
 
     async def fake_stream(_messages):
         for index, chunk in enumerate(chunks):
@@ -467,6 +479,10 @@ def test_stream_no_candidates_streams_fixed_reply(user_client, db_ops, mock_stre
     done = events[-1][1]
     assert done["no_relevant_info"] is True
     assert done["references"] == []
+    # #132：无 LLM 时无结果为澄清引导（资料不足说明 + 建议问题，无引用）
+    assert done["answer_basis"] == "clarification"
+    assert done["suggested_replies"]
+    assert "general" in done["degraded"]
 
     rows = _rows(user_client, done["session_id"])
     assert [r["role"] for r in rows] == ["user", "assistant"]
@@ -487,6 +503,15 @@ def test_stream_failure_before_first_token_degrades_to_mock(user_client, db_ops,
         yield  # pragma: no cover - 使其成为异步生成器
 
     monkeypatch.setattr(llm_service, "llm_configured", lambda: True)
+
+    async def fake_decision(messages, **_kwargs):
+        # #132：决策先于生成执行；伪造 mentor_search 保证走导师检索路径
+        return (
+            '{"mode":"mentor_search","intent_summary":"测试检索",'
+            '"constraints":[],"search_query":"测试检索"}'
+        )
+
+    monkeypatch.setattr(llm_service, "chat_completion", fake_decision)
     monkeypatch.setattr(llm_service, "stream_chat_completion", broken_stream)
 
     events = _stream_events(_post_stream(user_client, "你好"))
@@ -553,7 +578,15 @@ def test_stream_visibility_change_terminates_without_assistant(user_client, db_o
         await _set_mentor_status(mentor.id, "withdrawn")
         yield "生成中的第二段"
 
+    async def fake_decision(messages, **_kwargs):
+        # #132：决策先于生成执行；伪造 mentor_search 保证走导师检索路径
+        return (
+            '{"mode":"mentor_search","intent_summary":"测试检索",'
+            '"constraints":[],"search_query":"测试检索"}'
+        )
+
     monkeypatch.setattr(llm_service, "llm_configured", lambda: True)
+    monkeypatch.setattr(llm_service, "chat_completion", fake_decision)
     monkeypatch.setattr(llm_service, "stream_chat_completion", stream_then_withdraw)
 
     try:

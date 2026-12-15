@@ -4,8 +4,8 @@
 
 - 本文件**只做编排**：频控 → 校验 → 会话 → 上下文 → RAG → 落库 → 信封；
 - 会话/消息读写只经 `app.services.conversation`，本层不写 SQL；
-- RAG 管线（意图总结 → 向量/关键词检索 → LLM 重排 → 生成）在 `_run_rag()` 内实现，
-  各层失败按 `conversation_and_chat_backend_1.md` §7.6 冻结降级矩阵回退；
+- 回复编排（#132）：频控 → 校验 → 会话 → 上下文 → 回复决策（reply_decision）
+  → （导师检索时）检索/重排 → 三路径生成（检索/通用/澄清）→ 落库 → 信封/SSE；
 - 持久化（user / assistant 消息与 `citations`）在本层完成，**不散落进 RAG 各服务**。
 """
 
@@ -36,24 +36,32 @@ from app.routers.auth import Identity, require_identity
 from app.services import conversation
 from app.services import interest_hints
 from app.services import llm as llm_service
-from app.services import query_rewriter, reranker
+from app.services import reply_decision, reranker
 from app.services.conversation import ContextMessage
 from app.services.interests import read_interests
 from app.services.embedding import EmbeddingError, get_embedding_provider
 from app.services.generator import (
-    BaseGenerator,
+    CLARIFY_FALLBACK_REPLY,
+    GENERAL_ADVICE_MARKER,
+    GENERAL_FALLBACK_REPLY,
     LLMGenerator,
     MockGenerator,
+    NO_RESULT_REPLY,
+    NO_RESULT_SUGGESTED_REPLIES,
+    build_clarify_messages,
+    build_general_messages,
     build_generation_messages,
 )
+from app.services.query_rewriter import render_history
+from app.services.reply_decision import ReplyDecision
 from app.services.retriever import KeywordRetriever
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
-# 无检索结果时的固定回答（`api.md` §3：不允许编造）
-NO_RELEVANT_INFO_REPLY = "知识库中暂无相关信息"
+# 回复决策失败（#132 §5）：不得回退原始 RAG，按服务失败返回明确提示
+DECISION_FAILED_MESSAGE = "暂时无法理解你的问题，请换个说法或重试"
 DB_UNAVAILABLE_MESSAGE = "知识库暂时不可用，请稍后再试"
 SESSION_EXPIRED_MESSAGE = "会话已失效，请开启新会话"
 SESSION_FORBIDDEN_MESSAGE = "无权访问该对话"
@@ -228,34 +236,16 @@ def _mentor_view(mentor: Any) -> Any:
     )
 
 
-async def _retrieve(
-    session: AsyncSession,
-    context: Sequence[ContextMessage],
-    message: str,
-    interests: Optional[Sequence[str]] = None,
-) -> RagRetrieval:
-    """RAG 管线 ⑦–⑨：意图总结 → 检索 → 重排（含 approved 复核与引用组装）。
+async def _retrieve(session: AsyncSession, search_query: str) -> RagRetrieval:
+    """RAG 管线 ⑧–⑨：检索 → 重排（含 approved 复核与引用组装）。
 
-    本函数只读不写（不触碰 `sessions` / `messages`）；生成（⑩）由
-    `_generate()`（阻塞）或 `POST /api/chat/stream`（流式）单独执行。
-
-    `interests`（P4-02 / #102）：#96 确认的跨会话画像。进入意图改写 prompt；
-    改写后的检索串再做确定性融合兜底（`interest_hints.fuse_interests`），
-    当前问题已指明方向时不融合（问题优先）。
+    本函数只读不写（不触碰 `sessions` / `messages`）；生成由
+    `_generate_reply()`（阻塞）或 `POST /api/chat/stream`（流式）单独执行。
+    检索串由调用方传入：`reply_decision.decide()` 的输出经兴趣融合后的结果
+    （#132：改写职责并入决策入口，本层不再调用 query_rewriter）。
     """
     degraded: List[str] = []
     metrics: Dict[str, float] = {}
-
-    # ⑦ 意图总结：失败/未配置 → 用原始 message 检索（结构不变）
-    started = time.perf_counter()
-    rewrite = await query_rewriter.summarize(context, message, interests=interests)
-    metrics["rewrite_ms"] = (time.perf_counter() - started) * 1000
-    if rewrite.degraded:
-        degraded.append("rewrite")
-    # 画像融合（问题优先）：宽泛提问并入已确认方向；LLM 已写入时不重复追加
-    search_query = interest_hints.fuse_interests(
-        rewrite.search_query, message, list(interests or [])
-    )
 
     # ⑧ 检索：embedding 可用 → 向量召回 K=RAG_RECALL_K；否则/失败/索引为空 → 关键词降级
     started = time.perf_counter()
@@ -352,68 +342,160 @@ async def _load_interest_profile(
     return interests, interest_hints.suggest_interests(message, interests), []
 
 
-async def _generate(retrieval: RagRetrieval) -> Tuple[str, List[str], float]:
-    """RAG 管线 ⑩（阻塞版，`POST /api/chat` 编排用）。
+@dataclass
+class ReplyOutcome:
+    """一条回复的编排结果（#132）：正文、引用、依据与协议字段。"""
 
-    无候选 → 固定文案，不调用 LLM；LLM 失败 → MockGenerator。
-    返回 `(reply, extra_degraded, generate_ms)`。
+    reply: str
+    references: List[Reference]
+    # knowledge_base / general / mixed / clarification（api.md §3）
+    answer_basis: str
+    # 仅当本轮执行了导师检索且无相关资料时为 true（不执行检索恒为 false）
+    no_relevant_info: bool
+    suggested_replies: List[str]
+    extra_degraded: List[str]
+
+
+def _answer_basis_for_search_reply(reply: str) -> str:
+    """导师检索路径：正文含通用建议分节标记 → mixed，否则 knowledge_base。"""
+    return "mixed" if GENERAL_ADVICE_MARKER in reply else "knowledge_base"
+
+
+async def _generate_short_reply(
+    message: str,
+    context: Sequence[ContextMessage],
+    decision: ReplyDecision,
+    knowledge_gap: bool,
+) -> Tuple[str, List[str]]:
+    """短回复生成（general / clarify / 检索无结果续答）。
+
+    LLM 失败回退固定文案并标记 `general`（#132 §5：已确定通用回答的，
+    返回固定能力说明并标记降级）。返回 `(reply, extra_degraded)`。
     """
-    if not retrieval.chosen:
-        return NO_RELEVANT_INFO_REPLY, [], 0.0
-    started = time.perf_counter()
-    mock_reply = MockGenerator().generate(retrieval.search_query, retrieval.mentors)
-    generate_degraded: List[str] = []
-    if llm_service.llm_configured():
-        generator: BaseGenerator = LLMGenerator(
-            settings.LLM_API_KEY, settings.LLM_API_BASE, settings.LLM_MODEL
+    history = render_history(context)
+    if knowledge_gap or decision.mode == "general_reply":
+        messages = build_general_messages(
+            message,
+            history=history,
+            intent_summary=decision.intent_summary,
+            knowledge_gap=knowledge_gap,
         )
-        try:
-            reply = await asyncio.to_thread(
-                generator.generate, retrieval.search_query, retrieval.mentors
+    else:
+        messages = build_clarify_messages(
+            message, history=history, intent_summary=decision.intent_summary
+        )
+    try:
+        reply = await llm_service.chat_completion(messages, temperature=0.3)
+        return reply.strip(), []
+    except llm_service.LLMError as exc:
+        logger.warning("通用/澄清生成失败，降级固定文案：%s", exc)
+        if knowledge_gap:
+            fallback = NO_RESULT_REPLY
+        elif decision.mode == "general_reply":
+            fallback = GENERAL_FALLBACK_REPLY
+        else:
+            fallback = CLARIFY_FALLBACK_REPLY
+        return fallback, ["general"]
+
+
+async def _generate_reply(
+    message: str,
+    context: Sequence[ContextMessage],
+    decision: ReplyDecision,
+    retrieval: Optional[RagRetrieval],
+) -> ReplyOutcome:
+    """#132 三条回复路径的阻塞版生成（`POST /api/chat` 编排用）。
+
+    - mentor_search + 有相关候选：生成接收当前原话 + 近期上下文 + 知识库候选，
+      检索串只用于找资料，不当作用户请求；
+    - mentor_search + 无相关候选：说明资料不足并给通用部分/澄清
+      （`no_relevant_info=true`，不编造导师）；
+    - general_reply / clarify：不检索、不附引用（`no_relevant_info=false`）。
+    """
+    if decision.mode == "mentor_search" and retrieval is not None and retrieval.chosen:
+        started = time.perf_counter()
+        history = render_history(context)
+        mock_reply = MockGenerator().generate(message, retrieval.mentors)
+        generate_degraded: List[str] = []
+        if llm_service.llm_configured():
+            generator = LLMGenerator(
+                settings.LLM_API_KEY, settings.LLM_API_BASE, settings.LLM_MODEL
             )
-            if reply == mock_reply:
-                # LLMGenerator 内部失败时会静默回退 Mock 拼装；如实标记降级
+            try:
+                reply = await asyncio.to_thread(
+                    generator.generate, message, retrieval.mentors, history
+                )
+                if reply == mock_reply:
+                    # LLMGenerator 内部失败时会静默回退 Mock 拼装；如实标记降级
+                    generate_degraded.append("generate")
+            except Exception as exc:  # noqa: BLE001 - 生成失败必须降级，不外抛
+                logger.warning("生成失败，降级 MockGenerator：%s", exc)
+                reply = mock_reply
                 generate_degraded.append("generate")
-        except Exception as exc:  # noqa: BLE001 - 生成失败必须降级，不外抛
-            logger.warning("生成失败，降级 MockGenerator：%s", exc)
+        else:
             reply = mock_reply
             generate_degraded.append("generate")
+        logger.info(
+            "chat.generate mode=mentor_search generate_ms=%.0f refs=%s degraded=%s",
+            (time.perf_counter() - started) * 1000,
+            len(retrieval.references),
+            generate_degraded,
+        )
+        return ReplyOutcome(
+            reply=reply,
+            references=list(retrieval.references),
+            answer_basis=_answer_basis_for_search_reply(reply),
+            no_relevant_info=False,
+            suggested_replies=list(decision.suggested_replies),
+            extra_degraded=generate_degraded,
+        )
+
+    if decision.mode == "mentor_search":
+        # 检索已执行但无相关候选：资料不足说明 + 通用部分/澄清（不附引用）
+        if llm_service.llm_configured():
+            reply, extra = await _generate_short_reply(
+                message, context, decision, knowledge_gap=True
+            )
+            # 固定文案属于澄清引导：与 SSE 同场景保持同一 answer_basis 与建议
+            fallback = "general" in extra
+            return ReplyOutcome(
+                reply=reply,
+                references=[],
+                answer_basis="clarification" if fallback else "general",
+                no_relevant_info=True,
+                suggested_replies=(
+                    list(NO_RESULT_SUGGESTED_REPLIES)
+                    if fallback
+                    else list(decision.suggested_replies)
+                ),
+                extra_degraded=extra,
+            )
+        return ReplyOutcome(
+            reply=NO_RESULT_REPLY,
+            references=[],
+            answer_basis="clarification",
+            no_relevant_info=True,
+            suggested_replies=list(NO_RESULT_SUGGESTED_REPLIES),
+            extra_degraded=["general"],
+        )
+
+    # general_reply / clarify：未执行导师检索，no_relevant_info 恒为 false（#132 §3）
+    basis = "general" if decision.mode == "general_reply" else "clarification"
+    if llm_service.llm_configured():
+        reply, extra = await _generate_short_reply(
+            message, context, decision, knowledge_gap=False
+        )
     else:
-        reply = mock_reply
-        generate_degraded.append("generate")
-    return reply, generate_degraded, (time.perf_counter() - started) * 1000
-
-
-async def _run_rag(
-    session: AsyncSession,
-    context: Sequence[ContextMessage],
-    message: str,
-    interests: Optional[Sequence[str]] = None,
-) -> Tuple[str, List[Reference], bool, List[str]]:
-    """RAG 管线 ⑦–⑩：意图总结 → 检索 → 重排 → 生成（`POST /api/chat` 编排用）。
-
-    返回 `(reply, references, no_relevant_info, degraded)`；`degraded` 为
-    `vector|rewrite|rerank|generate` 标记集合（§7.8 日志口径）。
-    各层失败均按冻结降级矩阵回退（§7.6），响应结构不变；本函数只读不写
-    （不触碰 `sessions` / `messages`，提交点仍由路由控制）。
-    """
-    retrieval = await _retrieve(session, context, message, interests=interests)
-    reply, generate_degraded, generate_ms = await _generate(retrieval)
-    degraded = retrieval.degraded + generate_degraded
-    no_relevant_info = not retrieval.chosen
-    metrics = {**retrieval.metrics, "generate_ms": generate_ms}
-    logger.info(
-        "chat.rag rewrite_ms=%.0f retrieve_ms=%.0f rerank_ms=%.0f generate_ms=%.0f "
-        "candidates=%s degraded=%s no_info=%s",
-        metrics["rewrite_ms"],
-        metrics["retrieve_ms"],
-        metrics["rerank_ms"],
-        metrics["generate_ms"],
-        retrieval.candidates,
-        degraded,
-        no_relevant_info,
+        reply = GENERAL_FALLBACK_REPLY if basis == "general" else CLARIFY_FALLBACK_REPLY
+        extra = ["general"]
+    return ReplyOutcome(
+        reply=reply,
+        references=[],
+        answer_basis=basis,
+        no_relevant_info=False,
+        suggested_replies=list(decision.suggested_replies),
+        extra_degraded=extra,
     )
-    return reply, list(retrieval.references), no_relevant_info, degraded
 
 
 @router.post("")
@@ -470,11 +552,44 @@ async def chat(
             session, identity.user_id, message
         )
 
-        # ⑦–⑩ RAG 管线（只读；降级规则见 §7.6，服务不写 sessions/messages）
-        reply, references, no_relevant_info, degraded = await _run_rag(
-            session, context, message, interests=interests
+        # ⑦ 回复决策（#132）：JSON 与 SSE 共用入口；失败按服务失败，不回退原始 RAG
+        decision_started = time.perf_counter()
+        try:
+            decision = await reply_decision.decide(message, context, interests=interests)
+        except reply_decision.ReplyDecisionError as exc:
+            await session.rollback()
+            logger.warning("chat.decision_failed session_id=%s error=%s", session_id, exc)
+            raise HTTPException(status_code=503, detail=DECISION_FAILED_MESSAGE) from exc
+        decision_degraded = ["decision"] if decision.degraded else []
+        decision_ms = (time.perf_counter() - decision_started) * 1000
+
+        # ⑧–⑨ 检索（仅 mentor_search）：决策检索串 + 兴趣融合兜底（问题优先）
+        retrieval: Optional[RagRetrieval] = None
+        if decision.mode == "mentor_search":
+            search_query = interest_hints.fuse_interests(
+                decision.search_query, message, list(interests)
+            )
+            retrieval = await _retrieve(session, search_query)
+            logger.info(
+                "chat.rag decision_ms=%.0f retrieve_ms=%.0f rerank_ms=%.0f "
+                "candidates=%s degraded=%s no_info=%s",
+                decision_ms,
+                retrieval.metrics.get("retrieve_ms", 0.0),
+                retrieval.metrics.get("rerank_ms", 0.0),
+                retrieval.candidates,
+                retrieval.degraded,
+                not retrieval.chosen,
+            )
+
+        # ⑩ 生成：三条回复路径共用（正文、answer_basis、no_relevant_info、建议问题）
+        outcome = await _generate_reply(message, context, decision, retrieval)
+        references = outcome.references
+        degraded = (
+            interest_degraded
+            + decision_degraded
+            + (retrieval.degraded if retrieval else [])
+            + outcome.extra_degraded
         )
-        degraded = interest_degraded + degraded
 
         # Generation can outlive a review transition. Re-read visibility from the
         # database, not cached candidate objects; hold shared locks until commit C.
@@ -489,14 +604,23 @@ async def chat(
             current = [ref for ref in references if ref.mentor_id in visible_by_id]
             if len(current) != len(references):
                 references = current
-                no_relevant_info = not references
-                reply = MockGenerator().generate(message, [visible_by_id[ref.mentor_id] for ref in references])
+                outcome.no_relevant_info = not references
+                if references:
+                    outcome.reply = MockGenerator().generate(
+                        message, [visible_by_id[ref.mentor_id] for ref in references]
+                    )
+                    outcome.answer_basis = _answer_basis_for_search_reply(outcome.reply)
+                else:
+                    # 引用被全部下架：无知识库依据，按无结果澄清引导回包
+                    outcome.reply = NO_RESULT_REPLY
+                    outcome.answer_basis = "clarification"
+                    outcome.suggested_replies = list(NO_RESULT_SUGGESTED_REPLIES)
                 degraded.append('visibility')
 
-        # ⑪ 提交点 C：assistant 回答与引用一并落库（无结果时 citations 为空数组）
+        # ⑪ 提交点 C：assistant 回答与引用一并落库（无知识库依据时 citations 为空数组）
         citations = [ref.model_dump() for ref in references]
         await conversation.append_message(
-            session, session_id, "assistant", reply, identity.user_id, citations=citations
+            session, session_id, "assistant", outcome.reply, identity.user_id, citations=citations
         )
         await session.commit()
     except HTTPException:
@@ -509,13 +633,15 @@ async def chat(
 
     elapsed_ms = (time.perf_counter() - started) * 1000
     logger.info(
-        "chat.done session_id=%s message_len=%s context_msgs=%s refs=%s no_info=%s "
-        "degraded=%s elapsed_ms=%.0f",
+        "chat.done session_id=%s mode=%s basis=%s message_len=%s context_msgs=%s "
+        "refs=%s no_info=%s degraded=%s elapsed_ms=%.0f",
         session_id,
+        decision.mode,
+        outcome.answer_basis,
         len(message),
         len(context),
         len(references),
-        no_relevant_info,
+        outcome.no_relevant_info,
         degraded,
         elapsed_ms,
     )
@@ -523,9 +649,12 @@ async def chat(
     return ok(
         {
             "session_id": str(session_id),
-            "reply": reply,
+            "reply": outcome.reply,
             "references": citations,
-            "no_relevant_info": no_relevant_info,
+            "no_relevant_info": outcome.no_relevant_info,
+            # #132 §3：本轮回答依据与建议问题（前端按可选字段降级兼容）
+            "answer_basis": outcome.answer_basis,
+            "suggested_replies": outcome.suggested_replies,
             # P4-02 / #102：候选兴趣（词表命中 − 已确认），只建议不写库；
             # 字段缺失或为空时前端按普通对话处理（api.md §3/§4.4）
             "interest_suggestions": interest_suggestions,
@@ -594,19 +723,24 @@ async def _client_disconnected(request: Request) -> bool:
 
 @dataclass
 class StreamPlan:
-    """开流前完成的副作用与检索结果；生成阶段不再依赖数据库会话。"""
+    """开流前完成的副作用、决策与检索结果；生成阶段不再依赖数据库会话。"""
 
     session_id: Any
     user_id: Any
     message: str
     context: List[ContextMessage]
-    retrieval: RagRetrieval
+    decision: ReplyDecision
+    retrieval: Optional[RagRetrieval]
     degraded: List[str]
     interest_suggestions: List[str] = field(default_factory=list)
+    interests: List[str] = field(default_factory=list)
 
     @property
     def no_relevant_info(self) -> bool:
-        return not self.retrieval.references
+        # 仅当本轮执行了导师检索且无相关资料（#132 §3）；未检索恒为 false
+        return self.decision.mode == "mentor_search" and not (
+            self.retrieval and self.retrieval.references
+        )
 
 
 def _restrict_to_visible(retrieval: RagRetrieval, visible_ids: set) -> None:
@@ -688,41 +822,59 @@ async def _prepare_stream(
                 status_code=503, detail=DB_UNAVAILABLE_MESSAGE
             ) from exc
 
-    # 检索（只读短事务）：结束前复核可见性并 rollback 释放，事务不进生成阶段
-    degraded: List[str] = list(interest_degraded)
+    # 回复决策（#132）：开流前执行，失败按 JSON 信封返回（不发成功流、不落 assistant）
     try:
-        async with factory() as session:
-            retrieval = await _retrieve(session, context, message, interests=interests)
-            if retrieval.references:
-                visible = await _visible_reference_ids(session, retrieval.references)
-                wanted = {ref.mentor_id for ref in retrieval.references}
-                if visible != wanted:
-                    _restrict_to_visible(retrieval, visible)
-                    degraded.append("visibility")
-                    logger.info(
-                        "chat.stream.preflight_visibility refs=%s visible=%s",
-                        len(wanted),
-                        len(visible),
-                    )
-            # 快照生成层输入：rollback 会让 ORM 实例过期并脱管，生成阶段只能用纯数据
-            retrieval.mentor_views = [
-                _mentor_view(retrieval.by_id[pick.mentor_id].mentor)
-                for pick in retrieval.chosen
-                if pick.mentor_id in retrieval.by_id
-            ]
-            await session.rollback()
-    except (SQLAlchemyError, OSError) as exc:
-        logger.warning("chat.stream.retrieve_unavailable error=%s", exc)
-        raise HTTPException(status_code=503, detail=DB_UNAVAILABLE_MESSAGE) from exc
+        decision = await reply_decision.decide(message, context, interests=interests)
+    except reply_decision.ReplyDecisionError as exc:
+        logger.warning("chat.stream.decision_failed error=%s", exc)
+        raise HTTPException(status_code=503, detail=DECISION_FAILED_MESSAGE) from exc
+    degraded = list(interest_degraded)
+    if decision.degraded:
+        degraded.append("decision")
+
+    # 检索（仅 mentor_search；只读短事务）：结束前复核可见性并 rollback 释放
+    retrieval: Optional[RagRetrieval] = None
+    if decision.mode == "mentor_search":
+        search_query = interest_hints.fuse_interests(
+            decision.search_query, message, list(interests)
+        )
+        try:
+            async with factory() as session:
+                retrieval = await _retrieve(session, search_query)
+                if retrieval.references:
+                    visible = await _visible_reference_ids(session, retrieval.references)
+                    wanted = {ref.mentor_id for ref in retrieval.references}
+                    if visible != wanted:
+                        _restrict_to_visible(retrieval, visible)
+                        degraded.append("visibility")
+                        logger.info(
+                            "chat.stream.preflight_visibility refs=%s visible=%s",
+                            len(wanted),
+                            len(visible),
+                        )
+                # 快照生成层输入：rollback 会让 ORM 实例过期并脱管，生成阶段只能用纯数据
+                retrieval.mentor_views = [
+                    _mentor_view(retrieval.by_id[pick.mentor_id].mentor)
+                    for pick in retrieval.chosen
+                    if pick.mentor_id in retrieval.by_id
+                ]
+                await session.rollback()
+        except (SQLAlchemyError, OSError) as exc:
+            logger.warning("chat.stream.retrieve_unavailable error=%s", exc)
+            raise HTTPException(
+                status_code=503, detail=DB_UNAVAILABLE_MESSAGE
+            ) from exc
 
     return StreamPlan(
         session_id=session_id,
         user_id=identity.user_id,
         message=message,
         context=context,
+        decision=decision,
         retrieval=retrieval,
         degraded=degraded,
         interest_suggestions=interest_suggestions,
+        interests=list(interests),
     )
 
 
@@ -740,22 +892,34 @@ def _stream_error(plan: StreamPlan, spec: _StreamErrorSpec) -> dict:
 async def _event_stream(
     plan: StreamPlan, request: Request
 ) -> AsyncIterator[str]:
-    """SSE 事件生成器：`meta → delta* → (commit C) → done`，失败发 `error` 终止。"""
+    """SSE 事件生成器：`meta → delta* → (commit C) → done`，失败发 `error` 终止。
+
+    #132：按开流前决策分三条生成路径，与 JSON 回包同语义——
+    - mentor_search + 有相关候选：流式生成（当前原话 + 近期上下文 + 知识库候选）；
+    - mentor_search + 无相关候选 / general_reply / clarify：短回复路径
+      （LLM 流式或固定文案单段 delta），不附引用、不落 citations。
+    """
     started = time.perf_counter()
     degraded = list(plan.degraded)
     parts: List[str] = []
+    suggested = list(plan.decision.suggested_replies)
     yield _sse_event("meta", {"session_id": str(plan.session_id)})
 
-    if plan.no_relevant_info:
-        # 无候选：固定文案（不允许编造），单段 delta，随后走落库与 done
-        parts.append(NO_RELEVANT_INFO_REPLY)
-        yield _sse_event("delta", {"text": NO_RELEVANT_INFO_REPLY})
-    else:
+    search_reply = (
+        plan.decision.mode == "mentor_search"
+        and plan.retrieval is not None
+        and bool(plan.retrieval.references)
+    )
+
+    if search_reply:
+        # 路径 A：导师检索（有相关候选）
         used_llm = False
         if llm_service.llm_configured():
             try:
                 messages = build_generation_messages(
-                    plan.retrieval.search_query, plan.retrieval.mentors
+                    plan.message,
+                    plan.retrieval.mentors,
+                    render_history(plan.context),
                 )
                 async for text in llm_service.stream_chat_completion(messages):
                     if not text:
@@ -787,9 +951,74 @@ async def _event_stream(
         if not used_llm:
             degraded.append("generate")
             mock_reply = MockGenerator().generate(
-                plan.retrieval.search_query, plan.retrieval.mentors
+                plan.message, plan.retrieval.mentors
             )
             for text in _chunk_text(mock_reply):
+                if await _client_disconnected(request):
+                    logger.info(
+                        "chat.stream_aborted session_id=%s reason=client_disconnect",
+                        plan.session_id,
+                    )
+                    return
+                parts.append(text)
+                yield _sse_event("delta", {"text": text})
+    else:
+        # 路径 B/C/无结果：短回复（general / clarify / 资料不足说明）
+        if plan.decision.mode == "mentor_search":
+            knowledge_gap = True
+        else:
+            knowledge_gap = False
+        if knowledge_gap or plan.decision.mode == "general_reply":
+            messages = build_general_messages(
+                plan.message,
+                history=render_history(plan.context),
+                intent_summary=plan.decision.intent_summary,
+                knowledge_gap=knowledge_gap,
+            )
+        else:
+            messages = build_clarify_messages(
+                plan.message,
+                history=render_history(plan.context),
+                intent_summary=plan.decision.intent_summary,
+            )
+        used_llm = False
+        if llm_service.llm_configured():
+            try:
+                async for text in llm_service.stream_chat_completion(messages):
+                    if not text:
+                        continue
+                    if await _client_disconnected(request):
+                        logger.info(
+                            "chat.stream_aborted session_id=%s reason=client_disconnect",
+                            plan.session_id,
+                        )
+                        return
+                    used_llm = True
+                    parts.append(text)
+                    yield _sse_event("delta", {"text": text})
+            except llm_service.LLMError as exc:
+                if used_llm:
+                    logger.warning(
+                        "chat.stream.generation_failed session_id=%s error=%s",
+                        plan.session_id,
+                        exc,
+                    )
+                    yield _sse_event("error", _stream_error(plan, STREAM_ERR_GENERATION))
+                    return
+                logger.warning(
+                    "chat.stream.short_reply_llm_unavailable error=%s", exc
+                )
+        if not used_llm:
+            # #132 §5：已确定为通用/澄清/无结果的，LLM 不可用时回退固定文案并标记降级
+            degraded.append("general")
+            if plan.decision.mode == "mentor_search":
+                fallback = NO_RESULT_REPLY
+                suggested = list(NO_RESULT_SUGGESTED_REPLIES)
+            elif plan.decision.mode == "general_reply":
+                fallback = GENERAL_FALLBACK_REPLY
+            else:
+                fallback = CLARIFY_FALLBACK_REPLY
+            for text in _chunk_text(fallback):
                 if await _client_disconnected(request):
                     logger.info(
                         "chat.stream_aborted session_id=%s reason=client_disconnect",
@@ -815,10 +1044,10 @@ async def _event_stream(
 
     # 提交点 C：生成结束后的短会话——先终检可见性，再写 assistant + citations
     citations: List[dict] = []
+    references = plan.retrieval.references if search_reply else []
     factory = get_session_factory()
     try:
         async with factory() as session:
-            references = plan.retrieval.references
             if references:
                 visible = await _visible_reference_ids(session, references)
                 if visible != {ref.mentor_id for ref in references}:
@@ -850,6 +1079,15 @@ async def _event_stream(
         return
 
     # done 严格在提交点 C 之后：客户端收到 done 即可从历史读到完整正文与引用
+    if search_reply:
+        answer_basis = _answer_basis_for_search_reply(reply)
+    elif plan.decision.mode == "mentor_search":
+        # 检索执行但无相关资料：LLM 续答为通用说明；固定文案降级为澄清引导
+        answer_basis = "clarification" if "general" in degraded else "general"
+    else:
+        answer_basis = (
+            "general" if plan.decision.mode == "general_reply" else "clarification"
+        )
     yield _sse_event(
         "done",
         {
@@ -857,15 +1095,20 @@ async def _event_stream(
             "references": citations,
             "no_relevant_info": plan.no_relevant_info,
             "degraded": sorted(set(degraded)),
+            # #132 §3：与 JSON 回包同字段同语义（api.md §3/§3.2）
+            "answer_basis": answer_basis,
+            "suggested_replies": suggested,
             # P4-02 / #102：与 JSON 回包同字段同语义（api.md §3/§3.2/§4.4）
             "interest_suggestions": list(plan.interest_suggestions),
         },
     )
     elapsed_ms = (time.perf_counter() - started) * 1000
     logger.info(
-        "chat.stream_done session_id=%s message_len=%s context_msgs=%s refs=%s "
-        "no_info=%s degraded=%s reply_chars=%s elapsed_ms=%.0f",
+        "chat.stream_done session_id=%s mode=%s basis=%s message_len=%s "
+        "context_msgs=%s refs=%s no_info=%s degraded=%s reply_chars=%s elapsed_ms=%.0f",
         plan.session_id,
+        plan.decision.mode,
+        answer_basis,
         len(plan.message),
         len(plan.context),
         len(citations),
@@ -941,6 +1184,8 @@ async def list_chat_sessions(
 
     - 鉴权：需有效登录（401）；只返回本人且 `expires_at > now()` 的会话；
     - 排序：最近活动倒序，`session_id` 兜底保证稳定；`page`/`page_size` 分页；
+    - `title`：首条有效用户消息按码点截断至 30 字，无有效首问为空字符串；
+      `last_message` 仍是最后一条消息预览，两者相互独立；
     - **只读**：不续期、不更新 `last_active_at` / `expires_at`；
     - 数据库不可用 → 503 信封。
     """
@@ -962,6 +1207,7 @@ async def list_chat_sessions(
                     "last_active_at": _isoformat(row.last_active_at),
                     "expires_at": _isoformat(row.expires_at),
                     "message_count": row.message_count,
+                    "title": row.title,
                     "last_message": row.last_message,
                 }
                 for row in rows

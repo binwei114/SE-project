@@ -1,0 +1,390 @@
+EEEEEEEEEEEEEEEEEEEEE
+======================================================================
+ERROR: tests.mentor_agent.test_deep (unittest.loader._FailedTest.tests.mentor_agent.test_deep)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_deep
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_deep.py", line 3, in <module>
+    from tools.mentor_collector.fetch import FetchError
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_directory (unittest.loader._FailedTest.tests.mentor_agent.test_directory)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_directory
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_directory.py", line 6, in <module>
+    from tools.mentor_agent import directory
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\__init__.py", line 1, in <module>
+    from .run import run_batch
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\run.py", line 20, in <module>
+    from tools.mentor_collector.extract import clean_content, page_text, profile_fields
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_discover (unittest.loader._FailedTest.tests.mentor_agent.test_discover)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_discover
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_discover.py", line 3, in <module>
+    from tools.mentor_collector.fetch import FetchError
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_export_batch (unittest.loader._FailedTest.tests.mentor_agent.test_export_batch)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_export_batch
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_export_batch.py", line 7, in <module>
+    from tests.mentor_agent.test_discover import FakeFetcher
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_discover.py", line 3, in <module>
+    from tools.mentor_collector.fetch import FetchError
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_gate (unittest.loader._FailedTest.tests.mentor_agent.test_gate)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_gate
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_gate.py", line 3, in <module>
+    from tools.mentor_agent import gate
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\__init__.py", line 1, in <module>
+    from .run import run_batch
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\run.py", line 20, in <module>
+    from tools.mentor_collector.extract import clean_content, page_text, profile_fields
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_overrides (unittest.loader._FailedTest.tests.mentor_agent.test_overrides)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_overrides
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_overrides.py", line 6, in <module>
+    from tools.mentor_agent import overrides, result as result_mod
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\__init__.py", line 1, in <module>
+    from .run import run_batch
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\run.py", line 20, in <module>
+    from tools.mentor_collector.extract import clean_content, page_text, profile_fields
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_papers (unittest.loader._FailedTest.tests.mentor_agent.test_papers)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_papers
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_papers.py", line 5, in <module>
+    from tools.mentor_agent import pages, papers
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\__init__.py", line 1, in <module>
+    from .run import run_batch
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\run.py", line 20, in <module>
+    from tools.mentor_collector.extract import clean_content, page_text, profile_fields
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_preview (unittest.loader._FailedTest.tests.mentor_agent.test_preview)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_preview
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_preview.py", line 6, in <module>
+    from tools.mentor_agent import preview
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\__init__.py", line 1, in <module>
+    from .run import run_batch
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\run.py", line 20, in <module>
+    from tools.mentor_collector.extract import clean_content, page_text, profile_fields
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_refine (unittest.loader._FailedTest.tests.mentor_agent.test_refine)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_refine
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_refine.py", line 6, in <module>
+    from tests.mentor_agent.test_discover import FakeFetcher
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_discover.py", line 3, in <module>
+    from tools.mentor_collector.fetch import FetchError
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_run (unittest.loader._FailedTest.tests.mentor_agent.test_run)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_run
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_run.py", line 6, in <module>
+    from tools.mentor_collector.fetch import FetchError
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_search (unittest.loader._FailedTest.tests.mentor_agent.test_search)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_search
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_search.py", line 3, in <module>
+    from tools.mentor_agent import search
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\__init__.py", line 1, in <module>
+    from .run import run_batch
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_agent\run.py", line 20, in <module>
+    from tools.mentor_collector.extract import clean_content, page_text, profile_fields
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_search_providers (unittest.loader._FailedTest.tests.mentor_agent.test_search_providers)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_search_providers
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_search_providers.py", line 5, in <module>
+    from tools.mentor_collector.fetch import FetchError
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_agent.test_workstream_sources (unittest.loader._FailedTest.tests.mentor_agent.test_workstream_sources)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_agent.test_workstream_sources
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_workstream_sources.py", line 6, in <module>
+    from tests.mentor_agent.test_discover import FakeFetcher
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_agent\test_discover.py", line 3, in <module>
+    from tools.mentor_collector.fetch import FetchError
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_collector.test_cli (unittest.loader._FailedTest.tests.mentor_collector.test_cli)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_collector.test_cli
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_collector\test_cli.py", line 10, in <module>
+    from tools.mentor_collector.cli import main
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_collector.test_collection (unittest.loader._FailedTest.tests.mentor_collector.test_collection)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_collector.test_collection
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_collector\test_collection.py", line 6, in <module>
+    from tools.mentor_collector import collect
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_collector.test_documents (unittest.loader._FailedTest.tests.mentor_collector.test_documents)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_collector.test_documents
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_collector\test_documents.py", line 6, in <module>
+    from tools.mentor_collector import collect
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_collector.test_entrances (unittest.loader._FailedTest.tests.mentor_collector.test_entrances)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_collector.test_entrances
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_collector\test_entrances.py", line 5, in <module>
+    from tools.mentor_collector.entrances import discover
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_collector.test_model (unittest.loader._FailedTest.tests.mentor_collector.test_model)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_collector.test_model
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_collector\test_model.py", line 3, in <module>
+    from tools.mentor_collector.model import ModelClient
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_collector.test_profile_fields (unittest.loader._FailedTest.tests.mentor_collector.test_profile_fields)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_collector.test_profile_fields
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_collector\test_profile_fields.py", line 3, in <module>
+    from bs4 import BeautifulSoup
+ModuleNotFoundError: No module named 'bs4'
+
+
+======================================================================
+ERROR: tests.mentor_collector.test_summarization (unittest.loader._FailedTest.tests.mentor_collector.test_summarization)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_collector.test_summarization
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_collector\test_summarization.py", line 6, in <module>
+    from tools.mentor_collector import collect
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+======================================================================
+ERROR: tests.mentor_collector.test_transport (unittest.loader._FailedTest.tests.mentor_collector.test_transport)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: tests.mentor_collector.test_transport
+Traceback (most recent call last):
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 396, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Whale\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 339, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tests\mentor_collector\test_transport.py", line 5, in <module>
+    from tools.mentor_collector.fetch import Fetcher, FetchError
+  File "C:\Users\Whale\Desktop\notes\univ\202609fall\软件工程\lab\grouphw-261003\SE-project\tools\mentor_collector\__init__.py", line 12, in <module>
+    import soupsieve
+ModuleNotFoundError: No module named 'soupsieve'
+
+
+----------------------------------------------------------------------
+Ran 21 tests in 0.001s
+
+FAILED (errors=21)
