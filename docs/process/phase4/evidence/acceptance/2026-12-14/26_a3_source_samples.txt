@@ -1,0 +1,5 @@
+23|于敦山|集成电路学院|集成电路,信号处理|http=200|name_in_page=True|url=https://ic.pku.edu.cn/szdw/zzjs/jcdlsjx1/yds/index.htm
+60|杨玉超|集成电路学院（兼软件与微电子学院招生依托）|集成电路,人工智能,计算机体系结构与工程,生物系统与计算生物学|http=200|name_in_page=True|url=https://ic.pku.edu.cn/szdw/zzjs/jcwndzx1/yyc/index.htm
+310|刘颖|未来技术学院（兼前沿交叉学科研究院）|生物系统与计算生物学|http=200|name_in_page=True|url=https://future.pku.edu.cn/szll/jyxln/8e574291ecea45ff98f527a6828194a7.htm
+397|张泽民|前沿交叉学科研究院（兼BIOPIC）|生物系统与计算生物学,计算机图形学|http=200|name_in_page=True|url=https://www.aais.pku.edu.cn/info/1410/2653.htm
+450|艾明要|数学科学学院|生物系统与计算生物学,理论|http=200|name_in_page=True|url=https://math.pku.edu.cn/jsdw/js_20180628175159671361/a_20180628175159671361/1081math69875.htm

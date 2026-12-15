@@ -1,0 +1,23 @@
+CHECK {"check":"UI_login_page","ok":true,"detail":{"url":"http://127.0.0.1:8000/login","head":"未名研途 | 探索导师 | 对话 | 提交资料 | 登录 |  | 北京大学邮箱 |  | 登录 |  | 使用 @stu.pku.edu.cn 或 @pku.edu.cn。首次登录会自动创建账号。 |  | 北大邮箱 | 获取验证码 | 验证码 | 登录 |  | 先浏览导师库"}}
+CHECK {"check":"UI_guest_redirect__submit","ok":true,"detail":{"from":"/submit","url":"http://127.0.0.1:8000/login?returnTo=/submit"}}
+CHECK {"check":"UI_guest_redirect__compare","ok":true,"detail":{"from":"/compare","url":"http://127.0.0.1:8000/login?returnTo=/compare"}}
+CHECK {"check":"UI_guest_redirect__interests","ok":true,"detail":{"from":"/interests","url":"http://127.0.0.1:8000/login?returnTo=/interests"}}
+CHECK {"check":"UI_guest_redirect__my_submissions","ok":true,"detail":{"from":"/my-submissions","url":"http://127.0.0.1:8000/login?returnTo=/my-submissions"}}
+CHECK {"check":"UI_guest_mentors","ok":true,"detail":{"url":"http://127.0.0.1:8000/mentors","has_mentor":true,"len":952}}
+CHECK {"check":"UI_guest_mentor_detail","ok":true,"detail":{"url":"http://127.0.0.1:8000/mentors/23","has_name":true}}
+CHECK {"check":"UI_chat_sidebar","ok":true,"detail":{"hasSidebar":1,"hasNew":true,"hasHistory":true}}
+CHECK {"check":"UI_chat_references","ok":true,"detail":{"refCount":3,"firstHref":"/mentors/182"}}
+CHECK {"check":"UI_reference_click_detail","ok":true,"detail":{"url":"http://127.0.0.1:8000/mentors/182","bodyHead":"未名研途 | 探索导师 | 对话 | 提交资料 | 我的兴趣 | 我的收藏 | 我的提交 | 北大用户2978 | 退出登录 | ← 返回导师库 | 正在加载导师详情…"}}
+CHECK {"check":"UI_stream_stop","ok":true,"detail":{"stopOk":true,"hasNotice":true}}
+CHECK {"check":"UI_layout_320","ok":true,"detail":{"sw":320,"cw":320,"iw":320,"sidebarVisible":false}}
+CHECK {"check":"UI_layout_768","ok":true,"detail":{"sw":768,"cw":768,"iw":768,"sidebarVisible":false}}
+CHECK {"check":"UI_layout_1280","ok":true,"detail":{"sw":1280,"cw":1280,"iw":1280,"sidebarVisible":true}}
+CHECK {"check":"UI_keyboard_new_chat","ok":true,"detail":{"focusedAfterEnter":"新对话"}}
+CHECK {"check":"UI_history_restore","ok":true,"detail":{"historyCount":11,"title":"请详细介绍计算机视觉方向所有导师的研究方向和课题内容","restoredCount":1}}
+CHECK {"check":"UI_interests","ok":true,"detail":{"checkedBefore":1,"saveOk":true}}
+CHECK {"check":"UI_compare_3","ok":true,"detail":{"favCount":5,"cmpCount":3}}
+CHECK {"check":"UI_compare_remove","ok":true,"detail":{"beforeRemove":5,"afterRemove":4}}
+CHECK {"check":"UI_submissions_list","ok":true,"detail":{"head":"未名研途 | 探索导师 | 对话 | 提交资料 | 我的兴趣 | 我的收藏 | 我的提交 | 北大用户2978 | 退出登录 | 我的提交 |  | 这里只显示当前账号提交的资料。驳回后可以按理由修改并重新提交。 |  | 共 1 条 |  | 验收临时导师 |  | 计算机学院 · 待审核 |  | 驳回理由：验收测试驳回：请补充研究方向信息 |  | 上一页 | 第 1 页 | 下一页"}}
+CHECK {"check":"UI_submission_detail","ok":true,"detail":{"head":"未名研途 | 探索导师 | 对话 | 提交资料 | 我的兴趣 | 我的收藏 | 我的提交 | 北大用户2978 | 退出登录 | 返回我的提交 | 验收临时导师 |  | 状态：待审核 |  | 驳回理由：验收测试驳回：请补充研究方向信息 |  | 当前状态不能修改重提。只有被驳回的资料可以补正。"}}
+CHECK {"check":"UI_submit_page_draft","ok":false,"detail":{"draftKept":false}}
+CHECK {"check":"UI_admin_review_unlock","ok":true,"detail":{"guardHead":"未名研途 | 探索导师 | 对话 | 提交资料 | 我的兴趣 | 我的收藏 | 我的提交 | 北大用户hale | 退出登录 | 管理员审核后台 |  | 请输入管理员凭证（X-Admin-Token）以","hasT1":true,"bodyHead":"未名研途 | 探索导师 | 对话 | 提交资料 | 我的兴趣 | 我的收藏 | 我的提交 | 北大用户hale | 退出登录 | 管理员审核后台 |  | 当前审核人：n***@stu.pku.edu.cn· 待审条目：2 条 |  | 刷新队列 | 锁定凭证 | 待审队列 | 2 | 课堂演示导师-截图 | 信息科学技术学院 | · | 教授 | #22 · 2026/11/11 14:22:"}}

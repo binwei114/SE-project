@@ -1,0 +1,33 @@
+===embedding
+provider          : openai
+provider.available: True
+model             : qwen3.7-text-embedding-flash
+api_base          : https://maas.qianwenaiapi.com/compatible-mode/v1
+EMBEDDING_DIM     : 1024
+实测维度          : 1024（3 条输入维度一致：True）
+总耗时            : 128 ms（3 条）
+相似度抽样        : 相关对 0.2908 / 无关对 0.2678
+[OK] provider/model/维度验证通过（1024 维一致性成立）
+===llm
+LLM_API_BASE : https://api.qnaigc.com/v1
+LLM_MODEL    : deepseek-flash
+LLM_API_KEY  : 已配置
+
+[1] 回复决策（reply_decision.decide，真实 DeepSeek 调用）
+    耗时          : 2719 ms
+    degraded      : False
+    mode          : mentor_search
+    intent_summary: 用户询问秦朗老师的具体课题，并希望了解是否适合本科生参与。
+    constraints   : ['对本科生友好']
+    search_query  : 秦朗 课题 研究方向 本科生友好
+    suggested     : (空)
+    人工检查      : mode 应为 mentor_search，search_query 应把「他」消解为体系结构方向
+
+[2] 重排（reranker.rerank，真实 DeepSeek 调用；候选 = 13 位种子导师）
+    耗时          : 3969 ms
+    degraded      : False
+    - mentor_id=12（秦朗）[OK]
+      reason         : 研究方向为计算机体系结构与工程；课题为面向大模型推理的存算一体加速器结构、近存计算中的数据流调度优化；标签为体系结构、硬件加速、存算一体；简介提及欢迎修过计算机组成原理、对硬件设计有兴趣的学生联系。
+      matched_fields : ['research_directions', 'topics', 'tags', 'description']
+
+[OK] LLM 真实链路验证通过（决策 + 重排均为真实调用，未降级）

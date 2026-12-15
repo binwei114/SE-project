@@ -114,6 +114,12 @@
 | `docs/process/phase2/ai报告.pdf` | 同上，PDF 版 | 2026-11-15 |
 | `docs/process/phase2/evidence/acceptance/2026-11-10/` | 第一轮验收原始输出（pytest、F1/F4 脚本、契约样本、A6、429/503、前端四套、Kanban 快照与页面截图） | 2026-11-10，只增不改 |
 | `docs/process/phase3/acceptance.md` | 第三阶段验收标准（A1–A10） | **v0.4 草案**（2026-11-15，Q1 维护；待评审，未冻结未执行） |
+| `docs/process/phase4/acceptance.md` | 第四阶段验收标准（A1–A12；A12 为注明项，验收测试不执行材料定位；部署门槛、20 题语义检索对比等） | **v1.1**（2026-12-14；在 v1.0 冻结基础上文字勘误：§3.5 `answer_basis` 取值对齐 `api.md` v1.13，判据语义不变；勘误记录见 `docs/process/phase4/2026-12-14-acceptance-errata.md`；v1.0 冻结记录见 `docs/process/phase4/2026-12-14-acceptance-freeze.md`） |
+| `docs/process/phase4/2026-12-14-acceptance-freeze.md` | 第四阶段验收标准冻结记录（冻结清单、冻结口径、A12 范围） | v1.0（2026-12-14，只增不改） |
+| `docs/process/phase4/2026-12-14-acceptance-errata.md` | 第四阶段验收标准文字勘误记录（v1.0 → v1.1，§3.5 `answer_basis` 与 `no_relevant_info` 措辞对齐 `api.md` v1.13，判据语义不变） | v1.1（2026-12-14，只增不改） |
+| `docs/process/phase4/acceptance_record.md` | 第四阶段验收记录（索引与总判定：轮次索引、A1–A12 状态、前置条件、未关闭项） | v1.1（2026-12-14，只增不改） |
+| `docs/process/phase4/2026-12-14-acceptance-record.md` | 第四阶段第一轮正式验收记录（A1–A12 判定、复跑明细、A4 复验与原结果存档；结论：通过（带说明）） | v1.1（2026-12-14，只增不改） |
+| `docs/process/phase4/evidence/acceptance/2026-12-14/` | 第四阶段第一轮验收脱敏证据（文本 `01`–`32`、A3 题集、`ui/` 截图；不含 Token/Cookie/验证码，邮箱已脱敏） | 2026-12-14，只增不改 |
 | `docs/process/phase3/branch-merge-record.md` | 第三阶段分支合并记录（§1 = PR #88 B1 后端认证） | 只增不改；2026-11-15 #88 合并建立 |
 | `docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md` | 数据模型文档上移与版本升级记录（schema v1.1 / 整体模型 v1.2 / api.md v1.3） | v1.0（2026-11-16，只增不改） |
 | `docs/process/phase3/2026-11-18-api-md-v1.4-b2-wiring.md` | api.md 升版记录（v1.3 → v1.4，P3-B2 业务接线；Q1 代拟，随 PR #91） | v1.0（2026-11-18，只增不改） |

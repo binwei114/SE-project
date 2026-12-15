@@ -1,5 +1,6 @@
 certifi>=2024,<2027
 beautifulsoup4>=4.12,<5
 python-dotenv>=1,<2
+pypinyin>=0.53,<1
 # Optional dynamic pages: playwright>=1.40,<2 (Python 3.9+ recommended)
 # Optional scanned PDFs: PyMuPDF>=1.23,<2

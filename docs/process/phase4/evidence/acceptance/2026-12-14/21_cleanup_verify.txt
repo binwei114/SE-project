@@ -1,0 +1,51 @@
+BEGIN
+DELETE 6
+DELETE 0
+DELETE 0
+DELETE 1
+DELETE 43
+DELETE 11
+DELETE 2
+DELETE 0
+DELETE 2
+INSERT 0 2
+DELETE 1
+DELETE 4
+DELETE 2
+DELETE 3
+COMMIT
+--- post cleanup counts
+approved|476
+pending|1
+withdrawn|14
+476
+491
+447f0b00-e8b6-4c3f-895e-caba74bda8ef|2***@stu.pku.edu.cn
+2aa1e08a-9d32-4e2f-aceb-65796cc8bab2|2***@stu.pku.edu.cn
+15e7365f-b084-4b02-b729-f56f151eb546|2***@stu.pku.edu.cn
+3c8941ca-6ec5-439f-af93-a43118aff781|2***@stu.pku.edu.cn
+3c8941ca-6ec5-439f-af93-a43118aff781|2
+15e7365f-b084-4b02-b729-f56f151eb546|41
+447f0b00-e8b6-4c3f-895e-caba74bda8ef|32
+447f0b00-e8b6-4c3f-895e-caba74bda8ef|43
+1
+0
+--- temp cleanup
+temp_files_cleaned
+--- health
+{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}
+home=200
+--- git
+be0df13
+?? backend/.env.bak.20261110-112544
+?? frontend-dist.backup-markdown-20261111T110306Z/
+?? frontend-dist.bak.20261110-111519/
+?? frontend-dist.old/
+?? frontend-dist.prev-20261119/
+?? frontend-dist.prev-20261206T082442Z/
+?? frontend-dist.prev-20261210/
+?? frontend-dist.prev2/
+?? frontend-dist/
+--- procs
+4082532 bash -c cd ~/app/backend && setsid nohup .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers > ~/server.log 2>&1 < /dev/null & sleep 6; pgrep -u group6 -af '[u]vicorn app[.]main'; curl -s -o /dev/null -w 'health:%{http_code}\n' http://127.0.0.1:8000/health; tail -5 ~/server.log
+4082534 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers

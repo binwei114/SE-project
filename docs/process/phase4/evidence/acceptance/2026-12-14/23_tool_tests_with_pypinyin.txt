@@ -1,0 +1,13 @@
+WARNING: Target directory /tmp/tool_deps/bin already exists. Specify --upgrade to force replacement.
+test_invalid_json_raises_search_error (tests.mentor_agent.test_search_providers.SearxngTest.test_invalid_json_raises_search_error) ... ok
+test_missing_url_rejected_at_construction (tests.mentor_agent.test_search_providers.SearxngTest.test_missing_url_rejected_at_construction) ... ok
+test_parses_dedupes_and_limits (tests.mentor_agent.test_search_providers.SearxngTest.test_parses_dedupes_and_limits) ... ok
+test_repeated_query_hits_cache (tests.mentor_agent.test_search_providers.SearxngTest.test_repeated_query_hits_cache) ... ok
+test_request_uses_json_format_and_encodes_query (tests.mentor_agent.test_search_providers.SearxngTest.test_request_uses_json_format_and_encodes_query) ... ok
+test_suspended_engines_raise_instead_of_empty (tests.mentor_agent.test_search_providers.SearxngTest.test_suspended_engines_raise_instead_of_empty) ... ok
+test_transport_error_raises_search_error (tests.mentor_agent.test_search_providers.SearxngTest.test_transport_error_raises_search_error) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 18.259s
+
+OK

@@ -145,6 +145,15 @@ class ExportTests(unittest.TestCase):
         self.assertFalse(row['papers'][0]['title'].startswith('[1]'))
         self.assertTrue(all(p['url'] == OFFICIAL for p in row['papers']))
 
+    def test_long_unicode_slug_fits_filesystem_name_limit(self):
+        sample_id = 'interdisciplinary/' + '张' * 120
+        slug = result.slug(sample_id)
+        self.assertLessEqual(len((slug + '.json').encode('utf-8')), 255)
+        self.assertTrue(slug.startswith('interdisciplinary__'))
+        self.assertEqual(slug, result.slug(sample_id))
+        other = result.slug('interdisciplinary/' + '张' * 119 + '李')
+        self.assertNotEqual(slug, other)
+
     def test_cli_pipeline_export_and_refine(self):
         entrances = self.root / 'entrances.json'
         result.save({'entries': [entrance('computer', '张超 研究员', [OFFICIAL])]}, entrances)

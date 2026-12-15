@@ -1,0 +1,27 @@
+--- date
+2026-12-14 13:34:20 UTC
+--- backups
+-rw------- 1 group6 group6 3.3K Dec  9 16:15 /home/group6/backup/env.bak.20261210_pre_p4
+-rw-rw-r-- 1 group6 group6 7.1M Dec  9 16:15 /home/group6/backup/mentor_db_20261210_pre_p4.dump
+--- health
+{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}
+--- public mentors total
+{"code":0,"message":"ok","data":{"items":[{"id":23,"name":"于敦山","title":"正高级工程师，博导","college":"集成电路学院","major":"","research_directions":["集成电路","信号处�
+--- test mentor 500 public
+404
+--- git
+be0df13
+?? backend/.env.bak.20261110-112544
+?? frontend-dist.backup-markdown-20261111T110306Z/
+?? frontend-dist.bak.20261110-111519/
+?? frontend-dist.old/
+?? frontend-dist.prev-20261119/
+?? frontend-dist.prev-20261206T082442Z/
+?? frontend-dist.prev-20261210/
+?? frontend-dist.prev2/
+?? frontend-dist/
+--- uvicorn procs
+4082532 bash -c cd ~/app/backend && setsid nohup .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers > ~/server.log 2>&1 < /dev/null & sleep 6; pgrep -u group6 -af '[u]vicorn app[.]main'; curl -s -o /dev/null -w 'health:%{http_code}\n' http://127.0.0.1:8000/health; tail -5 ~/server.log
+4082534 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
+--- source page connectivity test
+pku_source_http=200
