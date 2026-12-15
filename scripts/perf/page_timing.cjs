@@ -1,5 +1,5 @@
 /*
- * Browser-level page timing for the test analysis report.
+ * Browser-level page timing for SE-project page-load checks.
  *
  * This measures public pages through the same local SSH tunnel used for the
  * project demo. It creates a fresh browser context per sample and disables the
@@ -8,7 +8,7 @@
  * Usage:
  *   NODE_PATH=frontend/node_modules node scripts/perf/page_timing.cjs \
  *     --base-url http://127.0.0.1:8000 \
- *     --output docs/process/phase4/evidence/2026-12-15/perf/page-timing.json
+ *     --output /tmp/page-timing.json
  */
 
 const fs = require('node:fs')

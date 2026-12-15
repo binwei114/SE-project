@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small closed-loop load generator for the SE-project test report.
+"""Small closed-loop load generator for SE-project performance checks.
 
 The script uses one asynchronous client per worker and records end-to-end
 request latency (including response body read). It intentionally supports only

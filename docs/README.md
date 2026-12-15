@@ -87,9 +87,6 @@
 | `docs/deliverables/phase2/ppt-assets/甘特图.png` | 阶段二执行甘特图 |
 | `docs/deliverables/phase2/ppt-assets/项目Backlog.png` | 产品 Backlog |
 | `docs/deliverables/phase2/ppt-assets/项目Kanban.png` | 任务看板快照（2026-11-11） |
-| `docs/deliverables/phase4/6、测试分析报告.docx` | 课程提交件《测试分析报告》（2026-12-15，含测试范围、用例、执行结果、覆盖/缺陷分析和性能/压力结果） |
-| `docs/deliverables/phase4/6、测试分析报告.md` | 报告源稿（可审阅、可复跑） |
-| `docs/deliverables/phase4/issue-105/AI辅助测试分析报告.md` | AI 辅助测试分析材料（2026-12-15 修正证据引用并补最终验证） |
 
 ## 7. `docs/process/` 过程记录
 
@@ -189,12 +186,6 @@
 | `docs/spec/phase4/P4-10-会话历史读取.md` | 活文档（阶段交付） | P4-10 会话历史读取：范围、已确认决策、接口契约摘要、实现落点、验收对照、文档更新 | 2026-11-22 实现，2026-11-27 评审冻结（随 PR #109） |
 | `docs/process/phase4/2026-11-22-p4-10-evidence.md` | 交付证据 | 环境与版本、改动文件、pytest 命令与结果、用例—验收点映射、待办移交 | 2026-11-22，只增不改 |
 | `docs/process/phase4/2026-11-27-api-md-v1.6-chat-history.md` | 评审记录 | `api.md` v1.5 → v1.6 升版并冻结：改动范围、未动内容、评审依据 | 2026-11-27 |
-| `docs/process/phase4/2026-12-15-final-verification.md` | 收尾验证 | PR #141 后最终 main 复验；应用/前端代码与验收基线一致；D1 工具链遗留关闭 | 2026-12-15，只增不改 |
-| `docs/process/phase4/2026-12-15-performance-stress.md` | 性能/压力记录 | 公开 API/页面/对话的并发与浏览器计时；说明不含 OTP 压测及证据边界 | 2026-12-15，只增不改 |
-| `docs/process/phase4/evidence/2026-12-15/` | 测试证据 | 最终 main 后端/前端/工具测试、性能 JSON、浏览器计时和服务器环境 | 2026-12-15，只增不改 |
-| `scripts/perf/loadtest.py` | 测试脚本 | 性能/压力 HTTP 闭环压测（公开接口、页面、受控对话；排除 OTP 接口） | 2026-12-15 |
-| `scripts/perf/page_timing.cjs` | 测试脚本 | Playwright/Chrome 冷缓存页面加载计时 | 2026-12-15 |
-| `scripts/perf/README.md` | 使用说明 | 性能脚本命令、隔离库和 OTP 边界说明 | 2026-12-15 |
 
 ## 2026-11-04 新增交付索引
 
