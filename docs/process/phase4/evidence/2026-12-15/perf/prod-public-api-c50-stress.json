@@ -1,0 +1,41 @@
+{
+  "label": "prod-public-api-c50-stress",
+  "started_at_utc": "2026-12-15T05:22:09.291104+00:00",
+  "base_url": "http://127.0.0.1:8000",
+  "scenario": "public-api",
+  "concurrency": 50,
+  "duration_seconds": 30.0,
+  "warmup_seconds": 3.0,
+  "think_time_seconds": 0.2,
+  "measured_seconds": 30.207,
+  "targets": [
+    "mentor_list_page_1",
+    "mentor_list_page_2",
+    "mentor_detail_23",
+    "health"
+  ],
+  "requests": 7267,
+  "success": 7267,
+  "failed": 0,
+  "success_rate_pct": 100.0,
+  "requests_per_second": 240.572,
+  "latency": {
+    "min_ms": 1.925,
+    "mean_ms": 6.26,
+    "p50_ms": 4.864,
+    "p90_ms": 8.106,
+    "p95_ms": 10.214,
+    "p99_ms": 49.745,
+    "max_ms": 138.18
+  },
+  "status_counts": {
+    "200": 7267
+  },
+  "error_counts": {},
+  "host": {
+    "hostname": "dsw-1050434-67b8677dcc-d65xn",
+    "platform": "Linux-5.10.134-013.13.4.kangaroo.al8.x86_64-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "cpu_count": 32
+  }
+}

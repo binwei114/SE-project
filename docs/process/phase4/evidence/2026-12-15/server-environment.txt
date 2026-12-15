@@ -1,0 +1,46 @@
+=== date
+Tue Dec 15 05:26:13 UTC 2026
+=== os
+PRETTY_NAME="Ubuntu 24.04.2 LTS"
+VERSION_ID="24.04"
+=== hardware
+32
+               total        used        free      shared  buff/cache   available
+Mem:           512Gi       6.6Gi       412Gi       195Mi        93Gi       505Gi
+Swap:             0B          0B          0B
+=== postgres
+PostgreSQL 16.4 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+0.8.0
+approved|476
+pending|1
+withdrawn|14
+476
+=== python
+Python 3.12.3
+Name: fastapi
+Version: 0.162.2
+Name: uvicorn
+Version: 0.54.0
+Name: httpx
+Version: 0.28.1
+=== git
+be0df13
+d1a5e04
+=== processes
+ 928358       07:57 /home/group6/app/backend/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --no-proxy-headers
+ 929074       02:50 postgres: group6 mentor_db_perf 127.0.0.1(35518) idle
+ 929077       02:50 postgres: group6 mentor_db_perf 127.0.0.1(35530) idle
+ 929090       02:45 postgres: group6 mentor_db_perf 127.0.0.1(35584) idle
+ 929091       02:45 postgres: group6 mentor_db_perf 127.0.0.1(35592) idle
+ 929097       02:45 postgres: group6 mentor_db_perf 127.0.0.1(35630) idle
+ 929249       01:30 postgres: group6 mentor_db 127.0.0.1(41342) idle
+ 929288       01:15 postgres: group6 mentor_db 127.0.0.1(42276) idle
+ 929289       01:15 postgres: group6 mentor_db 127.0.0.1(42292) idle
+ 929290       01:15 postgres: group6 mentor_db 127.0.0.1(42306) idle
+ 929292       01:15 postgres: group6 mentor_db 127.0.0.1(42322) idle
+2004214 35-02:37:50 /home/group6/pgsql/bin/postgres -p 55432 -k /home/group6/pgsql-run
+=== health
+{"code":0,"message":"ok","data":{"status":"ok","database":"ok"}}
+=== DB counts final
+491
+476
