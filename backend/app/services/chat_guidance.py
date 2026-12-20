@@ -239,8 +239,21 @@ async def _advance_explore(
 
 
 def _advance_clarify(message: str, state: dict) -> Optional[GuidanceOutcome]:
-    """clarify 阶段推进：方向调整 / 跳过 / 不确定 / 方向回答 → 条件确认。"""
+    """clarify 阶段推进：方向解释 / 方向调整 / 跳过 / 不确定 / 方向回答 → 条件确认。"""
     summary = str(state.get("summary") or "")
+
+    # 方向解释：用户想了解某个方向是什么（任何 phase 都可触发，解释分支无引用）
+    for direction, explanation in DIRECTION_EXPLANATIONS.items():
+        if direction in message and _contains_any(message, DIRECTION_EXPLAIN_TRIGGERS):
+            return GuidanceOutcome(
+                reply=explanation + "\n这个方向你感兴趣吗？",
+                suggested_replies=["感兴趣，看看这个方向的导师", "不感兴趣，换个方向"],
+                reply_selection_mode="single",
+                next_state={
+                    "phase": "clarify",
+                    "summary": summary + f" 用户想了解{direction}。",
+                },
+            )
 
     # 方向调整 / 条件调整 → 进入条件澄清（issue：调整寻找条件、换个研究方向）
     if _contains_any(message, DIRECTION_CHANGE_TRIGGERS):
