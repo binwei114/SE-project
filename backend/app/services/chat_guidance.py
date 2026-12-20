@@ -70,6 +70,10 @@ OPENING_TRIGGERS = (
     "不知道喜欢什么", "想找导师", "不知道选什么方向",
 )
 
+# 已有方向/已有候选开场的回答分支
+DIRECTION_OPENING_ANSWER = "已有感兴趣的方向"
+CANDIDATE_OPENING_ANSWER = "已有候选导师"
+
 # 明确要求推荐/直接询问导师 → 短路引导，走 RAG（样例 case 14 state_reset）
 RECOMMEND_TRIGGERS = ("推荐", "有哪些导师", "哪位导师", "找导师", "导师名单")
 
@@ -78,6 +82,9 @@ UNCERTAIN_TRIGGERS = ("不确定", "不知道", "想不出来", "随便", "都�
 DIRECTION_EXPLAIN_TRIGGERS = (
     "什么是", "什么意思", "解释", "介绍一下", "了解方向", "什么是人工智能",
 )
+
+# 方向调整触发词（活跃引导中用户想改方向）
+DIRECTION_CHANGE_TRIGGERS = ("换个方向", "换方向", "调整方向", "换个研究方向", "调整寻找条件")
 
 
 @dataclass
@@ -125,6 +132,32 @@ async def guidance_turn(
     message = (message or "").strip()
     if not message:
         return None
+
+    # 开场选项分发（最优先）：explore 初始状态下的三选一回答，
+    # 须在推荐短路之前（选项文案含"想找导师"等词，不能被误判为推荐请求）
+    if state is not None and state.get("phase") == "explore" and "尚未选择起点" in str(
+        state.get("summary") or ""
+    ):
+        if DIRECTION_OPENING_ANSWER in message:
+            return GuidanceOutcome(
+                reply="你想找哪个方向的导师？可以选下面的，也可以直接输入：",
+                suggested_replies=["人工智能", "程序设计系统", "计算机图形学"],
+                reply_selection_mode="single",
+                next_state={
+                    "phase": "clarify",
+                    "summary": "用户已有感兴趣的方向，尚未指定具体方向。",
+                },
+            )
+        if CANDIDATE_OPENING_ANSWER in message:
+            return GuidanceOutcome(
+                reply="请告诉我导师姓名或想了解的问题，我帮你查资料：",
+                suggested_replies=[],
+                reply_selection_mode="single",
+                next_state={
+                    "phase": "recommend",
+                    "summary": "用户已有候选导师，等待输入姓名。",
+                },
+            )
 
     # 优先级 2：明确推荐/导师询问 → 短路（调用方走 reply_decision/RAG 并重置状态）
     if _contains_any(message, RECOMMEND_TRIGGERS):
@@ -206,8 +239,20 @@ async def _advance_explore(
 
 
 def _advance_clarify(message: str, state: dict) -> Optional[GuidanceOutcome]:
-    """clarify 阶段推进：方向回答 → 条件确认（降级矩阵第 5 行）。"""
+    """clarify 阶段推进：方向调整 / 跳过 / 不确定 / 方向回答 → 条件确认。"""
     summary = str(state.get("summary") or "")
+
+    # 方向调整 / 条件调整 → 进入条件澄清（issue：调整寻找条件、换个研究方向）
+    if _contains_any(message, DIRECTION_CHANGE_TRIGGERS):
+        return GuidanceOutcome(
+            reply="好的，你想找哪个方向？可以选或直接输入：",
+            suggested_replies=["人工智能", "程序设计系统", "计算机图形学"],
+            reply_selection_mode="single",
+            next_state={
+                "phase": "clarify",
+                "summary": summary + " 用户要求调整方向。",
+            },
+        )
 
     if _contains_any(message, SKIP_TRIGGERS):
         return GuidanceOutcome(

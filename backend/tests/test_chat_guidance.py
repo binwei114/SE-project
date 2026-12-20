@@ -261,3 +261,76 @@ def test_outcome_conforms_to_interaction_contract():
         ["人工智能"],
         "multiple",
     )
+
+
+# --------------------------------------------------------------------------- 三种开场全流程
+
+
+def test_direction_opening_answer_leads_to_direction_multi_select():
+    """选「已有感兴趣的方向」→ 方向单选（支持自由输入）。"""
+    state = {"phase": "explore", "summary": "用户开始探索兴趣，尚未选择起点。"}
+    outcome = _run("已有感兴趣的方向，想找导师", state)
+
+    assert outcome is not None
+    assert "你想找哪个方向" in outcome.reply
+    assert "人工智能" in outcome.suggested_replies
+    assert outcome.reply_selection_mode == "single"
+    assert outcome.next_state["phase"] == "clarify"
+    assert "已有感兴趣的方向" in outcome.next_state["summary"]
+
+
+def test_candidate_opening_answer_leads_to_mentor_qa_prompt():
+    """选「已有候选导师」→ 请输入导师姓名，下轮走导师问答（RAG）。"""
+    state = {"phase": "explore", "summary": "用户开始探索兴趣，尚未选择起点。"}
+    outcome = _run("已有候选导师，想进一步了解", state)
+
+    assert outcome is not None
+    assert "导师姓名" in outcome.reply
+    assert outcome.suggested_replies == []
+    assert outcome.next_state["phase"] == "recommend"
+    assert "候选导师" in outcome.next_state["summary"]
+
+
+def test_direction_change_in_active_guidance_restarts_clarify():
+    """活跃引导中说「换个方向」→ 回到方向选择，不丢已有摘要。"""
+    state = {"phase": "clarify", "summary": "用户条件：人工智能。"}
+    outcome = _run("换个方向", state)
+
+    assert outcome is not None
+    assert "你想找哪个方向" in outcome.reply
+    assert "人工智能" in outcome.suggested_replies
+    assert outcome.next_state["phase"] == "clarify"
+    assert "人工智能" in outcome.next_state["summary"]      # 原有条件保留
+
+
+def test_direction_change_in_recommend_phase_restarts_clarify():
+    """recommend 阶段说「调整寻找条件」→ 回到方向选择。"""
+    state = {"phase": "clarify", "summary": "用户条件：计算机图形学。"}
+    outcome = _run("调整寻找条件", state)
+
+    assert outcome is not None
+    assert outcome.next_state["phase"] == "clarify"
+    assert "计算机图形学" in outcome.next_state["summary"]
+
+
+def test_explore_proactive_recommend_after_sufficient_info():
+    """探索多轮后（摘要已有条件）跳过时主动提供先看推荐。"""
+    state = {
+        "phase": "explore",
+        "summary": "用户回答：编程实现一个功能。用户回答：理解数学原理。",
+    }
+    outcome = _run("跳过这个问题", state)
+
+    assert outcome is not None
+    assert outcome.next_state["phase"] == "clarify"
+    assert "编程实现" in outcome.next_state["summary"]        # 之前的回答保留
+
+
+def test_generation_prompt_includes_unknown_marking():
+    """生成 prompt 含「未知/资料中未提及」指令（issue：资料缺招生/指导方式时标未知）。"""
+    from app.services.generator import build_generation_messages
+
+    messages = build_generation_messages("谁接收本科生？", [])
+    system = messages[0]["content"]
+    assert "未知" in system
+    assert "资料中未提及" in system
