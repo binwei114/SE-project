@@ -303,6 +303,7 @@ async def deliver_login_code(email: str, code: str) -> None:
     if (settings.AUTH_MAIL_MODE or "").strip().lower() == "console":
         _CONSOLE_OUTBOX.setdefault(email, []).append(code)
         logger.info("auth console mail mode: code captured for %s", _mask_email(email))
+        logger.info("=== 本地开发验证码 [%s]: %s ===", email, code)
         return
     try:
         await asyncio.wait_for(
