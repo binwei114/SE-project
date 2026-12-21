@@ -236,7 +236,9 @@ function createNewChat() {
           {{ maskedEmail }}
         </div>
 
-        <DisplayNameEditor class="account-edit" />
+        <div class="account-edit">
+          <DisplayNameEditor />
+        </div>
       </div>
     </div>
   </aside>

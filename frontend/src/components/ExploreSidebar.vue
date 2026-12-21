@@ -26,8 +26,10 @@ const loginHref = computed(() => {
     <div class="explore-account">
       <template v-if="isAuthenticated">
         <span class="initial-avatar">{{ initial }}</span>
-        <div>{{ name }}<small>{{ maskedEmail }}</small></div>
-        <DisplayNameEditor />
+        <div class="explore-account-text">
+          <div>{{ name }}<small>{{ maskedEmail }}</small></div>
+          <DisplayNameEditor />
+        </div>
       </template>
       <RouterLink v-else class="explore-login" :to="loginHref">
         未登录 · 去登录
@@ -35,3 +37,13 @@ const loginHref = computed(() => {
     </div>
   </aside>
 </template>
+
+<style scoped>
+.explore-account-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+</style>
