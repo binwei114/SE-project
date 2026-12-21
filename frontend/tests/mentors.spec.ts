@@ -1,3 +1,4 @@
+import { mockEmptyChatHistory } from './helpers/chatHistoryBrowser'
 import { fulfillChat, mockChatIdentity } from './helpers/chatBrowser'
 import { expect, test, type Page, type Route } from '@playwright/test'
 
@@ -171,6 +172,7 @@ test('submission network failure and malformed response do not show success', as
 
 test('chat reference opens live detail', async ({ page }) => {
   await mockChatIdentity(page)
+  await mockEmptyChatHistory(page)
   await page.route('**/api/chat/stream', route => fulfillChat(route, { session_id: 'test-session', reply: '测试回答', references: [{ mentor_id: 12, mentor_name: '测试导师12', field: 'topics', snippet: '测试课题', url: '/mentors/12', reason: '测试' }], no_relevant_info: false }))
   await page.route('**/api/me/favorites/12', route => reply(route, { mentor_id: 12, is_favorite: false }))
   await page.route('**/api/mentors/12', route => reply(route, mentor()))
