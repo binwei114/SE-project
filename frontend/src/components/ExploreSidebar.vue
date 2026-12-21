@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { useAccountDisplay } from '../auth/accountDisplay'
 import { resolveReturnTo } from '../auth/returnTo'
 import { useChatSession } from '../composables/useChatSession'
+import DisplayNameEditor from './DisplayNameEditor.vue'
 
 const { startNew } = useChatSession()
 const route = useRoute()
@@ -26,6 +27,7 @@ const loginHref = computed(() => {
       <template v-if="isAuthenticated">
         <span class="initial-avatar">{{ initial }}</span>
         <div>{{ name }}<small>{{ maskedEmail }}</small></div>
+        <DisplayNameEditor />
       </template>
       <RouterLink v-else class="explore-login" :to="loginHref">
         未登录 · 去登录

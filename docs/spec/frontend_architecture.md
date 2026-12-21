@@ -1,6 +1,7 @@
 # 前端架构说明
 
-> 当前版本：v0.15（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，单选/多选确认后才发出所选文字，可选 `label` 作为 legend；收藏对比入口仍用现有 `/compare`。会话接入由 #130 主负责人继续完成）
+> 当前版本：v0.16（2026-12-21，#147：两个侧栏账号区新增“修改显示名”入口与弹窗表单；校验与后端一致，成功后合并共享认证状态的 `display_name`，所有 `useAccountDisplay` 位置即时更新；不改邮箱/密码/登录方式，不新增昵称存储；样例模式支持同名接口）
+> 版本：v0.15（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，单选/多选确认后才发出所选文字，可选 `label` 作为 legend；收藏对比入口仍用现有 `/compare`。会话接入由 #130 主负责人继续完成）
 > 版本：v0.14（2026-12-08，#132；2026-12-09 评审）：增加回复依据、资料不足状态、通用回答与澄清展示、建议问题确认提交及历史兼容。
 > 版本：v0.13（2026-12-08，#131 第二部分；2026-12-09 评审）：对话侧栏分组与历史区独立滚动、短视口紧凑布局、移动端抽屉焦点管理。
 > 版本：v0.12（2026-12-07，#131 第一部分；2026-12-09 评审与真实联调通过）：统一会话标题规则，兼容历史接口 title 字段，分离标题与末条消息预览。
@@ -321,15 +322,26 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 
 欢迎消息、历史恢复、发送接受信号和页面接入仍由 #130 的会话层完成。收藏和对比继续使用已经注册的 `/compare`，对话侧栏、探索侧栏和顶栏都有入口。
 
+### 2.11 账号显示名修改（#147）
+
+- 入口：`ChatSidebar.vue` 与 `ExploreSidebar.vue` 的底部账号区均挂载 `DisplayNameEditor.vue`；仅已登录时显示“修改显示名”按钮。
+- 交互：弹窗展示当前显示名、输入框、规则提示、错误提示与保存中禁用状态；保存失败保留原显示名，校验失败不发送请求；支持取消、点击遮罩与 Esc 关闭。
+- 校验：`auth/displayName.ts` 与后端同规则——先拒绝控制字符/换行，再去掉首尾空白，按 Unicode 码点长度 1–20，允许中英文（拉丁字母与汉字）、数字、空格与常用标点；界面只用文本插值，不使用 `v-html`。
+- 请求：`api/account.ts` 的 `updateDisplayName` 经 `protectedRequest` 发 `PATCH /api/me`，请求体仅 `{display_name}`；401 沿用既有认证失效处理，400/403/422/503 直接展示服务端 `message`。
+- 状态：成功后以 `useAuth.applyDisplayNameUpdate(updated, round)` 在 `authRound` 未变化且账号一致时合并 `identity.user.display_name`，保留 `expires_at`、聊天与草稿；不新增第二份昵称存储；所有 `useAccountDisplay` 消费方与顶栏随即刷新，无需重新登录或刷新页面；跨标签页只广播事件让其他标签重新 `/me`。
+- 范围：只改显示名，不改邮箱、密码、头像、账号注销、登录方式、对话标题，也不在审核/提交历史保存名字快照；未修改用户继续使用默认“北大用户XXXX”。
+- 样例模式：`api/sample.ts` 实现同一 `PATCH /api/me`（含 401/422/400 与同名校验），并在样例会话内保留修改后的显示名。
+- 测试：`tests/unit/display-name.spec.ts`（校验）、`account-api.spec.ts`（请求封装）、`auth-state.spec.ts`（状态合并与旧轮次隔离）、`display-name-editor.spec.ts`（入口、校验、保存中禁用、失败提示与即时刷新）、`sample-auth.spec.ts`（样例接口）。
+
 ## 3. 目录结构
 
 ```text
 frontend/
 ├── src/
-│   ├── api/          # 接口封装（对齐 docs/spec/api.md，含 review.ts 审核接口、stream/ 流式解析与协议）
-│   ├── auth/         # 统一认证层：useAuth.ts 状态机与轮次、useAdminReviewToken.ts 管理员内存凭证、index.ts 四接口调用、email.ts 规范化/掩码、returnTo.ts 统一回跳、protectedRequest.ts 受保护请求、authMutationLock.ts/authSyncChannel.ts/authSyncLifecycle.ts 跨标签协调、useAuthNavigation.ts 导航
+│   ├── api/          # 接口封装（对齐 docs/spec/api.md，含 account.ts 账号显示名、review.ts 审核接口、stream/ 流式解析与协议）
+│   ├── auth/         # 统一认证层：useAuth.ts 状态机与轮次、useAdminReviewToken.ts 管理员内存凭证、index.ts 四接口调用、email.ts 规范化/掩码、displayName.ts 显示名校验、returnTo.ts 统一回跳、protectedRequest.ts 受保护请求、authMutationLock.ts/authSyncChannel.ts/authSyncLifecycle.ts 跨标签协调、useAuthNavigation.ts 导航
 │   ├── views/        # ChatView、HelloView、SubmitView、AdminReviewView、LoginView、AuthUnavailableView 等
-│   ├── components/   # ChatWindow、ChatMessage、ChatComposer、ChatReplyOptions 等
+│   ├── components/   # ChatWindow、ChatMessage、ChatComposer、ChatReplyOptions、DisplayNameEditor 等
 │   ├── router/       # 路由（index.ts 注册全局守卫；authGuard.ts 守卫判断）
 │   ├── stores/       # Pinia 状态（本期可先不引入复杂 store）
 │   └── App.vue
@@ -350,6 +362,7 @@ frontend/
 - `/login` 与 `/auth-unavailable` 为公开路由；`/`、`/submit`、`/interests`、`/compare`、`/my-submissions` 与 `/admin/review` 受保护（`meta.requiresAuth`），全局守卫见 §2.5；认证请求携带同源 `credentials`；
 - `ApiError` 携带可选 `data`（保留 `data.retry_after_seconds`）；公共 `request.ts` 只做传输/解析/超时/取消，不导入路由、不跳页、不维护 auth 状态；
 - 受保护 JSON 请求经 `protectedRequest`，受保护 SSE 请求经 `protectedStreamRequest`（仅 `authenticated` 可发、当前轮次 401 协调、旧轮次响应隔离）；chat POST 与 mentors POST 受保护，GET 导师保持公开；
+- 账号显示名修改经 `protectedRequest` 发 `PATCH /api/me`，成功后只合并共享认证状态的 `display_name`（§2.11），不新增昵称存储；
 - 退出/失效/换号清理对话与草稿；403 只提示不跳登录、410 保留对话失效语义且不清有效登录态（§2.5）；
 
 ## 5. 测试

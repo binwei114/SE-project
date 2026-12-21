@@ -3,6 +3,7 @@ import { useAccountDisplay } from '../auth/accountDisplay'
 import { useChatHistory } from '../composables/useChatHistory'
 import type { ChatSessionSummary } from '../api/chatHistory'
 import { normalizeHistoryTitle } from '../utils/sessionTitle'
+import DisplayNameEditor from './DisplayNameEditor.vue'
 
 const { name, initial, maskedEmail } = useAccountDisplay()
 
@@ -234,6 +235,8 @@ function createNewChat() {
         <div class="account-role">
           {{ maskedEmail }}
         </div>
+
+        <DisplayNameEditor class="account-edit" />
       </div>
     </div>
   </aside>
@@ -506,6 +509,10 @@ function createNewChat() {
 .account-role {
   font-size: 12px;
   color: var(--color-text-secondary);
+}
+
+.account-edit {
+  margin-top: 4px;
 }
 
 @media (max-height: 480px) {
