@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   isAnswerBasis,
   normalizeSuggestedReplies,
@@ -27,7 +27,7 @@ describe('issue 132 reply metadata', () => {
     expect(isAnswerBasis(basis)).toBe(false)
   })
 
-  it('normalizes suggestions without inventing options', () => {
+  it('rejects a malformed suggestion group without inventing options', () => {
     expect(normalizeSuggestedReplies([
       '  如何联系导师  ',
       '',
@@ -36,10 +36,15 @@ describe('issue 132 reply metadata', () => {
       '如何联系导师',
       '继续了解研究方向',
       '   ',
-    ])).toEqual([
+    ])).toEqual([])
+  })
+
+  it('trims and deduplicates fully valid suggestions', () => {
+    expect(normalizeSuggestedReplies([
+      '  如何联系导师  ',
       '如何联系导师',
       '继续了解研究方向',
-    ])
+    ])).toEqual(['如何联系导师', '继续了解研究方向'])
   })
 
   it.each([

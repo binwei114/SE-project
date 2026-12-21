@@ -50,6 +50,32 @@ def test_explore_intent_without_state_triggers_opening():
     assert outcome.reply == chat_guidance.OPENING_QUESTION
 
 
+def test_welcome_option_texts_trigger_branches_without_state():
+    """本地欢迎页三句选项作为首条消息（无状态）也能进入对应引导分支。"""
+    unsure = _run("还不知道自己喜欢什么")
+    assert unsure is not None
+    assert unsure.reply == chat_guidance.EXPLORE_QUESTION
+    assert unsure.suggested_replies == list(chat_guidance.EXPLORE_OPTIONS)
+    assert unsure.reply_selection_mode == "multiple"
+    assert unsure.next_state == {
+        "phase": "explore",
+        "summary": "用户正在探索兴趣，尚未回答第一个探索问题。",
+    }
+
+    direction = _run("已有感兴趣的方向，想找导师")
+    assert direction is not None
+    assert "你想找哪个方向" in direction.reply
+    assert direction.suggested_replies == ["人工智能", "程序设计系统", "计算机图形学"]
+    assert direction.reply_selection_mode == "single"
+    assert direction.next_state["phase"] == "clarify"
+
+    candidate = _run("已有候选导师，想进一步了解")
+    assert candidate is not None
+    assert "导师姓名" in candidate.reply
+    assert candidate.reply_selection_mode == "single"
+    assert candidate.next_state["phase"] == "recommend"
+
+
 def test_no_trigger_no_state_returns_none():
     """普通提问不进引导（case 12：old_history guidance_state=null）。"""
     assert _run("帮我推荐一位做体系结构的导师") is None

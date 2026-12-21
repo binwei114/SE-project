@@ -43,15 +43,21 @@ export interface ChatReference {
   url: string
   reason: string
 }
+export type ReplySelectionMode = 'single' | 'multiple'
+
+export interface ChatInteractionFields {
+  suggested_replies?: string[]
+  reply_selection_mode?: ReplySelectionMode
+}
+
 export type AnswerBasis =
   | 'knowledge_base'
   | 'general'
   | 'mixed'
   | 'clarification'
 
-export interface ReplyMetadata {
+export interface ReplyMetadata extends ChatInteractionFields {
   answer_basis?: AnswerBasis
-  suggested_replies?: string[]
 }
 
 export interface ChatResponse extends ReplyMetadata {

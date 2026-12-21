@@ -1,3 +1,8 @@
+import {
+  GUIDANCE_WELCOME_OPTIONS,
+  GUIDANCE_EXPLORATION_OPTIONS,
+} from './chatInteraction'
+
 import { normalizeCampusEmail } from '../auth/email'
 import { normalizeResearchDirections, researchDirections } from '../data/mentorSubmission'
 import records from './sampleMentors.json'
@@ -217,6 +222,82 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
     const input: ChatRequest = JSON.parse(String(init.body))
     const query = input.message.trim()
     if (!query || query.length > 2000) return response({}, 400, 'message 不能为空且不得超过 2000 字')
+
+    // Explicit sample mode only: deterministic guidance examples.
+    const guidanceReply = (
+      reply: string,
+      options: readonly string[],
+      mode: 'single' | 'multiple' = 'single',
+    ) => response({
+      session_id: input.session_id || crypto.randomUUID(),
+      reply: `样例模式：${reply}`,
+      references: [],
+      no_relevant_info: false,
+      suggested_replies: [...options],
+      reply_selection_mode: mode,
+    })
+
+    if (query === GUIDANCE_WELCOME_OPTIONS[0]) {
+      return guidanceReply(
+        '学过的课程或做过的事情里，哪些体验让你更想继续探索？',
+        GUIDANCE_EXPLORATION_OPTIONS,
+        'multiple',
+      )
+    }
+
+    if (query === GUIDANCE_WELCOME_OPTIONS[1]) {
+      return guidanceReply(
+        '你已经对哪些研究方向感兴趣？也可以直接输入具体方向。',
+        ['人工智能', '数据科学', '计算机体系结构'],
+      )
+    }
+
+    if (query === GUIDANCE_WELCOME_OPTIONS[2]) {
+      return guidanceReply(
+        '你可以输入候选导师的姓名，或者告诉我你最希望了解哪些信息。',
+        ['研究方向', '代表论文', '进一步联系前的准备'],
+      )
+    }
+
+    if (query.startsWith('我选择：')) {
+      return guidanceReply(
+        '这些体验可以作为探索研究兴趣的起点。你希望先了解研究问题，还是先看看虚构导师样例？',
+        ['想先了解具体研究问题', '看看这个方向的导师', '换个方向'],
+      )
+    }
+
+    if (
+      query === '跳过这个问题' ||
+      query === '暂时不确定' ||
+      query === '换个方向'
+    ) {
+      return guidanceReply(
+        '没关系，我们可以从其他经历出发，也可以先了解一些研究问题的例子。',
+        GUIDANCE_EXPLORATION_OPTIONS,
+        'multiple',
+      )
+    }
+
+    if (query === '想先了解具体研究问题') {
+      return guidanceReply(
+        '例如，可以探索如何让计算机识别图像，或者如何从数据中发现规律。',
+        ['人工智能', '数据科学', '换个方向'],
+      )
+    }
+
+    if (query === '看看这个方向的导师') {
+      return guidanceReply(
+        '请选择或输入具体研究方向，以便从虚构导师资料中查找对应条目。',
+        ['人工智能', '数据科学', '计算机体系结构'],
+      )
+    }
+
+    if (query === '进一步联系前的准备') {
+      return guidanceReply(
+        '可以先阅读公开研究介绍，整理个人经历，并准备想向导师了解的问题。',
+        ['研究方向', '代表论文'],
+      )
+    }
     const matches = mentors.filter(item => query.includes(item.name) || [...item.research_directions, ...item.tags].some(value => query.includes(value) || value.includes(query))).slice(0, 3)
     return response({
       session_id: input.session_id || crypto.randomUUID(),

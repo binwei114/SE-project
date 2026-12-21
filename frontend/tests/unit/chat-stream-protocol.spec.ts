@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   ChatStreamProtocol,
   ChatStreamError,
@@ -72,7 +72,11 @@ describe('chat stream protocol', () => {
 
     protocol.accept({ event: 'done', data: done })
 
-    expect(protocol.finish()).toEqual(done)
+    expect(protocol.finish()).toEqual({
+      ...done,
+      suggested_replies: [],
+      reply_selection_mode: 'single',
+    })
   })
 
   it('preserves the existing session ID', () => {
@@ -369,7 +373,7 @@ describe('issue 132 reply strategy stream protocol', () => {
     expect(protocol.finish().no_relevant_info).toBe(false)
   })
 
-  it('normalizes malformed and duplicate suggestions', () => {
+  it('disables the entire malformed suggestion group', () => {
     const protocol = initialized()
 
     protocol.accept({
@@ -388,7 +392,7 @@ describe('issue 132 reply strategy stream protocol', () => {
     })
 
     expect(protocol.finish().suggested_replies)
-      .toEqual(['继续'])
+      .toEqual([])
   })
 
   it('rejects an explicit contradictory answer basis', () => {

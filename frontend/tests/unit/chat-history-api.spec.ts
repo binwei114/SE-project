@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/auth/protectedRequest', () => ({
   protectedRequest: vi.fn(),
@@ -163,5 +163,164 @@ describe('P4-11 chat history API', () => {
       'session-a',
       controller.signal,
     )).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})
+
+describe('P4-12-C paginated interaction history', () => {
+  beforeEach(() => {
+    requestMock.mockReset()
+  })
+
+  it('provides defaults for legacy history rows', async () => {
+    requestMock.mockResolvedValueOnce(detail(
+      1,
+      [message(1), message(2)],
+      2,
+    ))
+
+    const result = await requestAllChatHistory(
+      'session-a',
+      new AbortController().signal,
+    )
+
+    expect(result).toHaveLength(2)
+
+    for (const row of result) {
+      expect(row.suggested_replies).toEqual([])
+      expect(row.reply_selection_mode).toBe('single')
+      expect(row.no_relevant_info).toBe(false)
+    }
+  })
+
+  it('restores interaction fields across three pages', async () => {
+    const firstPage = Array.from(
+      { length: 100 },
+      (_, index) => message(index + 1),
+    )
+
+    const secondPage = Array.from(
+      { length: 100 },
+      (_, index) => message(index + 101),
+    )
+
+    const earlierQuestion = {
+      ...message(100),
+      role: 'assistant' as const,
+      suggested_replies: ['继续了解', '换个方向'],
+      reply_selection_mode: 'single' as const,
+      no_relevant_info: false,
+    }
+
+    const laterQuestion = {
+      ...message(200),
+      role: 'assistant' as const,
+      suggested_replies: ['补充条件', '重新寻找'],
+      reply_selection_mode: 'single' as const,
+      no_relevant_info: true,
+    }
+
+    const lastQuestion = {
+      ...message(202),
+      role: 'assistant' as const,
+      content: '哪些体验让你更想继续探索？',
+      suggested_replies: [
+        '编程实现一个功能',
+        '分析数据或实验现象',
+      ],
+      reply_selection_mode: 'multiple' as const,
+      no_relevant_info: false,
+    }
+
+    requestMock
+      .mockResolvedValueOnce(detail(
+        1,
+        [...firstPage.slice(0, 99), earlierQuestion],
+        202,
+      ))
+      .mockResolvedValueOnce(detail(
+        2,
+        [...secondPage.slice(0, 99), laterQuestion],
+        202,
+      ))
+      .mockResolvedValueOnce(detail(
+        3,
+        [message(201), lastQuestion],
+        202,
+      ))
+
+    const result = await requestAllChatHistory(
+      'session-a',
+      new AbortController().signal,
+    )
+
+    expect(result).toHaveLength(202)
+
+    expect(result.map(row => row.id)).toEqual(
+      Array.from({ length: 202 }, (_, index) => index + 1),
+    )
+
+    expect(result[99]).toMatchObject({
+      suggested_replies: ['继续了解', '换个方向'],
+      reply_selection_mode: 'single',
+      no_relevant_info: false,
+    })
+
+    expect(result[199]).toMatchObject({
+      suggested_replies: ['补充条件', '重新寻找'],
+      no_relevant_info: true,
+    })
+
+    expect(result[201]).toMatchObject({
+      content: '哪些体验让你更想继续探索？',
+      suggested_replies: [
+        '编程实现一个功能',
+        '分析数据或实验现象',
+      ],
+      reply_selection_mode: 'multiple',
+      no_relevant_info: false,
+    })
+
+    expect(requestMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('preserves content and rejects invalid or user-side options', async () => {
+    requestMock.mockResolvedValueOnce({
+      ...detail(1, [], 2),
+      items: [
+        {
+          ...message(1),
+          role: 'user',
+          content: '用户问题',
+          suggested_replies: ['不应显示的选项'],
+          reply_selection_mode: 'multiple',
+          no_relevant_info: true,
+        },
+        {
+          ...message(2),
+          role: 'assistant',
+          content: '仍然有效的回答正文',
+          suggested_replies: ['继续了解'],
+          reply_selection_mode: 'invalid',
+        },
+      ],
+    })
+
+    const result = await requestAllChatHistory(
+      'session-a',
+      new AbortController().signal,
+    )
+
+    expect(result[0]).toMatchObject({
+      content: '用户问题',
+      suggested_replies: [],
+      reply_selection_mode: 'single',
+      no_relevant_info: false,
+    })
+
+    expect(result[1]).toMatchObject({
+      content: '仍然有效的回答正文',
+      suggested_replies: [],
+      reply_selection_mode: 'single',
+    })
   })
 })

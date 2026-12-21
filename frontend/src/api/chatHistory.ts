@@ -1,5 +1,6 @@
 import { protectedRequest } from '../auth/protectedRequest'
 import type { ChatReference, ReplyMetadata } from './types'
+import { normalizeChatInteraction } from './chatInteraction'
 
 /**
  * P4-11: server-side conversation history.
@@ -116,7 +117,12 @@ export async function requestAllChatHistory(
         throw new Error('历史消息格式或顺序异常，请重试。')
       }
 
-      messages.push(item)
+      messages.push({
+        ...item,
+        ...normalizeChatInteraction(
+          item.role === 'assistant' ? item : {},
+        ),
+      })
     }
 
     if (messages.length >= expectedTotal) {

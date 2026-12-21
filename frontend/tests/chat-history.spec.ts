@@ -637,8 +637,9 @@ test('clears old history and draft after changing accounts', async ({ page }) =>
   await expect(historyButton(page, 'B')).toBeVisible()
   await expect(historyButton(page, 'A')).toHaveCount(0)
 
-  await expect(page.locator('.thread .turn'))
-    .toHaveCount(0)
+  await expect(page.getByRole('log', { name: '对话记录' }).locator('.turn')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: '请选择', exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: '请选择', exact: true }).getByRole('radio', { checked: true })).toHaveCount(0)
 
   await expect(composer(page)).toHaveValue('')
 
@@ -1251,8 +1252,9 @@ for (const width of [320, 1280]) {
       await expect(page.locator('.chat-title'))
         .toHaveText('新对话')
 
-      await expect(page.locator('.thread .turn'))
-        .toHaveCount(0)
+      await expect(page.getByRole('log', { name: '对话记录' }).locator('.turn')).toHaveCount(0)
+      await expect(page.getByRole('group', { name: '请选择', exact: true })).toBeVisible()
+      await expect(page.getByRole('group', { name: '请选择', exact: true }).getByRole('radio', { checked: true })).toHaveCount(0)
 
       if (width <= 860) {
         await expect(sidebar).toBeHidden()
@@ -1305,3 +1307,221 @@ for (const width of [320, 1280]) {
     },
   )
 }
+// P4-12-C: history guidance acceptance
+const historyGuidanceGroup = (page: Page) => page.getByRole('log', { name: '对话记录' })
+  .getByRole('group', { name: '你可以继续询问' })
+
+function guidanceRows(label: string) {
+  const original = rows(label)
+  return [
+    original[0]!,
+    {
+      ...original[1]!,
+      content: `${label}探索问题`,
+      citations: [],
+      no_relevant_info: false,
+      suggested_replies: [`${label}选项一`, `${label}选项二`],
+      reply_selection_mode: 'multiple' as const,
+    },
+  ]
+}
+
+test('issue 130: restores guidance across three history pages and continues the original session', async ({ page }, testInfo) => {
+  const options = ['编程实现一个功能', '理解数学原理', '分析数据或实验现象']
+  const stored = Array.from({ length: 202 }, (_, index) => ({
+    ...rows('A')[index % 2]!,
+    id: index + 1,
+    content: `历史消息 ${index + 1}`,
+    citations: [],
+    ...(index === 1 ? {
+      content: '知识库中暂无相关信息',
+      no_relevant_info: true,
+      suggested_replies: ['早期单选'],
+      reply_selection_mode: 'single',
+    } : index === 101 ? {
+      content: '第二页的探索问题',
+      no_relevant_info: false,
+      suggested_replies: ['中间选项'],
+      reply_selection_mode: 'multiple',
+    } : index === 201 ? {
+      content: '最后一条探索问题',
+      no_relevant_info: false,
+      suggested_replies: options,
+      reply_selection_mode: 'multiple',
+    } : {}),
+  }))
+  const requestedPages: number[] = []
+  const requests: unknown[] = []
+  await mockList(page, [summary(A, 'A', stored.length), summary(B, 'B')])
+  await page.route(DETAIL_URL, route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)!
+    if (id === A) {
+      requestedPages.push(pagination(route).page)
+      return respondDetail(route, A, stored)
+    }
+    return respondDetail(route, B, rows('B'))
+  })
+  await page.route('**/api/chat/stream', async route => {
+    requests.push(route.request().postDataJSON())
+    await fulfillChat(route, {
+      session_id: A, reply: '历史选项续聊成功', references: [], no_relevant_info: false,
+    })
+  })
+  await page.goto('/')
+  await historyButton(page, 'A').click()
+  const log = page.getByRole('log', { name: '对话记录' })
+  await expect(log.locator('.turn')).toHaveCount(202)
+  expect(requestedPages).toEqual([1, 2, 3])
+  expect(requests).toEqual([])
+  await expect(log.locator('.turn').nth(1)).toContainText('知识库中暂无相关信息')
+  await expect(log.locator('.turn').nth(3).locator('.reply-options')).toHaveCount(0)
+  const groups = historyGuidanceGroup(page)
+  await expect(groups).toHaveCount(3)
+  await expect(groups.nth(0).getByRole('radio', { name: '早期单选' })).toBeDisabled()
+  await expect(groups.nth(1).getByRole('checkbox', { name: '中间选项' })).toBeDisabled()
+  const current = groups.last()
+  await expect(current.getByRole('checkbox')).toHaveCount(3)
+  await expect(log.locator('.turn').last()).toContainText('最后一条探索问题')
+  await expect(log.locator('.turn').last()).not.toContainText('知识库中暂无相关信息')
+  await current.getByRole('checkbox', { name: options[2]!, exact: true }).check()
+  await historyButton(page, 'B').click()
+  await expect(log.locator('.user')).toContainText('B历史问题')
+  await expect(groups).toHaveCount(0)
+  await historyButton(page, 'A').click()
+  await expect(log.locator('.turn')).toHaveCount(202)
+  expect(requestedPages).toEqual([1, 2, 3, 1, 2, 3])
+  await expect(current.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await expect(current.getByRole('button', { name: '确定', exact: true })).toBeDisabled()
+  await composer(page).fill('历史续聊独立草稿')
+  await current.getByRole('checkbox', { name: options[2]!, exact: true }).check()
+  await current.getByRole('checkbox', { name: options[0]!, exact: true }).check()
+  expect(requests).toEqual([])
+  await page.screenshot({ path: testInfo.outputPath('history-restored-multiple.png') })
+  await current.getByRole('button', { name: '确定', exact: true }).click()
+  await expect(log.locator('.assistant').last()).toContainText('历史选项续聊成功')
+  expect(requests).toEqual([{ message: `我选择：${options[0]}；${options[2]}`, session_id: A }])
+  await expect(groups.last().getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await expect(groups.last().getByRole('checkbox').first()).toBeDisabled()
+  await expect(composer(page)).toHaveValue('历史续聊独立草稿')
+})
+
+test('issue 130: a history ending with a user message disables all old choices', async ({ page }) => {
+  const stored = [...guidanceRows('A'), {
+    ...rows('A')[0]!, id: 103, content: '已回答但尚未收到回复',
+  }]
+  let requests = 0
+  await mockList(page, [summary(A, 'A', stored.length)])
+  await page.route(DETAIL_URL, route => respondDetail(route, A, stored))
+  await page.route('**/api/chat/stream', route => { requests += 1; return route.abort() })
+  await page.goto('/')
+  await historyButton(page, 'A').click()
+  await expect(page.getByRole('log', { name: '对话记录' }).locator('.turn')).toHaveCount(3)
+  const groups = historyGuidanceGroup(page)
+  await expect(groups).toHaveCount(1)
+  for (const option of ['A选项一', 'A选项二']) {
+    await expect(groups.getByRole('checkbox', { name: option })).toBeDisabled()
+  }
+  await expect(groups.getByRole('button', { name: '确定', exact: true })).toBeDisabled()
+  await expect(composer(page)).toBeEnabled()
+  expect(requests).toBe(0)
+})
+
+test('issue 130: delayed history cannot publish choices into a newer session', async ({ page }) => {
+  await mockList(page)
+  const release = deferred()
+  let started = false
+  let settled = false
+  await page.route(DETAIL_URL, async route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)!
+    if (id === A) {
+      started = true
+      await release.promise
+      try { await respondDetail(route, A, guidanceRows('A')) }
+      catch { /* The old request can be cancelled by the browser. */ }
+      finally { settled = true }
+      return
+    }
+    await respondDetail(route, B, guidanceRows('B'))
+  })
+  await page.goto('/')
+  try {
+    await historyButton(page, 'A').click()
+    await expect.poll(() => started).toBe(true)
+    await expect(composer(page)).toBeDisabled()
+    await expect(historyGuidanceGroup(page)).toHaveCount(0)
+    await historyButton(page, 'B').click()
+    const group = historyGuidanceGroup(page)
+    await group.getByRole('checkbox', { name: 'B选项一' }).check()
+    release.resolve()
+    await expect.poll(() => settled).toBe(true)
+    await expect(group).toHaveCount(1)
+    await expect(group.getByRole('checkbox', { name: 'B选项一' })).toBeChecked()
+    await expect(page.getByText('A探索问题', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('checkbox', { name: 'A选项一' })).toHaveCount(0)
+  } finally { release.resolve() }
+})
+
+test('issue 130: account changes clear restored selections and independent drafts', async ({ page }) => {
+  let account = 'A'
+  await page.route(LIST_URL, route => respondList(route, account === 'A' ? [summary(A, 'A')] : [summary(B, 'B')]))
+  await page.route(DETAIL_URL, route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)!
+    return respondDetail(route, id, guidanceRows(id === A ? 'A' : 'B'))
+  })
+  await page.goto('/')
+  await historyButton(page, 'A').click()
+  await historyGuidanceGroup(page).getByRole('checkbox', { name: 'A选项一' }).check()
+  await composer(page).fill('账号A引导草稿')
+  account = 'B'
+  await page.route('**/api/auth/me', route => success(route, {
+    user: { id: 'guidance-account-b', email: 'guidance-b@stu.pku.edu.cn', display_name: '引导测试账号B' },
+    expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+  }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('.sidebar .account-name')).toHaveText('引导测试账号B')
+  await expect(historyButton(page, 'B')).toBeVisible()
+  await expect(historyButton(page, 'A')).toHaveCount(0)
+  await expect(page.getByRole('log', { name: '对话记录' })).toHaveCount(0)
+  await expect(page.getByText('A探索问题', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'A选项一' })).toHaveCount(0)
+  const welcome = page.getByRole('group', { name: '请选择', exact: true })
+  await expect(welcome.getByRole('radio', { checked: true })).toHaveCount(0)
+  await expect(welcome.getByRole('button', { name: '确定', exact: true })).toBeDisabled()
+  await expect(composer(page)).toHaveValue('')
+  await historyButton(page, 'B').click()
+  await expect(historyGuidanceGroup(page).getByRole('checkbox', { name: 'B选项一' })).toBeEnabled()
+  await expect(historyGuidanceGroup(page).getByRole('checkbox', { checked: true })).toHaveCount(0)
+})
+
+test('issue 130: late SSE choices cannot replace a restored conversation', async ({ page }) => {
+  await mockList(page)
+  await page.route(DETAIL_URL, route => respondDetail(route, B, guidanceRows('B')))
+  const release = deferred()
+  let started = false
+  let settled = false
+  await page.route('**/api/chat/stream', async route => {
+    started = true
+    await release.promise
+    try {
+      await fulfillChat(route, {
+        session_id: 'late-guidance', reply: '旧流式选项正文', references: [], no_relevant_info: false,
+        suggested_replies: ['迟到选项'], reply_selection_mode: 'single',
+      })
+    } catch { /* The browser may abort the stream before the mock returns. */ }
+    finally { settled = true }
+  })
+  await page.goto('/')
+  try {
+    await send(page, '启动尚未完成的引导')
+    await expect.poll(() => started).toBe(true)
+    await historyButton(page, 'B').click()
+    const group = historyGuidanceGroup(page)
+    await group.getByRole('checkbox', { name: 'B选项一' }).check()
+    release.resolve()
+    await expect.poll(() => settled).toBe(true)
+    await expect(group).toHaveCount(1)
+    await expect(group.getByRole('checkbox', { name: 'B选项一' })).toBeChecked()
+    await expect(page.getByText('旧流式选项正文', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: '迟到选项' })).toHaveCount(0)
+  } finally { release.resolve() }
+})
