@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useChatSession } from '../composables/useChatSession'
+import { useRoute, useRouter } from 'vue-router'
 import { useAccountDisplay } from '../auth/accountDisplay'
 
 defineProps<{ signedIn: boolean; chat: boolean }>()
 const route = useRoute()
+const router = useRouter()
+const { startNew } = useChatSession()
+
+function newConversation() {
+  startNew()
+  void router.push('/')
+}
+
 const { name, initial, maskedEmail } = useAccountDisplay()
 const open = ref(false)
 const menu = ref<HTMLButtonElement>()
@@ -45,7 +54,7 @@ function handleClick(event: MouseEvent) {
     <div class="sidebar-top">
       <strong>未名研途</strong>
       <div id="new-chat-target" v-show="signedIn && chat"></div>
-      <RouterLink v-if="signedIn && !chat" class="new-chat" aria-label="新对话" to="/">新对话</RouterLink>
+      <button v-if="signedIn && !chat" type="button" class="new-chat" aria-label="新对话" @click="newConversation">新对话</button>
       <RouterLink v-if="signedIn" to="/">对话</RouterLink>
     </div>
     <div v-show="signedIn && chat" id="history-target" class="history"></div>

@@ -76,3 +76,33 @@ test('多轮消息按序渲染、回传 session_id，出错消息可重试', asy
 historyFixtureTest.beforeEach(async ({ page }) => {
   await mockEmptyChatHistory(page)
 })
+
+test('导师探索页的新对话清空共享消息和会话标识', async ({ page }) => {
+  await mockChatIdentity(page)
+  const ids: Array<string | undefined> = []
+  await page.route('**/api/mentors?*', route => route.fulfill({
+    json: { code: 0, message: 'ok', data: { items: [], total: 0, page: 1, page_size: 20 } },
+  }))
+  await page.route('**/api/chat/stream', route => {
+    const body = route.request().postDataJSON()
+    ids.push(body.session_id)
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body: chatSseBody({ session_id: 'old-session', reply: '回答' + body.message, references: [], no_relevant_info: false }),
+    })
+  })
+  async function send(text: string) {
+    await page.getByRole('textbox', { name: '输入问题' }).fill(text)
+    await page.getByRole('button', { name: '发送', exact: true }).click()
+    await expect(page.getByText('回答' + text)).toBeVisible()
+  }
+  await page.goto('/')
+  await send('旧问题')
+  await page.getByRole('link', { name: '导师探索' }).click()
+  await expect(page).toHaveURL(/\/mentors$/)
+  await page.getByRole('button', { name: '新对话', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: '输入问题' })).toBeVisible()
+  await expect(page.getByText('旧问题')).toHaveCount(0)
+  await send('新问题')
+  expect(ids).toEqual([undefined, undefined])
+})
