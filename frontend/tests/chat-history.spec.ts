@@ -1022,13 +1022,13 @@ for (const viewport of [
       ).toBeInViewport()
 
       await expect(
-        nav.getByRole('link', { name: '我的收藏' }),
+        nav.getByRole('link', { name: '收藏与对比' }),
       ).toBeInViewport()
 
       await expect(account).toBeInViewport()
 
       await expect(nav.getByRole('link'))
-        .toHaveText(['导师探索', '我的收藏'])
+        .toHaveText(['导师探索', '收藏与对比', '我的兴趣', '我的提交', '提交导师资料'])
 
       const structure = await sidebar.evaluate(element =>
         Array.from(element.children).map(child =>
@@ -1131,7 +1131,7 @@ for (const viewport of [
       })).toBeInViewport()
 
       await expect(nav.getByRole('link', {
-        name: '我的收藏',
+        name: '收藏与对比',
       })).toBeInViewport()
 
       await expect(account).toBeInViewport()
@@ -1207,7 +1207,7 @@ for (const width of [320, 1280]) {
       })
 
       const favorites = sidebar.getByRole('link', {
-        name: '我的收藏',
+        name: '收藏与对比',
         exact: true,
       })
 
@@ -1226,6 +1226,8 @@ for (const width of [320, 1280]) {
       await expect(newChat).toBeFocused()
       await expect(refresh).toBeEnabled()
 
+      await page.keyboard.press('Tab')
+      await expect(sidebar.getByRole('link', { name: '对话', exact: true })).toBeFocused()
       await page.keyboard.press('Tab')
       await expect(refresh).toBeFocused()
 
@@ -1269,6 +1271,8 @@ for (const width of [320, 1280]) {
       await expect(sidebar.locator('.history-item')).toHaveCount(2)
       await expect(newChat).toBeFocused()
 
+      await page.keyboard.press('Tab')
+      await expect(sidebar.getByRole('link', { name: '对话', exact: true })).toBeFocused()
       await page.keyboard.press('Tab')
       await expect(refresh).toBeFocused()
 

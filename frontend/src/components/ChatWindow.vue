@@ -9,7 +9,7 @@ import {
 import ChatComposer from './ChatComposer.vue'
 import ChatMessage from './ChatMessage.vue'
 import ChatReplyOptions from './ChatReplyOptions.vue'
-import ChatSidebar from './ChatSidebar.vue'
+import ChatHistory from './ChatHistory.vue'
 import InterestSuggestionReview from './InterestSuggestionReview.vue'
 
 const draft = ref('')
@@ -19,11 +19,8 @@ function resetReplySelection() {
   replyResetKey.value += 1
 }
 const stickToBottom = ref(true)
-const sidebarOpen = ref(false)
 const reviewingSuggestionId = ref<string | null>(null)
 const scroller = useTemplateRef('scroller')
-const menuButton = useTemplateRef<HTMLButtonElement>('menuButton')
-
 const {
   messages,
   title,
@@ -54,27 +51,6 @@ watch(
     if (stickToBottom.value) scrollToBottom()
   },
 )
-
-watch(sidebarOpen, async (open) => {
-  await nextTick()
-
-  if (sidebarOpen.value !== open) return
-
-  const menu = menuButton.value
-
-  // Desktop has a permanently visible sidebar.
-  if (!menu || getComputedStyle(menu).display === 'none') return
-
-  if (open) {
-    const newChatButton = menu
-      .closest('.workspace')
-      ?.querySelector<HTMLButtonElement>('.sidebar .new-chat')
-
-    newChatButton?.focus({ preventScroll: true })
-  } else {
-    menu.focus({ preventScroll: true })
-  }
-})
 
 function onScroll() {
   const element = scroller.value
@@ -176,7 +152,6 @@ function selectHistory(targetId: string) {
   resetReplySelection()
   draft.value = ''
   reviewingSuggestionId.value = null
-  sidebarOpen.value = false
   stickToBottom.value = true
 
   void openHistory(targetId)
@@ -187,28 +162,20 @@ function newChat() {
   resetReplySelection()
   draft.value = ''
   reviewingSuggestionId.value = null
-  sidebarOpen.value = false
   stickToBottom.value = true
 }
 </script>
 
 <template>
   <section class="workspace">
-    <ChatSidebar
-      :open="sidebarOpen"
-      :active-session-id="historyTargetId || sessionId"
-      @close="sidebarOpen = false"
-      @new="newChat"
-      @select="selectHistory"
-    />
-    <button v-if="sidebarOpen" class="backdrop" type="button" aria-label="关闭侧边栏" @click="sidebarOpen = false"></button>
+    <Teleport to="#new-chat-target">
+      <button type="button" class="new-chat" aria-label="新对话" @click="newChat">新对话</button>
+    </Teleport>
+    <Teleport to="#history-target">
+      <ChatHistory :active-session-id="historyTargetId || sessionId" @select="selectHistory" />
+    </Teleport>
     <div class="chat-main">
       <header class="chat-top">
-        <button ref="menuButton" class="menu" type="button" aria-label="打开侧边栏" :aria-expanded="sidebarOpen" @click="sidebarOpen = true">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          </svg>
-        </button>
         <div class="chat-title">
           {{ historyLoading ? '加载历史对话' : title }}
         </div>
@@ -374,20 +341,6 @@ function newChat() {
   position: relative;
   padding: 0 16px;
 }
-.menu {
-  position: absolute;
-  left: 12px;
-  width: 36px;
-  height: 36px;
-  display: none;
-  place-items: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--color-text);
-  cursor: pointer;
-}
-.menu:hover { background: #fff; }
 .chat-title {
   max-width: min(520px, calc(100% - 88px));
   text-align: center;
@@ -396,15 +349,6 @@ function newChat() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.backdrop {
-  display: none;
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  border: 0;
-  padding: 0;
-  background: rgba(32, 36, 42, 0.28);
 }
 .scroller { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
 .empty {
@@ -480,8 +424,6 @@ function newChat() {
 
 }
 @media (max-width: 860px) {
-  .menu { display: grid; }
-  .backdrop { display: block; }
   .thread, .dock-inner { padding-left: 16px; padding-right: 16px; }
 }
 </style>

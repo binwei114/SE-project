@@ -67,7 +67,7 @@ function changePage(next: number) { void router.push({ query: { ...route.query, 
 
 <template>
   <div class="mentor-library">
-    <div class="library-heading"><div><span class="page-eyebrow">FACULTY DIRECTORY</span><h1>探索导师</h1><p class="description">从研究兴趣出发，认识可能与你同行的人。</p></div><RouterLink class="reset-filters" to="/submit">提交导师资料</RouterLink></div>
+    <div class="library-heading"><div><span class="page-eyebrow">FACULTY DIRECTORY</span><h1>导师探索</h1><p class="description">从研究兴趣出发，认识可能与你同行的人。</p></div></div>
     <section class="library-filters" aria-label="导师筛选">
       <details class="filter-group college-filter"><summary><span class="filter-summary-label">{{ college || '全部院系' }}</span><FilterChevron /></summary><form class="filter-controls" @submit.prevent="applyFilters">
         <label class="search-control">学院<input v-model="college" placeholder="输入学院名称（包含匹配）" /></label>

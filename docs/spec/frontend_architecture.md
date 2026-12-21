@@ -1,6 +1,7 @@
 # 前端架构说明
 
-> 当前版本：v0.17（2026-12-21，#147：两个侧栏账号区新增“修改显示名”入口与弹窗表单；校验与后端一致，成功后合并共享认证状态的 `display_name`，所有 `useAccountDisplay` 位置即时更新；不改邮箱/密码/登录方式，不新增昵称存储；样例模式支持同名接口）
+> 当前版本：v0.18（2026-12-21，#144：AppSidebar 统一全站主导航、账号和 ≤860px 抽屉，移除顶部导航；ChatWindow 使用 Teleport 挂载新建和历史控件，会话状态仍归对话页；身份同步阻塞时隐藏私有导航与历史；并保留 #147 的“修改显示名”入口与弹窗表单）
+> 版本：v0.17（2026-12-21，#147：两个侧栏账号区新增“修改显示名”入口与弹窗表单；校验与后端一致，成功后合并共享认证状态的 `display_name`，所有 `useAccountDisplay` 位置即时更新；不改邮箱/密码/登录方式，不新增昵称存储；样例模式支持同名接口）
 > 版本：v0.16（待评审，2026-12-15，P4-12-C / #130：对话引导会话接入、单多选确认、历史恢复与统一选项归一化；待 #128、#129 合并及真实联合验收）
 > 版本：v0.15（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，单选/多选确认后才发出所选文字，可选 `label` 作为 legend；收藏对比入口仍用现有 `/compare`。会话接入由 #130 主负责人继续完成）
 > 版本：v0.14（2026-12-08，#132；2026-12-09 评审）：增加回复依据、资料不足状态、通用回答与澄清展示、建议问题确认提交及历史兼容。
@@ -192,18 +193,18 @@ JSON、SSE 与历史恢复共用 `chatInteraction.ts` 归一化选项、选择�
 - 跨标签页：`authMutationLock.ts` 用 Web Locks 对登录/退出等改 Cookie 操作同源串行（锁覆盖至响应处理完成；不支持时降级为实例内 Promise 队列）；`authSyncChannel.ts` 用 BroadcastChannel 只发事件类型（不含任何凭证/身份资料），接收方一律重新 `/me` 实测；窗口 `focus` 与 `visibilitychange` 亦触发重验证（`authSyncLifecycle.ts`）。
 - 浏览器兼容范围：Web Locks 需 Chrome 69+ / Edge 79+ / Safari 15.4+ / Firefox 96+；BroadcastChannel 需 Chrome 54+ / Edge 79+ / Safari 15.4+ / Firefox 38+。不满足时自动降级（实例内队列 + focus/可见性兜底），协调语义与安全行为不变；课程演示与验收目标浏览器（Edge/Chrome 最新版）均满足。
 - 样例模式：`sampleIdentity` 为模块级内存态，刷新即重置回游客（样例语义，页面可解释）；真实模式失败不自动降级为样例。
-- 回跳：守卫、页面内导航、恢复页与顶栏登录入口全部复用 `src/auth/returnTo.ts`，不另写回跳算法。
+- 回跳：守卫、页面内导航、恢复页与侧栏登录入口全部复用 `src/auth/returnTo.ts`，不另写回跳算法。
 
 ### 2.6 兴趣管理与对话候选（P4-01）
 
-- 顶栏账号区进入 `/interests`。页面以服务端 GET/PUT 回包为准，多选项复用提交页研究方向词表，已保存兴趣归账号所有。
+- 侧栏导航“我的兴趣”进入 `/interests`。页面以服务端 GET/PUT 回包为准，多选项复用提交页研究方向词表，已保存兴趣归账号所有。
 - 可选的聊天候选字段见接口契约 §4.4。单条回复可打开候选面板，读取当前兴趣，预览勾选后的最终标签，再确认保存。候选仅随当前聊天保存在内存，忽略重复或词表外值。
 - 管理页与确认面板共用 `useInterestProfile`、`api/interests.ts` 和 `protectedRequest`。组件卸载时取消正在等待的请求；账号变更时由原有守卫切换受保护页面实例。
 - 离线样例的兴趣按模拟账号在内存中保存，刷新遵循样例登录态的重置规则。
 
 ### 2.7 管理员审核后台行为（P4-09）
 
-- 路由与可见性：`/admin/review` 标记 `meta.requiresAuth: true` 并纳入 `src/auth/returnTo.ts` 白名单；不在普通学生侧栏或顶栏露出入口，通过地址直达访问；
+- 路由与可见性：`/admin/review` 标记 `meta.requiresAuth: true` 并纳入 `src/auth/returnTo.ts` 白名单；不在普通学生侧栏露出入口，通过地址直达访问；
 - 双凭证与内存态（`src/auth/useAdminReviewToken.ts`）：页面进入后先校验内存中的 `X-Admin-Token`，未解锁时通过 `GET /api/review/pending` 验证；凭证仅保存在与 `authRound` 绑定的响应式内存中，绝不写入 `localStorage`、`sessionStorage`、Cookie 或 URL；刷新页面、手动锁定、退出登录、换号、401 失效及跨标签页退出均立即清零；
 - 核验与自审拦截：桌面端左右双栏展示待审队列与导师详情（含研究方向、课题、简介、`source_url` / `homepage_url` / `papers` 外链、`review_records` 与 `embedding_status`）；前端识别 `created_by === 'user:' + user.id` 标注“本人提交”并禁用操作按钮；错误处理严格区分“本人限制 403”（不清空内存凭证）与“无审核权限 403”（清空并退回解锁面板）；
 - 状态冲突与结果回执：`approve` / `reject` 请求体携带当前详情的 `expected_updated_at`（`reject` 同时校验 1–500 字理由）；收到 HTTP `409` 时在详情顶部提示冲突并自动重新拉取最新详情与队列，提示不随审核面板消失；`expected_updated_at` 版本比对已随 P4-07 / #99 落地，过期版本返回 409；审核完成后队列移除该条目，右侧保留最新回执（当 `approve` 返回 `embedding_status === 'failed'` 时显示显眼警示横幅）；
@@ -305,18 +306,16 @@ JSON、SSE 与历史恢复共用 `chatInteraction.ts` 归一化选项、选择�
 | src/api/chatHistory.ts | 历史列表、详情、分页读取及响应校验 |
 | src/composables/useChatHistory.ts | 列表分页、加载、刷新、失败处理及账号隔离 |
 | src/composables/useChatSession.ts | 历史恢复、原会话续聊及统一请求取消 |
-| src/components/ChatSidebar.vue | 历史列表及选择交互 |
+| src/components/ChatHistory.vue | 历史列表及选择交互 |
 | src/components/ChatWindow.vue | 历史恢复入口、加载及错误反馈 |
 | src/components/ChatComposer.vue | 历史恢复期间的独立输入禁用状态 |
 
-### 2.9 侧栏布局与独立滚动（#131 第二部分）
+### 2.9 全站侧栏与独立滚动（#131、#144）
 
-- 侧栏 DOM 顺序固定为：新建对话（`.sidebar-top`）→ 历史对话（`.history`）→ 快捷导航（`.sidebar-nav`：导师探索、我的收藏）→ 账号信息（`.account`）。桌面端与移动端共用同一顺序。
-- 历史区是唯一滚动容器：`flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain`。其余三块 `flex: 0 0 auto`，滚动历史不影响固定区域。
-- 侧栏与各区块设 `min-width: 0`；长标题、长预览、账号名单行省略，侧栏保持 280px，窄屏下 `max-width: 100%`，不产生横向溢出。
-- `@media (max-height: 480px)` 压缩新建区、导航与账号区间距；历史区保留 `min-height: 64px`，账号区仍贴侧栏底部。
-- `@media (max-width: 860px)` 为抽屉布局：关闭态 `visibility: hidden`，移出键盘顺序；打开态恢复可见。打开时聚焦“新对话”按钮，关闭（含点击遮罩）时焦点回到菜单按钮，均使用 `preventScroll`；菜单按钮带 `aria-expanded`。
-- 已知限制：未实现 Esc 关闭与焦点陷阱，抽屉打开时 Tab 仍可进入页面主体；更极端高度（低于 320px）未纳入断言。
+- `App.vue` 渲染唯一的 `AppSidebar.vue`，传入认证状态和退出等账号操作。游客只看到导师探索与安全回跳登录入口。导师详情与本人提交详情分别高亮对应的列表入口。
+- 侧栏依次展示品牌、新对话、对话、历史（仅对话页）、导师组、我的分组与账号区。已登录用户从其他页面点击新对话时先调用 `startNew()` 清空共享消息和会话标识，再返回对话页。普通“对话”入口保留当前会话。在对话页内，由 `ChatWindow.vue` 使用 Teleport 将新建按钮与 `ChatHistory.vue` 挂入始终存在的目标节点，复用原有会话状态和事件。身份同步阻塞时两个目标同时隐藏。
+- 桌面侧栏宽 252px，历史区独立滚动，长标题与账号名单行省略。高度不超过 540px 时压缩间距，历史区至少 64px。
+- 宽度不超过 860px 时使用抽屉，最大宽度 86vw。收起时不参与键盘导航，展开时聚焦新对话或首个可用链接。Tab 在抽屉内循环，Esc、遮罩、页面跳转、新建或选择历史均可收起并将焦点还给菜单按钮。
 
 ### 2.10 对话引导与选项组件（P4-12-C / #130）
 
@@ -345,11 +344,11 @@ JSON、SSE 与历史恢复共用 `chatInteraction.ts` 归一化选项、选择�
 
 ### 2.11 账号显示名修改（#147）
 
-- 入口：`ChatSidebar.vue` 与 `ExploreSidebar.vue` 的底部账号区均挂载 `DisplayNameEditor.vue`；仅已登录时显示“修改显示名”按钮。
+- 入口：统一侧栏 `AppSidebar.vue` 的底部账号区挂载 `DisplayNameEditor.vue`；仅已登录时显示“修改显示名”按钮。
 - 交互：弹窗展示当前显示名、输入框、规则提示、错误提示与保存中禁用状态；保存失败保留原显示名，校验失败不发送请求；支持取消、点击遮罩与 Esc 关闭。
 - 校验：`auth/displayName.ts` 与后端同规则——先拒绝控制字符/换行，再去掉首尾空白，按 Unicode 码点长度 1–20，允许中英文（拉丁字母与汉字）、数字、空格与常用标点；界面只用文本插值，不使用 `v-html`。
 - 请求：`api/account.ts` 的 `updateDisplayName` 经 `protectedRequest` 发 `PATCH /api/me`，请求体仅 `{display_name}`；401 沿用既有认证失效处理，400/403/422/503 直接展示服务端 `message`。
-- 状态：成功后以 `useAuth.applyDisplayNameUpdate(updated, round)` 在 `authRound` 未变化且账号一致时合并 `identity.user.display_name`，保留 `expires_at`、聊天与草稿；不新增第二份昵称存储；所有 `useAccountDisplay` 消费方与顶栏随即刷新，无需重新登录或刷新页面；跨标签页只广播事件让其他标签重新 `/me`。
+- 状态：成功后以 `useAuth.applyDisplayNameUpdate(updated, round)` 在 `authRound` 未变化且账号一致时合并 `identity.user.display_name`，保留 `expires_at`、聊天与草稿；不新增第二份昵称存储；所有 `useAccountDisplay` 消费方与侧栏账号区随即刷新，无需重新登录或刷新页面；跨标签页只广播事件让其他标签重新 `/me`。
 - 范围：只改显示名，不改邮箱、密码、头像、账号注销、登录方式、对话标题，也不在审核/提交历史保存名字快照；未修改用户继续使用默认“北大用户XXXX”。
 - 样例模式：`api/sample.ts` 实现同一 `PATCH /api/me`（含 401/422/400 与同名校验），并在样例会话内保留修改后的显示名。
 - 测试：`tests/unit/display-name.spec.ts`（校验）、`account-api.spec.ts`（请求封装）、`auth-state.spec.ts`（状态合并与旧轮次隔离）、`display-name-editor.spec.ts`（入口、校验、保存中禁用、失败提示与即时刷新）、`sample-auth.spec.ts`（样例接口）。
