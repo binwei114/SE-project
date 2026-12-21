@@ -17,4 +17,4 @@
 - `docs/process/phase4/2026-12-15-final-verification.md`
 - `docs/process/phase4/2026-12-15-performance-stress.md`
 
-性能脚本位于 `scripts/perf/loadtest.py` 与 `scripts/perf/page_timing.cjs`。
+性能脚本位于 `scripts/perf/loadtest.py` 与 `scripts/perf/page_timing.cjs`，用法见 `scripts/perf/README.md`。
