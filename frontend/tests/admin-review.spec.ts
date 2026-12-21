@@ -150,7 +150,7 @@ test('凭证解锁覆盖 403 错误凭证与 503 服务不可用，有效凭证�
   await page.getByRole('button', { name: '验证并进入审核后台' }).click()
   await expect(page.getByRole('heading', { name: /导师14/ })).toBeVisible()
   await expect(page.getByRole('link', { name: 'https://cs.pku.edu.cn/faculty/14' })).toBeVisible()
-  await expect(page.getByText('提交审核')).toBeVisible()
+  await expect(page.getByText('提交审核', { exact: true })).toBeVisible()
 
   const storageDump = await page.evaluate(() => ({
     local: JSON.stringify(localStorage),
