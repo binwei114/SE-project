@@ -4,6 +4,7 @@ import {
 } from './chatInteraction'
 
 import { normalizeCampusEmail } from '../auth/email'
+import { validateDisplayName } from '../auth/displayName'
 import { normalizeResearchDirections, researchDirections } from '../data/mentorSubmission'
 import records from './sampleMentors.json'
 import type { AuthIdentity, ChatRequest, MentorDto, MentorSubmission, OwnSubmission } from './types'
@@ -14,6 +15,7 @@ let nextSubmissionId = Math.max(...mentors.map(item => item.id)) + 1
 const SAMPLE_CODE = '246810'
 const sampleCodes = new Map<string, { code: string; acceptedAt: number }>()
 const sampleUsers = new Map<string, string>()
+const sampleDisplayNames = new Map<string, string>()
 const sampleInterests = new Map<string, string[]>()
 const sampleFavorites = new Map<string, Set<number>>()
 const sampleOwned = new Map<string, OwnSubmission[]>()
@@ -180,6 +182,44 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
   ) {
     sampleIdentity = null
     return response({})
+  }
+
+  if (url.pathname === '/api/me' && init.method === 'PATCH') {
+    if (!sampleIdentity) {
+      return response({}, 401, '登录已失效，请重新登录')
+    }
+
+    let body: unknown
+    try {
+      body = JSON.parse(String(init.body))
+    } catch {
+      return response({}, 422, '请求体不是合法 JSON')
+    }
+    if (
+      !body || typeof body !== 'object' ||
+      Object.keys(body).length !== 1 ||
+      !('display_name' in body) ||
+      typeof (body as { display_name?: unknown }).display_name !== 'string'
+    ) {
+      return response({}, 422, '请求参数不合法')
+    }
+
+    const validation = validateDisplayName(
+      (body as { display_name: string }).display_name,
+    )
+    if (!validation.ok) {
+      return response({}, 400, validation.message)
+    }
+
+    sampleDisplayNames.set(sampleIdentity.user.email, validation.value)
+    sampleIdentity = {
+      ...sampleIdentity,
+      user: {
+        ...sampleIdentity.user,
+        display_name: validation.value,
+      },
+    }
+    return response(sampleIdentity.user)
   }
 
   if (url.pathname === '/api/me/interests') {
@@ -408,12 +448,12 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
         ?.replace(/[^a-z0-9]/g, '')
         .slice(-4) || 'user'
 
-    // 构建本次登录身份
+    // 构建本次登录身份；修改过的显示名在样例会话内保留
     const loggedInIdentity: AuthIdentity = {
       user: {
         id,
         email,
-        display_name: `北大用户${suffix}`,
+        display_name: sampleDisplayNames.get(email) ?? `北大用户${suffix}`,
       },
       expires_at: new Date(
         Date.now() + 86_400_000,

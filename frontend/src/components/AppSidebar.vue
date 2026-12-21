@@ -3,6 +3,7 @@ import { nextTick, ref, watch } from 'vue'
 import { useChatSession } from '../composables/useChatSession'
 import { useRoute, useRouter } from 'vue-router'
 import { useAccountDisplay } from '../auth/accountDisplay'
+import DisplayNameEditor from './DisplayNameEditor.vue'
 
 defineProps<{ signedIn: boolean; chat: boolean }>()
 const route = useRoute()
@@ -79,6 +80,9 @@ function handleClick(event: MouseEvent) {
         <div class="account-text">
           <div class="account-name">{{ name }}</div>
           <div class="account-role">{{ maskedEmail }}</div>
+          <div class="account-edit">
+            <DisplayNameEditor />
+          </div>
         </div>
       </template>
       <slot />
@@ -109,6 +113,7 @@ a:hover, a[aria-current], :deep(.new-chat:hover) {
 .account-text { min-width: 0; flex: 1; }
 .account-name, .account-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-role { font-size: 11px; color: var(--color-text-secondary); }
+.account-edit { margin-top: 4px; }
 .menu, .backdrop { display: none; }
 .sidebar :deep(:focus-visible), .menu:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 @media (max-height: 540px) {
@@ -116,6 +121,7 @@ a:hover, a[aria-current], :deep(.new-chat:hover) {
   strong { margin: 0 10px; font-size: 15px; }
   a, small, :deep(.new-chat) { padding: 1px 8px; font-size: 13px; }
   .account { padding: 4px 10px; }
+  .account-edit { margin-top: 0; }
 }
 @media (max-width: 860px) {
   .sidebar { display: none; max-width: 86vw; }

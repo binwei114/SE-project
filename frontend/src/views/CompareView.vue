@@ -15,6 +15,17 @@ let active: AbortController | undefined
 
 const compared = computed(() => selected.value.slice(0, 3))
 
+/** 对比页提示：公开收藏不足 2 位时优先如实说明，否则按已选人数给出下一步。 */
+function compareHint(selectedCount: number, favoriteCount: number): string {
+  if (favoriteCount < 2) return '当前收藏不足 2 位，至少需要 2 位导师才能开始对比。'
+  if (selectedCount <= 0) return '已选 0 位。请选择 2–3 位导师开始并排对比。'
+  if (selectedCount === 1) return '已选 1 位。再选择 1 位即可开始对比。'
+  if (selectedCount === 2) return '已选 2 位。可以再选 1 位，或直接查看下方对比。'
+  return '已选 3 位。已到 3 人上限。'
+}
+
+const hint = computed(() => compareHint(selected.value.length, items.value.length))
+
 function shown(values?: string[]) {
   const text = (values ?? []).map(item => item.trim()).filter(Boolean).join('、')
   return text || '未提供'
@@ -107,7 +118,7 @@ onBeforeUnmount(() => active?.abort())
           <button type="button" :disabled="busyId === item.id" @click="cancel(item)">取消收藏</button>
         </li>
       </ul>
-      <p class="description">已选 {{ selected.length }} 位。{{ selected.length < 2 ? '再选择至少 1 位后开始对比。' : selected.length === 3 ? '已到 3 人上限。' : '可以再选 1 位。' }}</p>
+      <p class="description">{{ hint }}</p>
       <div v-if="compared.length >= 2" class="compare-grid" :style="{ gridTemplateColumns: `repeat(${compared.length}, minmax(0, 1fr))` }">
         <article v-for="item in compared" :key="item.id">
           <h2><RouterLink :to="`/mentors/${item.id}`">{{ item.name }}</RouterLink></h2>
