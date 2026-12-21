@@ -322,10 +322,8 @@ for (const width of widths) {
     })
 
     // Tab navigation and native Enter/Space behavior.
-    await page.getByRole('link', {
-      name: '提交导师资料',
-      exact: true,
-    }).focus()
+    await groups.first().locator('summary').focus()
+    await page.keyboard.press('Shift+Tab')
 
     for (let i = 0; i < 3; i++) {
       const group = groups.nth(i)

@@ -12,8 +12,7 @@ function read(relativePath: string): string {
 // 1. 文案不再出现；2. 组件不再直接引用写死身份；3. 侧栏改用统一认证来源。
 test('侧栏与消息气泡不再出现写死的示例身份文案', () => {
   for (const file of [
-    'components/ChatSidebar.vue',
-    'components/ExploreSidebar.vue',
+    'components/AppSidebar.vue',
     'components/ChatMessage.vue',
     'data/profile.ts',
   ]) {
@@ -32,10 +31,9 @@ test('消息气泡不再引用写死的当前用户', () => {
   expect(read('components/ChatMessage.vue')).not.toMatch(/currentUser/)
 })
 
-test('两个侧栏都从认证来源派生账号展示', () => {
+test('统一侧栏从认证来源派生账号展示', () => {
   for (const file of [
-    'components/ChatSidebar.vue',
-    'components/ExploreSidebar.vue',
+    'components/AppSidebar.vue',
   ]) {
     expect(read(file), file).toMatch(/useAccountDisplay/)
   }

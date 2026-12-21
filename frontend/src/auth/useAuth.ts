@@ -3,7 +3,7 @@ import { computed, readonly, ref } from 'vue'
 
 import { useChatSession } from '../composables/useChatSession'
 import { ApiError } from '../api/request'
-import type { AuthIdentity } from '../api/types'
+import type { AuthIdentity, AuthUser } from '../api/types'
 import { clearAdminReviewToken } from './useAdminReviewToken'
 
 import {
@@ -279,7 +279,50 @@ export function acceptVerifiedLogin(
 }
 
 // ========================================
-// 6. 重新向服务器验证身份
+// 6. 应用显示名修改结果
+// ========================================
+
+/**
+ * 将 PATCH /api/me 的返回写回共享认证状态。
+ *
+ * 只合并同一账号的 display_name，不改变邮箱、到期时间与聊天状态。
+ * 旧轮次的响应不能覆盖新账号；跨标签页只通知重新 /me，不传递资料。
+ */
+export function applyDisplayNameUpdate(
+  updatedUser: AuthUser,
+  expectedRound: number,
+): boolean {
+  if (
+    expectedRound !== authRound.value ||
+    status.value !== 'authenticated' ||
+    isLogoutPending()
+  ) {
+    return false
+  }
+
+  const current = identity.value
+  if (
+    current === null ||
+    current.user.id !== updatedUser.id ||
+    current.user.email !== updatedUser.email
+  ) {
+    return false
+  }
+
+  identity.value = {
+    ...current,
+    user: {
+      ...current.user,
+      display_name: updatedUser.display_name,
+    },
+  }
+
+  publishAuthChange()
+  return true
+}
+
+// ========================================
+// 7. 重新向服务器验证身份
 // ========================================
 
 /**
@@ -391,7 +434,7 @@ export async function revalidateAuth(): Promise<void> {
 }
 
 // ========================================
-// 7. 提供给页面和路由的共享状态
+// 8. 提供给页面和路由的共享状态
 // ========================================
 
 /**
@@ -423,5 +466,6 @@ export function useAuth() {
     initializeAuth,
     revalidateAuth,
     logoutAuth,
+    applyDisplayNameUpdate,
   }
 }
