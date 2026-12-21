@@ -193,7 +193,7 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
 
   if (url.pathname === '/api/mentors/colleges') {
     const names = mentors.filter(m => m.status === 'approved').map(m => m.college.split('（')[0]!.trim())
-    return response({ colleges: [...new Set(names.filter(Boolean))].sort() })
+    return response({ items: [...new Set(names.filter(Boolean))].sort().map(name => ({ name })) })
   }
 
   if (url.pathname === '/api/mentors' && (init.method ?? 'GET') === 'GET') {

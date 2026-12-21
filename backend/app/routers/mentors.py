@@ -51,7 +51,7 @@ async def list_colleges(repo=Depends(get_repository)):
         names = [m.college for m in SEED_MENTORS if m.status == 'approved']
     else:
         names = await repo.approved_colleges()
-    return ok({'colleges': canonical_colleges(names)})
+    return ok({'items': [{'name': name} for name in canonical_colleges(names)]})
 
 
 @router.get('/{mentor_id}')

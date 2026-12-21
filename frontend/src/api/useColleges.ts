@@ -9,9 +9,11 @@ export function useColleges() {
     loading.value = true
     failed.value = false
     try {
-      const data = await request<{ colleges: string[] }>('/api/mentors/colleges')
-      if (!Array.isArray(data.colleges) || data.colleges.some(name => typeof name !== 'string' || !name.trim())) throw new Error('学院列表格式错误')
-      colleges.value = data.colleges
+      const { items } = await request<{ items: { name: string; count?: number }[] }>('/api/mentors/colleges')
+      if (!Array.isArray(items) || items.some(item => typeof item?.name !== 'string' || !item.name.trim())) {
+        throw new Error('学院列表格式错误')
+      }
+      colleges.value = items.map(item => item.name)
     } catch {
       failed.value = true
     } finally {

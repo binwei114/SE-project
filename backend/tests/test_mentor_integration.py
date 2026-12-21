@@ -80,7 +80,8 @@ def test_published_mentor_is_visible_and_withdrawn_mentor_is_hidden(client, auth
     college = f'测试学院-{uuid4().hex[:8]}'
 
     def options():
-        return client.get('/api/mentors/colleges').json()['data']['colleges']
+        items = client.get('/api/mentors/colleges').json()['data']['items']
+        return [item['name'] for item in items]
 
     login_submitter(client)
     response = client.post('/api/mentors', json={'name': f'虚构公开导师-{uuid4().hex[:8]}', 'title': '教授', 'college': f'{college}（交叉方向）', 'research_directions': ['人工智能'], 'tags': ['公共层联调']}, headers=ORIGIN_HEADERS)

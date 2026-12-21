@@ -123,7 +123,7 @@ test('rejected detail refills the form, keeps it after a conflict, and shows pen
   const record = owned('待补正导师', 'rejected', '请补充论文')
   const fetch = vi.fn()
     .mockResolvedValueOnce(envelope(record))
-    .mockResolvedValueOnce(envelope({ colleges: ['新学院'] }))
+    .mockResolvedValueOnce(envelope({ items: [{ name: '新学院' }] }))
     .mockResolvedValueOnce(envelope({ status: 'rejected' }, 409, '资料已更新，请重新读取后再提交'))
     .mockResolvedValueOnce(envelope({ id: 4, status: 'pending', updated_at: '2026-12-02T00:00:00Z' }))
   vi.stubGlobal('fetch', fetch)

@@ -6,7 +6,7 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 const mentor = (id = 12) => ({ id, name: `测试导师${id}`, title: '教授', college: '测试学院', major: '', research_directions: ['人工智能', '理论'], topics: ['测试课题'], description: '接口契约测试用虚构条目', homepage_url: 'https://example.com/profile', papers: [{ title: '测试论文', url: 'https://example.com/paper' }], tags: ['NLP', '测试'], status: 'approved', created_by: 'seed', created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', source_url: 'https://example.com/source' })
 const reply = (route: Route, data: unknown, status = 200, message = 'ok') => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: status < 300 ? 0 : status, message, data }) })
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/mentors/colleges', route => reply(route, { colleges: ['测试学院', '新学院'] }))
+  await page.route('**/api/mentors/colleges', route => reply(route, { items: [{ name: '测试学院', count: 1 }, { name: '新学院' }] }))
 })
 async function fillRequired(page: Page) {
   await page.getByLabel('姓名', { exact: false }).fill('虚构测试导师')
@@ -223,3 +223,26 @@ for (const width of [320, 768, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   })
 }
+
+test('键盘选择学院和手填入口', async ({ page }) => {
+  await mockChatIdentity(page)
+  // 用英文首字母触发原生 select 的键盘查找，无需系统输入法。
+  await page.route('**/api/mentors/colleges', route => reply(route, { items: [{ name: 'A学院' }, { name: 'B学院' }] }))
+  await page.route('**/api/mentors?*', route => reply(route, { items: [], total: 0, page: 1, page_size: 20 }))
+  await page.goto('/mentors')
+  await page.locator('.college-filter summary').press('Enter')
+  const filter = page.getByRole('combobox', { name: '学院' })
+  await expect(filter).toBeEnabled()
+  await page.keyboard.press('Tab')
+  await expect(filter).toBeFocused()
+  await page.keyboard.press('b')
+  await expect.poll(() => new URL(page.url()).searchParams.get('college')).toBe('B学院')
+  await page.goto('/submit')
+  const field = page.getByRole('combobox', { name: '学院' })
+  await expect(field).toBeEnabled()
+  await field.press('a')
+  await expect(field).toHaveValue('A学院')
+  await field.selectOption({ label: '其他（手动填写）' })
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel('手动填写学院')).toBeFocused()
+})

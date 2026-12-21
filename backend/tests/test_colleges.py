@@ -18,6 +18,6 @@ def test_public_colleges(monkeypatch):
     with TestClient(app) as client:
         result = client.get('/api/mentors/colleges')
         assert result.status_code == 200
-        assert result.json()['data']['colleges'] == ['智能学院', '计算机学院']
+        assert result.json()['data']['items'] == [{'name': '智能学院'}, {'name': '计算机学院'}]
         monkeypatch.setattr(settings, 'USE_SEED_DATA', True)
-        assert len(client.get('/api/mentors/colleges').json()['data']['colleges']) == 8
+        assert len(client.get('/api/mentors/colleges').json()['data']['items']) == 8
