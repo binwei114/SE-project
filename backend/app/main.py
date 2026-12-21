@@ -17,6 +17,7 @@ from app.db.maintenance import cleanup_expired_sessions, start_cleanup_task
 from app.routers import health_router, ops_router, mentors_router, chat_router
 from app.routers.auth import log_auth_readiness
 from app.routers.auth import router as auth_router
+from app.routers.account import router as account_router
 from app.routers.favorites import router as favorites_router
 from app.routers.interests import router as interests_router
 from app.routers.submissions import router as submissions_router
@@ -72,6 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(chat_router)
     app.include_router(review_router)
     app.include_router(auth_router)
+    app.include_router(account_router)
     app.include_router(favorites_router)
     app.include_router(interests_router)
     app.include_router(submissions_router)
