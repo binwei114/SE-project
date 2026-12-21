@@ -994,7 +994,7 @@ for (const viewport of [
       await mockList(page, items)
       await page.goto('/')
 
-      if (viewport.width <= 860) {
+      if (viewport.width < 860) {
         await page.getByRole('button', {
           name: '打开侧边栏',
         }).click()
@@ -1021,26 +1021,16 @@ for (const viewport of [
       ).toBeInViewport()
 
       await expect(
-        nav.getByRole('link', { name: '我的收藏' }),
+        nav.getByRole('link', { name: '收藏与对比' }),
       ).toBeInViewport()
 
       await expect(account).toBeInViewport()
 
-      await expect(nav.getByRole('link'))
-        .toHaveText(['导师探索', '我的收藏'])
-
-      const structure = await sidebar.evaluate(element =>
-        Array.from(element.children).map(child =>
-          child.className,
-        ),
-      )
-
-      expect(structure).toEqual([
-        'sidebar-top',
-        'history',
-        'sidebar-nav',
-        'account',
-      ])
+      await expect(sidebar.getByRole('link'))
+        .toHaveText(['对话', '导师探索', '收藏与对比', '我的兴趣', '我的提交', '提交导师资料'])
+      await expect(sidebar.locator('a[aria-current="page"]')).toHaveText('对话')
+      await expect(nav.locator(':scope > h2')).toHaveText(['导师', '我的'])
+      await expect(sidebar.locator('.sidebar-top + .history + .sidebar-nav')).toHaveCount(1)
 
       const before = await sidebar.evaluate(element => {
         const history = element.querySelector('.history')!
@@ -1130,7 +1120,7 @@ for (const viewport of [
       })).toBeInViewport()
 
       await expect(nav.getByRole('link', {
-        name: '我的收藏',
+        name: '收藏与对比',
       })).toBeInViewport()
 
       await expect(account).toBeInViewport()
@@ -1181,6 +1171,7 @@ for (const width of [320, 1280]) {
 
       await page.goto('/')
 
+      await page.locator('.composer textarea').fill('切换后清空这段草稿')
       const sidebar = page.locator('.sidebar')
       const menu = page.getByRole('button', {
         name: '打开侧边栏',
@@ -1206,11 +1197,11 @@ for (const width of [320, 1280]) {
       })
 
       const favorites = sidebar.getByRole('link', {
-        name: '我的收藏',
+        name: '收藏与对比',
         exact: true,
       })
 
-      if (width <= 860) {
+      if (width < 860) {
         await expect(sidebar).toBeHidden()
 
         await menu.focus()
@@ -1226,6 +1217,9 @@ for (const width of [320, 1280]) {
       await expect(refresh).toBeEnabled()
 
       await page.keyboard.press('Tab')
+      await expect(sidebar.getByRole('link', { name: '对话', exact: true })).toBeFocused()
+
+      await page.keyboard.press('Tab')
       await expect(refresh).toBeFocused()
 
       await page.keyboard.press('Tab')
@@ -1235,8 +1229,9 @@ for (const width of [320, 1280]) {
 
       await expect(page.locator('.chat-title'))
         .toHaveText('A历史问题')
+      await expect(page.locator('.composer textarea')).toHaveValue('')
 
-      if (width <= 860) {
+      if (width < 860) {
         await expect(sidebar).toBeHidden()
         await expect(menu).toBeFocused()
 
@@ -1254,7 +1249,7 @@ for (const width of [320, 1280]) {
       await expect(page.locator('.thread .turn'))
         .toHaveCount(0)
 
-      if (width <= 860) {
+      if (width < 860) {
         await expect(sidebar).toBeHidden()
         await expect(menu).toBeFocused()
 
@@ -1266,6 +1261,9 @@ for (const width of [320, 1280]) {
       await expect(refresh).toBeEnabled()
       await expect(sidebar.locator('.history-item')).toHaveCount(2)
       await expect(newChat).toBeFocused()
+
+      await page.keyboard.press('Tab')
+      await expect(sidebar.getByRole('link', { name: '对话', exact: true })).toBeFocused()
 
       await page.keyboard.press('Tab')
       await expect(refresh).toBeFocused()
@@ -1292,7 +1290,7 @@ for (const width of [320, 1280]) {
 
       await page.goto('/')
 
-      if (width <= 860) {
+      if (width < 860) {
         await menu.focus()
         await page.keyboard.press('Enter')
       }

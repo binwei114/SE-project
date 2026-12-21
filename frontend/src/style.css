@@ -33,15 +33,15 @@ body { margin: 0; }
 a { color: var(--color-primary); text-decoration: none; }
 a:hover { color: var(--color-accent); text-decoration: underline; }
 * { box-sizing: border-box; }
-.app-shell { min-height: 100vh; }
-.site-header { background: var(--color-primary); border-bottom: 1px solid #760608; }
-.header-content { max-width: 1120px; margin: 0 auto; padding: 0 28px; min-height: 72px; display: flex; justify-content: space-between; align-items: center; gap: 24px; }
-.brand { color: #fff; font-size: 16px; font-weight: 600; }
-.brand:hover { color: #fff; text-decoration: none; }
-nav { display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; }
-nav a { color: #fff; padding: 8px 12px; border-radius: 6px; }
-nav a:hover, nav .router-link-exact-active { color: #fff; background: #760608; text-decoration: none; }
-main { max-width: 1120px; margin: 0 auto; padding: 48px 28px; }
+.app-shell { height: 100vh; height: 100dvh; display: flex; }
+.app-content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.app-content > main { flex: 1; min-height: 0; overflow-y: auto; }
+.app-content > main > :where(:not(.workspace, .mentor-library, .mentor-detail)) {
+  width: min(100% - 56px, 1064px);
+  margin: 48px auto;
+}
+.mentor-library { min-height: 100%; }
+.app-content .workspace { height: 100%; }
 small { color: var(--color-text-secondary); font-size: 12px; }
 h1, .page-title { font-size: 28px; font-weight: 600; margin: 0 0 12px; }
 h2, .section-title { font-size: 18px; font-weight: 600; }
@@ -49,27 +49,12 @@ h3, .card-title { font-size: 16px; font-weight: 600; }
 button, .el-button { font-family: inherit; font-size: 14px; font-weight: 500; }
 .description { color: var(--color-text-secondary); margin: 0 0 24px; }
 a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+@media (width < 860px) {
+  .app-content { padding-top: 48px; }
+}
 @media (max-width: 640px) {
-  .header-content { align-items: flex-start; flex-direction: column; gap: 12px; padding: 20px; }
-  nav { gap: 4px; }
-  main { padding: 32px 20px; }
-}
-.app-shell--chat {
-  height: 100vh;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.app-shell--chat .site-header { flex-shrink: 0; }
-.app-shell--chat .header-content { max-width: none; }
-.app-shell--chat main {
-  flex: 1;
-  min-height: 0;
-  max-width: none;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
+  .app-content > main > :where(:not(.workspace, .mentor-library, .mentor-detail)) {
+    width: calc(100% - 40px);
+    margin: 24px auto;
+  }
 }

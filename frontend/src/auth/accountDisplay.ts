@@ -53,7 +53,7 @@ export function maskEmail(email: string | null | undefined): string {
 }
 
 /**
- * 账号展示的唯一来源：侧栏、消息气泡与顶部栏共用同一份认证状态，
+ * 账号展示的唯一来源：侧栏与消息气泡共用同一份认证状态，
  * 不再各自引用写死的示例身份。
  */
 export function useAccountDisplay() {

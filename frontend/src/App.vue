@@ -19,7 +19,7 @@ import { useAuthNavigation } from './auth/useAuthNavigation'
 import { resolveReturnTo } from './auth/returnTo'
 import { startAuthSyncLifecycle } from './auth/authSyncLifecycle'
 
-import ExploreSidebar from './components/ExploreSidebar.vue'
+import AppSidebar from './components/AppSidebar.vue'
 
 // ========================================
 // 1. 路由与全局认证状态
@@ -31,17 +31,6 @@ const auth = useAuth()
 
 // 当前认证状态
 const authStatus = computed(() => auth.status.value)
-
-// 当前登录用户的显示名称
-const currentUserName = computed(() => {
-  const user = auth.user.value
-
-  return (
-    user?.display_name?.trim() ||
-    user?.email ||
-    '已登录用户'
-  )
-})
 
 // ========================================
 // 2. 路由保护与页面实例管理
@@ -206,7 +195,7 @@ async function retryPrivateIdentity() {
  */
 const loginTo = computed<RouteLocationRaw>(() => {
   if (route.name === 'login') {
-    return '/login'
+    return route.fullPath
   }
 
   const returnTo = resolveReturnTo(
@@ -266,241 +255,100 @@ async function handleLogout() {
 // 是否正在使用本地样例模式
 const usingSample = isSampleMode()
 
-// 是否为 AI 对话页面
-const isChat = computed(
-  () => route.name === 'chat',
-)
-
-// 是否为导师库列表页面
-const isLibrary = computed(
-  () => route.name === 'mentors',
-)
-
-// 是否为导师详情页面
-const isDetail = computed(
-  () => route.name === 'mentor-detail',
-)
+const drawerOpen = ref(false)
 </script>
 
 <template>
-  <div
-    class="app-shell"
-    :class="{
-      'app-shell--chat': isChat,
-      'app-shell--library': isLibrary,
-      'app-shell--detail': isDetail,
-    }"
-  >
-    <!-- ===================================== -->
-    <!-- 1. 网站顶部导航栏 -->
-    <!-- ===================================== -->
+  <div class="app-shell">
+    <AppSidebar
+      v-model:open="drawerOpen"
+      :login-to="loginTo"
+      :logout-busy="logoutBusy"
+      :blocked="privateViewBlocked"
+      @logout="handleLogout"
+    />
 
-    <header class="site-header">
-      <div class="header-content">
-        <RouterLink
-          class="brand"
-          to="/"
-        >
-          未名研途
-        </RouterLink>
+    <div class="app-content" :inert="drawerOpen">
+      <!-- ===================================== -->
+      <!-- 2. 样例模式提示横幅 -->
+      <!-- ===================================== -->
 
-        <nav aria-label="主导航">
-          <!-- 公开导师库 -->
-          <RouterLink
-            to="/mentors"
-            :class="{
-              'router-link-exact-active':
-                route.path.startsWith('/mentors'),
-            }"
-          >
-            探索导师
-          </RouterLink>
-
-          <!-- AI 对话 -->
-          <RouterLink to="/">
-            对话
-          </RouterLink>
-
-          <!-- 导师资料提交 -->
-          <RouterLink to="/submit">
-            提交资料
-          </RouterLink>
-
-          <!-- ================================= -->
-          <!-- 已登录状态 -->
-          <!-- ================================= -->
-
-          <template
-            v-if="authStatus === 'authenticated'"
-          >
-            <RouterLink to="/interests">我的兴趣</RouterLink>
-            <RouterLink to="/compare">我的收藏</RouterLink>
-            <RouterLink to="/my-submissions">我的提交</RouterLink>
-            <span
-              class="nav-user"
-              :title="currentUserName"
-            >
-              {{ currentUserName }}
-            </span>
-
-            <button
-              type="button"
-              class="nav-action"
-              :disabled="logoutBusy"
-              @click="handleLogout"
-            >
-              {{
-                logoutBusy
-                  ? '正在退出…'
-                  : '退出登录'
-              }}
-            </button>
-          </template>
-
-          <!-- ================================= -->
-          <!-- 退出尚未得到服务器确认 -->
-          <!-- ================================= -->
-
-          <template
-            v-else-if="authStatus === 'logout_pending'"
-          >
-            <span class="nav-warning">
-              退出尚未确认
-            </span>
-
-            <button
-              type="button"
-              class="nav-action"
-              :disabled="logoutBusy"
-              @click="handleLogout"
-            >
-              {{
-                logoutBusy
-                  ? '正在退出…'
-                  : '重试退出'
-              }}
-            </button>
-          </template>
-
-          <!-- ================================= -->
-          <!-- 首次初始化认证状态 -->
-          <!-- ================================= -->
-
-          <span
-            v-else-if="authStatus === 'initializing'"
-            class="nav-muted"
-          >
-            正在确认身份…
-          </span>
-
-          <!-- ================================= -->
-          <!-- 认证服务异常 -->
-          <!-- ================================= -->
-
-          <RouterLink
-            v-else-if="authStatus === 'unavailable'"
-            to="/auth-unavailable"
-          >
-            身份异常
-          </RouterLink>
-
-          <!-- ================================= -->
-          <!-- 游客登录入口 -->
-          <!-- ================================= -->
-
-          <RouterLink
-            v-else
-            :to="loginTo"
-          >
-            登录
-          </RouterLink>
-        </nav>
-      </div>
-    </header>
-
-    <!-- ===================================== -->
-    <!-- 2. 样例模式提示横幅 -->
-    <!-- ===================================== -->
-
-    <div
-      v-if="usingSample"
-      class="sample-banner"
-      role="status"
-    >
-      样例模式 · 全部为虚构示例 · 提交不入库 ·
-      不代表真实后端联调
-    </div>
-
-    <!-- ===================================== -->
-    <!-- 3. 退出失败提示 -->
-    <!-- ===================================== -->
-
-    <div
-      v-if="
-        authStatus === 'logout_pending' &&
-        auth.errorMessage.value
-      "
-      class="auth-warning"
-      role="alert"
-    >
-      {{ auth.errorMessage.value }}
-    </div>
-
-    <!-- ===================================== -->
-    <!-- 4. 主业务区域 -->
-    <!-- ===================================== -->
-
-    <main
-      :class="{
-        'auth-sync-checking': privateViewBlocked,
-      }"
-      :inert="privateViewBlocked ? true : undefined"
-      :aria-hidden="
-        privateViewBlocked ? 'true' : undefined
-      "
-    >
-      <!-- 导师库侧边栏 -->
-      <ExploreSidebar
-        v-if="isLibrary"
-      />
-
-      <!--
-        正常情况下展示路由页面。
-
-        已登录用户遇到临时 503 时：
-        - 保留页面实例
-        - 使用 inert 禁止交互
-        - 使用 CSS 临时隐藏内容
-
-        同账号恢复后：
-        - routeViewKey 不变
-        - 页面不需要重新挂载
-
-        切换账号后：
-        - authRound 改变
-        - routeViewKey 改变
-        - 旧账号页面重新创建
-      -->
-
-      <RouterView
-        v-if="canRenderRoute"
-        v-slot="{ Component }"
-      >
-        <component
-          :is="Component"
-          :key="routeViewKey"
-        />
-      </RouterView>
-
-      <!-- 不允许渲染受保护内容时的提示 -->
       <div
-        v-else
-        class="auth-checking"
+        v-if="usingSample"
+        class="sample-banner"
         role="status"
       >
-        正在处理登录状态，受保护内容暂不可显示。
+        样例模式 · 全部为虚构示例 · 提交不入库 ·
+        不代表真实后端联调
       </div>
-    </main>
+
+      <!-- ===================================== -->
+      <!-- 3. 退出失败提示 -->
+      <!-- ===================================== -->
+
+      <div
+        v-if="
+          authStatus === 'logout_pending' &&
+          auth.errorMessage.value
+        "
+        class="auth-warning"
+        role="alert"
+      >
+        {{ auth.errorMessage.value }}
+      </div>
+
+      <!-- ===================================== -->
+      <!-- 4. 主业务区域 -->
+      <!-- ===================================== -->
+
+      <main
+        :key="route.path"
+        :class="{
+          'auth-sync-checking': privateViewBlocked,
+        }"
+        :inert="privateViewBlocked ? true : undefined"
+        :aria-hidden="
+          privateViewBlocked ? 'true' : undefined
+        "
+      >
+        <!--
+          正常情况下展示路由页面。
+
+          已登录用户遇到临时 503 时：
+          - 保留页面实例
+          - 使用 inert 禁止交互
+          - 使用 CSS 临时隐藏内容
+
+          同账号恢复后：
+          - routeViewKey 不变
+          - 页面不需要重新挂载
+
+          切换账号后：
+          - authRound 改变
+          - routeViewKey 改变
+          - 旧账号页面重新创建
+        -->
+
+        <RouterView
+          v-if="canRenderRoute"
+          v-slot="{ Component }"
+        >
+          <component
+            :is="Component"
+            :key="routeViewKey"
+          />
+        </RouterView>
+
+        <!-- 不允许渲染受保护内容时的提示 -->
+        <div
+          v-else
+          class="auth-checking"
+          role="status"
+        >
+          正在处理登录状态，受保护内容暂不可显示。
+        </div>
+      </main>
+    </div>
 
     <!-- ===================================== -->
     <!-- 5. 跨标签页身份同步与 503 提示 -->
@@ -646,50 +494,7 @@ main.auth-sync-checking {
 }
 
 /* ========================================
-   5. 导航栏中的用户信息
-======================================== */
-
-.nav-user {
-  max-width: 160px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 13px;
-}
-
-/* ========================================
-   6. 登录退出按钮
-======================================== */
-
-.nav-action {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.nav-action:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-/* ========================================
-   7. 导航栏认证状态
-======================================== */
-
-.nav-warning {
-  color: #b45309;
-  font-size: 13px;
-}
-
-.nav-muted {
-  color: #777;
-  font-size: 13px;
-}
-
-/* ========================================
-   8. 退出失败警告
+   5. 退出失败警告
 ======================================== */
 
 .auth-warning {

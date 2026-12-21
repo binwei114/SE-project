@@ -1,6 +1,7 @@
 # 前端架构说明
 
-> 当前版本：v0.15（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，单选/多选确认后才发出所选文字，可选 `label` 作为 legend；收藏对比入口仍用现有 `/compare`。会话接入由 #130 主负责人继续完成）
+> 当前版本：v0.16（2026-12-20，UX-01 / #144，待评审）全站共用左侧栏，统一游客入口、路由高亮与移动端抽屉。详见 §2.9、§5.6。
+> 版本：v0.15（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，单选/多选确认后才发出所选文字，可选 `label` 作为 legend；收藏对比入口仍用现有 `/compare`。会话接入由 #130 主负责人继续完成）
 > 版本：v0.14（2026-12-08，#132；2026-12-09 评审）：增加回复依据、资料不足状态、通用回答与澄清展示、建议问题确认提交及历史兼容。
 > 版本：v0.13（2026-12-08，#131 第二部分；2026-12-09 评审）：对话侧栏分组与历史区独立滚动、短视口紧凑布局、移动端抽屉焦点管理。
 > 版本：v0.12（2026-12-07，#131 第一部分；2026-12-09 评审与真实联调通过）：统一会话标题规则，兼容历史接口 title 字段，分离标题与末条消息预览。
@@ -189,18 +190,18 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 - 跨标签页：`authMutationLock.ts` 用 Web Locks 对登录/退出等改 Cookie 操作同源串行（锁覆盖至响应处理完成；不支持时降级为实例内 Promise 队列）；`authSyncChannel.ts` 用 BroadcastChannel 只发事件类型（不含任何凭证/身份资料），接收方一律重新 `/me` 实测；窗口 `focus` 与 `visibilitychange` 亦触发重验证（`authSyncLifecycle.ts`）。
 - 浏览器兼容范围：Web Locks 需 Chrome 69+ / Edge 79+ / Safari 15.4+ / Firefox 96+；BroadcastChannel 需 Chrome 54+ / Edge 79+ / Safari 15.4+ / Firefox 38+。不满足时自动降级（实例内队列 + focus/可见性兜底），协调语义与安全行为不变；课程演示与验收目标浏览器（Edge/Chrome 最新版）均满足。
 - 样例模式：`sampleIdentity` 为模块级内存态，刷新即重置回游客（样例语义，页面可解释）；真实模式失败不自动降级为样例。
-- 回跳：守卫、页面内导航、恢复页与顶栏登录入口全部复用 `src/auth/returnTo.ts`，不另写回跳算法。
+- 回跳：守卫、页面内导航、恢复页与侧栏登录入口全部复用 `src/auth/returnTo.ts`，不另写回跳算法。
 
 ### 2.6 兴趣管理与对话候选（P4-01）
 
-- 顶栏账号区进入 `/interests`。页面以服务端 GET/PUT 回包为准，多选项复用提交页研究方向词表，已保存兴趣归账号所有。
+- 从侧栏“我的兴趣”进入 `/interests`。页面以服务端 GET/PUT 回包为准，多选项复用提交页研究方向词表，已保存兴趣归账号所有。
 - 可选的聊天候选字段见接口契约 §4.4。单条回复可打开候选面板，读取当前兴趣，预览勾选后的最终标签，再确认保存。候选仅随当前聊天保存在内存，忽略重复或词表外值。
 - 管理页与确认面板共用 `useInterestProfile`、`api/interests.ts` 和 `protectedRequest`。组件卸载时取消正在等待的请求；账号变更时由原有守卫切换受保护页面实例。
 - 离线样例的兴趣按模拟账号在内存中保存，刷新遵循样例登录态的重置规则。
 
 ### 2.7 管理员审核后台行为（P4-09）
 
-- 路由与可见性：`/admin/review` 标记 `meta.requiresAuth: true` 并纳入 `src/auth/returnTo.ts` 白名单；不在普通学生侧栏或顶栏露出入口，通过地址直达访问；
+- 路由与可见性：`/admin/review` 标记 `meta.requiresAuth: true` 并纳入 `src/auth/returnTo.ts` 白名单；普通学生侧栏不显示管理入口，通过地址直达访问；
 - 双凭证与内存态（`src/auth/useAdminReviewToken.ts`）：页面进入后先校验内存中的 `X-Admin-Token`，未解锁时通过 `GET /api/review/pending` 验证；凭证仅保存在与 `authRound` 绑定的响应式内存中，绝不写入 `localStorage`、`sessionStorage`、Cookie 或 URL；刷新页面、手动锁定、退出登录、换号、401 失效及跨标签页退出均立即清零；
 - 核验与自审拦截：桌面端左右双栏展示待审队列与导师详情（含研究方向、课题、简介、`source_url` / `homepage_url` / `papers` 外链、`review_records` 与 `embedding_status`）；前端识别 `created_by === 'user:' + user.id` 标注“本人提交”并禁用操作按钮；错误处理严格区分“本人限制 403”（不清空内存凭证）与“无审核权限 403”（清空并退回解锁面板）；
 - 状态冲突与结果回执：`approve` / `reject` 请求体携带当前详情的 `expected_updated_at`（`reject` 同时校验 1–500 字理由）；收到 HTTP `409` 时在详情顶部提示冲突并自动重新拉取最新详情与队列，提示不随审核面板消失；`expected_updated_at` 版本比对已随 P4-07 / #99 落地，过期版本返回 409；审核完成后队列移除该条目，右侧保留最新回执（当 `approve` 返回 `embedding_status === 'failed'` 时显示显眼警示横幅）；
@@ -223,7 +224,7 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 
 #### 2.8.2 侧栏列表行为
 
-- 登录成功后读取本人有效会话。
+- 仅已登录用户进入对话页时读取本人有效会话。
 - 采用服务端最近活动排序，每页 20 项，支持加载更多。
 - 历史会话主标题优先使用服务端返回的 title。
 - title 缺失、null 或非字符串时统一归一为空字符串。
@@ -252,7 +253,7 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 - 不新增浏览器持久化存储，不改变请求隔离机制。
 
 列表 title 契约见 `docs/spec/api.md` v1.12 §3.1.1；后端 #133 已实现，2026-12-09 完成真实联调。
-侧栏导航分组与独立滚动属于 #131 第二部分。
+侧栏导航分组与独立滚动见 §2.9。
 
 #### 2.8.3 历史恢复与续聊
 
@@ -303,23 +304,30 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 | src/composables/useChatHistory.ts | 列表分页、加载、刷新、失败处理及账号隔离 |
 | src/composables/useChatSession.ts | 历史恢复、原会话续聊及统一请求取消 |
 | src/components/ChatSidebar.vue | 历史列表及选择交互 |
-| src/components/ChatWindow.vue | 历史恢复入口、加载及错误反馈 |
+| src/components/ChatWindow.vue | 历史恢复时的草稿重置、加载及错误反馈 |
 | src/components/ChatComposer.vue | 历史恢复期间的独立输入禁用状态 |
 
-### 2.9 侧栏布局与独立滚动（#131 第二部分）
+### 2.9 全站左侧栏与独立滚动（UX-01 / #144）
 
-- 侧栏 DOM 顺序固定为：新建对话（`.sidebar-top`）→ 历史对话（`.history`）→ 快捷导航（`.sidebar-nav`：导师探索、我的收藏）→ 账号信息（`.account`）。桌面端与移动端共用同一顺序。
-- 历史区是唯一滚动容器：`flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain`。其余三块 `flex: 0 0 auto`，滚动历史不影响固定区域。
-- 侧栏与各区块设 `min-width: 0`；长标题、长预览、账号名单行省略，侧栏保持 280px，窄屏下 `max-width: 100%`，不产生横向溢出。
-- `@media (max-height: 480px)` 压缩新建区、导航与账号区间距；历史区保留 `min-height: 64px`，账号区仍贴侧栏底部。
-- `@media (max-width: 860px)` 为抽屉布局：关闭态 `visibility: hidden`，移出键盘顺序；打开态恢复可见。打开时聚焦“新对话”按钮，关闭（含点击遮罩）时焦点回到菜单按钮，均使用 `preventScroll`；菜单按钮带 `aria-expanded`。
-- 已知限制：未实现 Esc 关闭与焦点陷阱，抽屉打开时 Tab 仍可进入页面主体；更极端高度（低于 320px）未纳入断言。
+`App.vue` 在路由视图外挂载唯一的 `AppSidebar.vue`。所有页面共用侧栏和可滚动的内容区，移除顶部栏。品牌“未名研途”在侧栏顶部，账号信息与退出操作置底。路由名称、分组和文案集中在 `AppSidebar.vue`。
+
+| 位置 | 登录后显示 | 当前页标记 |
+|---|---|---|
+| 对话区 | 新对话、对话 | `/` 高亮“对话” |
+| 历史区 | 仅在对话页显示本人的历史列表 | 选中的历史按钮使用 `aria-current="true"` |
+| 导师 | 导师探索、收藏与对比 | 列表和详情均高亮“导师探索”，`/compare` 高亮“收藏与对比” |
+| 我的 | 我的兴趣、我的提交、提交导师资料 | 按路由高亮，提交详情归入“我的提交” |
+
+- 当前导航链接使用 `aria-current="page"`。游客只看到“导师探索”和“登录”。初始化、身份异常、退出未确认时，账号区分别显示确认提示、恢复入口、退出进度或重试按钮。登录回跳与受保护页面锁定沿用 §2.5。
+- “对话”返回已有对话。“新对话”调用 `startNew()` 后进入对话页。`ChatSidebar.vue` 仅管理历史列表，独立于主导航，保留刷新、分页、恢复和独立滚动。新建或恢复会话会重置输入草稿和候选兴趣面板。
+- 桌面侧栏宽 248px。高度低于 540px 时收紧固定区间距，历史区至少保留 64px。长标题、预览及账号名单行省略。
+- 宽度小于 860px 时改用抽屉。菜单按钮通过 `aria-controls` 和 `aria-expanded` 关联抽屉。打开后内容区设为 `inert`，焦点移至首个可用操作。Esc、遮罩、导航、新建或选择历史都可关闭抽屉，焦点回到菜单按钮。切换到桌面布局时清除抽屉状态。
 
 ### 2.10 对话选项组件（P4-12-C 的可独立部分）
 
 `ChatReplyOptions.vue` 只负责一组选项的选择和确认，不发送消息。调用方传入 `options`、`mode`（`single` 或 `multiple`）、`disabled`、`resetKey` 和可选的 `label`。`label` 作为 legend 显示，默认“请选择”，调用方应传一句短标签（如“你可以继续询问”），不要传整段回答。确认时按选项展示顺序发出已选文字；零选择时不能确定。单选提供“清空选择”。`disabled` 只禁止操作，不清空已选内容。选项内容、模式或 `resetKey` 变化时清空选择。组件使用 fieldset、legend 和原生单选/复选框，不放进会自动提交的表单。不同实例使用不同单选组名称。
 
-欢迎消息、历史恢复、发送接受信号和页面接入仍由 #130 的会话层完成。收藏和对比继续使用已经注册的 `/compare`，对话侧栏、探索侧栏和顶栏都有入口。
+欢迎消息、历史恢复、发送接受信号和页面接入仍由 #130 的会话层完成。收藏和对比继续使用已经注册的 `/compare`，入口统一为侧栏“收藏与对比”。
 
 ## 3. 目录结构
 
@@ -329,7 +337,7 @@ frontend/
 │   ├── api/          # 接口封装（对齐 docs/spec/api.md，含 review.ts 审核接口、stream/ 流式解析与协议）
 │   ├── auth/         # 统一认证层：useAuth.ts 状态机与轮次、useAdminReviewToken.ts 管理员内存凭证、index.ts 四接口调用、email.ts 规范化/掩码、returnTo.ts 统一回跳、protectedRequest.ts 受保护请求、authMutationLock.ts/authSyncChannel.ts/authSyncLifecycle.ts 跨标签协调、useAuthNavigation.ts 导航
 │   ├── views/        # ChatView、HelloView、SubmitView、AdminReviewView、LoginView、AuthUnavailableView 等
-│   ├── components/   # ChatWindow、ChatMessage、ChatComposer、ChatReplyOptions 等
+│   ├── components/   # AppSidebar、ChatSidebar、ChatWindow、ChatMessage、ChatComposer、ChatReplyOptions 等
 │   ├── router/       # 路由（index.ts 注册全局守卫；authGuard.ts 守卫判断）
 │   ├── stores/       # Pinia 状态（本期可先不引入复杂 store）
 │   └── App.vue
@@ -404,6 +412,10 @@ frontend/
 - 模拟回包不代表真实模型意图判断和回复相关性已经验收。
 
 详细记录见 docs/process/phase4/2026-12-08-issue132-frontend-evidence.md。
+
+### 5.6 #144 全站导航回归
+
+`tests/app-sidebar.spec.ts` 覆盖三档宽度的页面切换、详情高亮、游客回跳、身份异常与退出重试。`tests/chat-history.spec.ts` 覆盖短屏滚动、分页、键盘顺序与草稿重置。`tests/live/sample.spec.ts` 通过样例登录验证详情回跳与侧栏提交入口。复跑命令和截图见 [#144 开发记录](../logs/frontend/2026-12-20-issue144-sidebar.md)。
 
 ## 6. UI 视觉约定
 

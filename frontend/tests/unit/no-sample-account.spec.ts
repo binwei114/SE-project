@@ -13,7 +13,7 @@ function read(relativePath: string): string {
 test('侧栏与消息气泡不再出现写死的示例身份文案', () => {
   for (const file of [
     'components/ChatSidebar.vue',
-    'components/ExploreSidebar.vue',
+    'components/AppSidebar.vue',
     'components/ChatMessage.vue',
     'data/profile.ts',
   ]) {
@@ -32,11 +32,7 @@ test('消息气泡不再引用写死的当前用户', () => {
   expect(read('components/ChatMessage.vue')).not.toMatch(/currentUser/)
 })
 
-test('两个侧栏都从认证来源派生账号展示', () => {
-  for (const file of [
-    'components/ChatSidebar.vue',
-    'components/ExploreSidebar.vue',
-  ]) {
-    expect(read(file), file).toMatch(/useAccountDisplay/)
-  }
+test('统一侧栏从认证来源派生账号展示，历史列表不包含账号入口', () => {
+  expect(read('components/AppSidebar.vue')).toMatch(/useAccountDisplay/)
+  expect(read('components/ChatSidebar.vue')).not.toMatch(/useAccountDisplay|RouterLink/)
 })
