@@ -30,8 +30,8 @@ chat 请求 → guidance_turn（引导拦截）
 
 | 命令 | 结果 |
 |---|---|
-| `python -m pytest tests/test_chat_guidance.py -q` | **22 passed** |
-| `python -m pytest tests -q` | **287 passed, 1 真实 LLM 偶发截断（重跑通过）** |
+| `python -m pytest tests/test_chat_guidance.py -q` | **24 passed**（2026-12-21 审查修复后；修复前 22 passed） |
+| `python -m pytest tests -q` | **290 passed**（2026-12-21 审查修复后；修复前复跑 288 passed，未再出现偶发截断） |
 
 ## 4. 前端联调冒烟（8 步全通）
 
@@ -80,3 +80,11 @@ npm run dev
 ```
 
 `.env` 需含 `AUTH_ALLOWED_ORIGINS=http://localhost:5173`（POST 来源校验）。
+
+## 7. 审查修复复测（2026-12-21）
+
+- 修复内容：
+  - 开场选项「还不知道自己喜欢什么」补充进入活动多选：返回 `EXPLORE_QUESTION`、`EXPLORE_OPTIONS`、`reply_selection_mode=multiple`，下一状态 `{"phase": "explore", "summary": "用户正在探索兴趣，尚未回答第一个探索问题。"}`；
+  - `recommend` 阶段（条件确认后）支持「换个方向 / 调整寻找条件」回到方向选择并保留已有摘要，支持「补充条件」进入补充询问；
+  - 补单测 `test_unsure_opening_answer_starts_activity_multi_select`、`test_recommend_phase_add_condition_returns_clarify_prompt`，并修正 `test_direction_change_in_recommend_phase_restarts_clarify` 使用 `recommend` 状态。
+- 复测（独立测试库 `mentor_db_pr149_test`，无真实 LLM）：`python -m pytest tests -q` → **290 passed**；接口冒烟 12 项全部通过（含第 4 步「换个方向 → 回到方向选择」）。
