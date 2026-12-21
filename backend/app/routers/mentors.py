@@ -39,6 +39,21 @@ async def list_mentors(page: int = 1, page_size: int = 20, college: str | None =
     return ok(data)
 
 
+def canonical_colleges(names):
+    prefixes = {name.partition('（')[0].strip() for name in names if name}
+    return sorted(prefixes - {''})
+
+
+@router.get('/colleges')
+async def list_colleges(repo=Depends(get_repository)):
+    if settings.USE_SEED_DATA:
+        from app.data.seed_data import SEED_MENTORS
+        names = [m.college for m in SEED_MENTORS if m.status == 'approved']
+    else:
+        names = await repo.approved_colleges()
+    return ok({'items': [{'name': name} for name in canonical_colleges(names)]})
+
+
 @router.get('/{mentor_id}')
 async def get_mentor(mentor_id: int, repo=Depends(get_repository)):
     if settings.USE_SEED_DATA:

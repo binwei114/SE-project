@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { useColleges } from '../api/useColleges'
+import { computed, ref } from 'vue'
 import { researchDirections, type SubmissionDraft } from '../data/mentorSubmission'
 
-defineProps<{
+const props = defineProps<{
   form: SubmissionDraft
   errors: Record<string, string>
   submitting: boolean
@@ -12,10 +13,20 @@ defineProps<{
 }>()
 const emit = defineEmits<{ submit: []; clearErrors: [] }>()
 const formElement = ref<HTMLFormElement>()
+const { colleges, failed, loading } = useColleges()
+const manual = ref(false)
+const other = Symbol('manual')
+const selection = computed({
+  get: () => manual.value || (props.form.college && !colleges.value.includes(props.form.college))
+    ? other : props.form.college,
+  set(value: string | symbol) {
+    manual.value = value === other
+    props.form.college = typeof value === 'string' ? value : ''
+  },
+})
 const fields = [
   { key: 'name', label: '姓名', required: true, hint: '必填，最多 100 字' },
   { key: 'title', label: '职称', required: true, hint: '必填，最多 50 字' },
-  { key: 'college', label: '学院', required: true, hint: '必填，最多 100 字' },
   { key: 'major', label: '专业', required: false, hint: '选填，最多 100 字' },
 ] as const
 const optionalFields = [
@@ -40,6 +51,22 @@ defineExpose({ focusFirstInvalid })
         <label :for="field.key">{{ field.label }} <span v-if="field.required" aria-hidden="true">*</span></label>
         <input :id="field.key" v-model="form[field.key]" :required="field.required" :aria-invalid="!!errors[field.key]" :aria-describedby="`${field.key}-hint ${field.key}-error`" />
         <small :id="`${field.key}-hint`">{{ field.hint }}</small><p :id="`${field.key}-error`" class="field-error">{{ errors[field.key] }}</p>
+      </div>
+      <div class="submit-field">
+        <label for="college">学院 *</label>
+        <select v-if="!failed" id="college" v-model="selection" :disabled="loading" required
+          :aria-invalid="selection !== other && !!errors.college" aria-describedby="college-error">
+          <option value="" disabled>请选择学院</option>
+          <option v-for="name in colleges" :key="name" :value="name">{{ name }}</option>
+          <option :value="other">其他（手动填写）</option>
+        </select>
+        <small v-if="failed" role="status">学院列表加载失败，请手动填写</small>
+        <template v-if="failed || (!loading && selection === other)">
+          <label v-if="!failed" for="manual-college">手动填写学院</label>
+          <input :id="failed ? 'college' : 'manual-college'" v-model="form.college" required
+            :aria-invalid="!!errors.college" aria-describedby="college-error" />
+        </template>
+        <small>必填，最多 100 字</small><p id="college-error" class="field-error">{{ errors.college }}</p>
       </div>
       <div class="submit-field"><label for="research_directions">研究方向 <span aria-hidden="true">*</span></label>
         <select id="research_directions" v-model="form.research_directions" multiple size="7" required :aria-invalid="!!errors.research_directions" aria-describedby="directions-hint directions-error"><option v-for="direction in researchDirections" :key="direction" :value="direction">{{ direction }}</option></select>

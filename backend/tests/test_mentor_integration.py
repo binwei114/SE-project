@@ -77,15 +77,25 @@ def test_mentor_api_honors_the_shared_database_dependency(client, monkeypatch):
 def test_published_mentor_is_visible_and_withdrawn_mentor_is_hidden(client, auth_env, monkeypatch):
     monkeypatch.setattr(settings, 'USE_SEED_DATA', False)
     monkeypatch.setattr(settings, 'EMBEDDING_PROVIDER', 'mock')  # 本机无真实 embedding，用 mock 保证 ready
+    college = f'测试学院-{uuid4().hex[:8]}'
+
+    def options():
+        items = client.get('/api/mentors/colleges').json()['data']['items']
+        return [item['name'] for item in items]
+
     login_submitter(client)
-    response = client.post('/api/mentors', json={'name': f'虚构公开导师-{uuid4().hex[:8]}', 'title': '教授', 'college': '测试学院', 'research_directions': ['人工智能'], 'tags': ['公共层联调']}, headers=ORIGIN_HEADERS)
+    response = client.post('/api/mentors', json={'name': f'虚构公开导师-{uuid4().hex[:8]}', 'title': '教授', 'college': f'{college}（交叉方向）', 'research_directions': ['人工智能'], 'tags': ['公共层联调']}, headers=ORIGIN_HEADERS)
     item_id = response.json()['data']['id']
+    assert college not in options()
     logout_user(client)
     login_admin(client, monkeypatch)
     approved = client.post(f'/api/review/{item_id}/approve', headers=ADMIN_HEADERS)
     assert approved.status_code == 200, approved.text
     assert approved.json()['data']['embedding_status'] == 'ready'
     assert client.get(f'/api/mentors/{item_id}').json()['data']['id'] == item_id
+    assert options().count(college) == 1
+    filtered = client.get('/api/mentors', params={'college': college}).json()['data']
+    assert [m['id'] for m in filtered['items']] == [item_id]
     listed = client.get('/api/mentors', params=[('research_direction', '人工智能'), ('research_direction', '不存在'), ('tag', '公共层联调')]).json()['data']
     assert item_id in [m['id'] for m in listed['items']]
     before = client.get(f'/api/review/{item_id}', headers=ADMIN_HEADERS).json()['data']['review_records']
@@ -93,6 +103,7 @@ def test_published_mentor_is_visible_and_withdrawn_mentor_is_hidden(client, auth
     assert client.get(f'/api/review/{item_id}', headers=ADMIN_HEADERS).json()['data']['review_records'] == before
     assert client.post(f'/api/review/{item_id}/withdraw', json={'reason': '测试下架'}, headers=ADMIN_HEADERS).status_code == 200
     assert client.get(f'/api/mentors/{item_id}').status_code == 404
+    assert college not in options()
     assert client.post(f'/api/review/{item_id}/restore', headers=ADMIN_HEADERS).json()['data']['status'] == 'pending'
     assert client.get(f'/api/mentors/{item_id}').status_code == 404
     client.post(f'/api/review/{item_id}/reject', json={'reason': '测试结束'}, headers=ADMIN_HEADERS)

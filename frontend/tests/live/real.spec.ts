@@ -12,7 +12,8 @@ test('real mentor browsing and form submission reach the running backend and dat
   const name = `虚构浏览器联调-${Date.now()}`
   await page.getByLabel('姓名', { exact: false }).fill(name)
   await page.getByLabel('职称', { exact: false }).fill('教授')
-  await page.getByLabel('学院', { exact: false }).fill('信息科学技术学院')
+  await page.locator('select#college').selectOption({ label: '其他（手动填写）' })
+  await page.locator('#manual-college').fill('信息科学技术学院')
   await page.locator('#research_directions').selectOption(['人工智能'])
   const posted = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/mentors'))
   await page.getByRole('button', { name: '提交并等待审核' }).click()

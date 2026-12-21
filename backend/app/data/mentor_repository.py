@@ -12,6 +12,10 @@ class MentorRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    async def approved_colleges(self):
+        query = select(Mentor.college).where(Mentor.status == 'approved').distinct()
+        return (await self.session.scalars(query)).all()
+
     async def list(self, page, page_size, status='approved', college=None, directions=None, tags=None):
         await self.session.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ'))
         conditions = [Mentor.status == status]
