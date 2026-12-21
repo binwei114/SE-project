@@ -23,7 +23,7 @@ backend/
 │   │   ├── config.py         # 环境变量配置（含 .env 加载、DB/embedding 配置）
 │   │   └── errors.py         # 统一信封与异常处理
 │   ├── routers/              # health / mentors / chat / review / auth
-│   ├── models/               # Pydantic 模型（mentor / submission）
+│   ├── models/               # Pydantic 模型（mentor / submission / chat_interaction 公共校验）
 │   ├── services/
 │   │   ├── retriever.py      # 检索层（pgvector + 关键词降级）
 │   │   ├── indexer.py        # 单条 / 批量向量索引构建 CLI
@@ -36,7 +36,7 @@ backend/
 │   │   └── vector_store.py   # pgvector 向量存取（含内存回退）
 │   └── db/                   # 数据层：唯一连接入口
 │       ├── base.py           # 声明基类 + 约束命名规则
-│       ├── models.py         # 业务五表 + 认证五表 ORM 模型
+│       ├── models.py         # 业务五表 + 认证五表 ORM 模型（含 messages.interaction）
 │       ├── session.py        # 引擎 / 会话 / 事务边界
 │       ├── health.py         # 连接与结构探测
 │       ├── seed.py           # 种子导入（幂等）
@@ -45,7 +45,7 @@ backend/
 │       └── selfcheck.py      # 数据层自检 CLI
 ├── data/
 │   └── batches/              # 已定稿受控导师批次清单（如 p4-l1-20261125/manifest.json）
-├── migrations/               # Alembic（env.py + versions/20261101_0001_init.py）
+├── migrations/               # Alembic（env.py + versions/，当前 head 20261214_0006）
 ├── alembic.ini               # 纯 ASCII；连接串由 migrations/env.py 注入
 ├── requirements.txt
 ├── .env.example
@@ -124,9 +124,9 @@ pip install -r requirements.txt
 cp .env.example .env
 #   DATABASE_URL=postgresql+asyncpg://<用户>@127.0.0.1:<端口>/mentor_db
 
-# 2) 空库 -> 建表（初始迁移 20261101_0001）
+# 2) 空库 -> 建表（迁移链至 20261214_0006）
 python -m alembic upgrade head
-python -m alembic current            # 期望：20261101_0001 (head)
+python -m alembic current            # 期望：20261214_0006 (head)
 
 # 3) 导入 13 位虚构导师（幂等，可重复执行）
 python -m app.db.seed
@@ -356,6 +356,7 @@ curl -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" 
 - **降级**（响应结构不变，见 RAG 计划 §5）：embedding 未配置/失败/索引为空 → 关键词检索；重排失败 → 距离/匹配度排序 + 模板 `reason`；通用/澄清生成失败 → 固定文案；导师生成失败 → Mock 拼装；检索无结果 → 资料不足说明 + 通用/澄清建议（`no_relevant_info=true`，不编造）；决策失败（LLM 已配置）→ 503 信封，不回退原始 RAG；
 - **频控**：按 IP 单进程 `CHAT_RATE_LIMIT_PER_MINUTE=60`（`<=0` 关闭）→ 超限 **429**；
 - **需要数据库**：`DATABASE_URL` 不可用 → **503**（不静默返回空答案）；
+- **引导附加数据（#128 数据层）**：`messages.interaction` JSONB（默认 `{}`）与 `app/models/chat_interaction.py` 公共校验已落地；`conversation.append_message(..., *, interaction=None)`、`load_guidance_state()`、`get_session_messages()` 的 `HistoryMessage` 新字段已可用，HTTP 字段组装由 #129 接入；契约见 `docs/spec/api.md` §3.3，样例见 `docs/spec/phase4/chat_guidance_examples.json`；
 - 方案与事务提交点：`docs/spec/phase2/conversation_and_chat_backend_1.md`。
 
 ```bash
@@ -394,6 +395,8 @@ python -m pytest tests -q
 | `tests/test_chat_api.py` | 会话创建与多轮复用、410（未知/非法/过期）、400（空白/超长）、422、429（含可关闭）、503 |
 | `tests/test_rag_services.py` | RAG 服务单元测试（不依赖 DB/外网）：LLM JSON 解析、总结/重排各层降级、编造 mentor_id 丢弃、无结果链路、references 形状、全降级链路 |
 | `tests/test_session_cleanup.py` | 过期会话清理：过期会话与消息被删除、活跃会话保留 |
+| `tests/test_chat_interaction.py` | #128 对话引导公共校验、公共样例、消息附加数据读写与最新引导状态读取 |
+| `tests/test_chat_interaction_migration.py` | #128 `messages.interaction` 临时 schema 升级/回退/再升级与旧消息兼容、单 head |
 
 > 测试需要真实 PostgreSQL（pgvector/JSONB 无法用 sqlite 替代）；断言通过 `client.portal.call(...)` 与请求共用同一个事件循环。
 

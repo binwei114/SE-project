@@ -33,6 +33,8 @@ from app.db.models import Mentor as MentorORM
 from app.db.session import get_db_session, get_session_factory
 from app.dependencies import chat_rate_limit, require_trusted_origin
 from app.routers.auth import Identity, require_identity
+from app.models.chat_interaction import SCHEMA_VERSION as INTERACTION_SCHEMA_VERSION
+from app.services import chat_guidance
 from app.services import conversation
 from app.services import interest_hints
 from app.services import llm as llm_service
@@ -498,6 +500,34 @@ async def _generate_reply(
     )
 
 
+def _guidance_outcome_to_reply(guidance: chat_guidance.GuidanceOutcome) -> ReplyOutcome:
+    """把引导轮结果适配为编排层统一的 `ReplyOutcome`（#131 接线辅助）。"""
+    return ReplyOutcome(
+        reply=guidance.reply,
+        references=[],
+        answer_basis=guidance.answer_basis,
+        no_relevant_info=guidance.no_relevant_info,
+        suggested_replies=list(guidance.suggested_replies),
+        extra_degraded=list(guidance.degraded),
+    )
+
+
+def _build_interaction(
+    suggested_replies: Sequence[str],
+    reply_selection_mode: str,
+    no_relevant_info: bool,
+    guidance_state: Optional[dict],
+) -> dict:
+    """组装 `messages.interaction`（契约见 `app/models/chat_interaction.py`）。"""
+    return {
+        "schema_version": INTERACTION_SCHEMA_VERSION,
+        "suggested_replies": list(suggested_replies),
+        "reply_selection_mode": reply_selection_mode,
+        "no_relevant_info": no_relevant_info,
+        "guidance_state": guidance_state,
+    }
+
+
 @router.post("")
 async def chat(
     request: ChatRequest,
@@ -551,6 +581,62 @@ async def chat(
         interests, interest_suggestions, interest_degraded = await _load_interest_profile(
             session, identity.user_id, message
         )
+
+        # ⑥″ 引导决策（#131）：在 reply_decision 之前拦截引导轮次
+        # （开场/探索/跳过/不确定/方向解释/条件确认）；未命中走既有链路。
+        guidance_state = await conversation.load_guidance_state(
+            session, session_id, identity.user_id
+        )
+        guidance = await chat_guidance.guidance_turn(
+            message, context, guidance_state, interests=interests
+        )
+        if guidance is not None:
+            # 引导轮：不检索、不附引用；提交点 C 写正文 + 完整 interaction
+            outcome = _guidance_outcome_to_reply(guidance)
+            degraded = interest_degraded + outcome.extra_degraded
+            citations: List[dict] = []
+            interaction = _build_interaction(
+                outcome.suggested_replies,
+                guidance.reply_selection_mode,
+                outcome.no_relevant_info,
+                guidance.next_state,
+            )
+            await conversation.append_message(
+                session,
+                session_id,
+                "assistant",
+                outcome.reply,
+                identity.user_id,
+                citations=citations,
+                interaction=interaction,
+            )
+            await session.commit()
+
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            logger.info(
+                "chat.done session_id=%s mode=guidance/%s basis=%s message_len=%s "
+                "context_msgs=%s refs=0 no_info=%s degraded=%s elapsed_ms=%.0f",
+                session_id,
+                (guidance_state or {}).get("phase", "-"),
+                outcome.answer_basis,
+                len(message),
+                len(context),
+                outcome.no_relevant_info,
+                degraded,
+                elapsed_ms,
+            )
+            return ok(
+                {
+                    "session_id": str(session_id),
+                    "reply": outcome.reply,
+                    "references": citations,
+                    "no_relevant_info": outcome.no_relevant_info,
+                    "answer_basis": outcome.answer_basis,
+                    "suggested_replies": outcome.suggested_replies,
+                    "reply_selection_mode": guidance.reply_selection_mode,
+                    "interest_suggestions": interest_suggestions,
+                }
+            )
 
         # ⑦ 回复决策（#132）：JSON 与 SSE 共用入口；失败按服务失败，不回退原始 RAG
         decision_started = time.perf_counter()
@@ -617,10 +703,24 @@ async def chat(
                     outcome.suggested_replies = list(NO_RESULT_SUGGESTED_REPLIES)
                 degraded.append('visibility')
 
-        # ⑪ 提交点 C：assistant 回答与引用一并落库（无知识库依据时 citations 为空数组）
+        # ⑪ 提交点 C：assistant 回答与引用一并落库（无知识库依据时 citations 为空数组）。
+        # #131：每条成功 assistant 都写完整 interaction；引导被短路/未激活时
+        # guidance_state 显式为 None（历史读取据此返回 null，不回溯旧状态）。
         citations = [ref.model_dump() for ref in references]
+        interaction = _build_interaction(
+            outcome.suggested_replies,
+            "single",
+            outcome.no_relevant_info,
+            None,
+        )
         await conversation.append_message(
-            session, session_id, "assistant", outcome.reply, identity.user_id, citations=citations
+            session,
+            session_id,
+            "assistant",
+            outcome.reply,
+            identity.user_id,
+            citations=citations,
+            interaction=interaction,
         )
         await session.commit()
     except HTTPException:
@@ -655,6 +755,8 @@ async def chat(
             # #132 §3：本轮回答依据与建议问题（前端按可选字段降级兼容）
             "answer_basis": outcome.answer_basis,
             "suggested_replies": outcome.suggested_replies,
+            # #131：非引导轮默认 single；引导轮已在上面提前返回时带上实际模式
+            "reply_selection_mode": "single",
             # P4-02 / #102：候选兴趣（词表命中 − 已确认），只建议不写库；
             # 字段缺失或为空时前端按普通对话处理（api.md §3/§4.4）
             "interest_suggestions": interest_suggestions,
@@ -734,9 +836,14 @@ class StreamPlan:
     degraded: List[str]
     interest_suggestions: List[str] = field(default_factory=list)
     interests: List[str] = field(default_factory=list)
+    # #131：引导轮命中时非空（此时 decision/retrieval 为占位值，不使用）
+    guidance: Optional[chat_guidance.GuidanceOutcome] = None
+    guidance_selection_mode: str = "single"
 
     @property
     def no_relevant_info(self) -> bool:
+        if self.guidance is not None:
+            return self.guidance.no_relevant_info
         # 仅当本轮执行了导师检索且无相关资料（#132 §3）；未检索恒为 false
         return self.decision.mode == "mentor_search" and not (
             self.retrieval and self.retrieval.references
@@ -805,6 +912,11 @@ async def _prepare_stream(
             interests, interest_suggestions, interest_degraded = (
                 await _load_interest_profile(session, identity.user_id, message)
             )
+
+            # 引导状态（#131）：在 session 关闭前读取（只读，不提交）
+            guidance_state = await conversation.load_guidance_state(
+                session, session_id, identity.user_id
+            )
         except conversation.SessionExpired as exc:
             await session.rollback()
             raise HTTPException(
@@ -821,6 +933,31 @@ async def _prepare_stream(
             raise HTTPException(
                 status_code=503, detail=DB_UNAVAILABLE_MESSAGE
             ) from exc
+
+    # 引导决策（#131）：开流前、reply_decision 之前；命中则短路决策与检索
+    # （guidance_state 已在上面的 session 块内读取）
+    guidance = await chat_guidance.guidance_turn(
+        message, context, guidance_state, interests=interests
+    )
+    if guidance is not None:
+        return StreamPlan(
+            session_id=session_id,
+            user_id=identity.user_id,
+            message=message,
+            context=context,
+            decision=ReplyDecision(
+                mode="clarify",
+                search_query="",
+                degraded=True,
+                degrade_reason="superseded_by_guidance",
+            ),
+            retrieval=None,
+            degraded=list(interest_degraded) + list(guidance.degraded),
+            interest_suggestions=interest_suggestions,
+            interests=list(interests),
+            guidance=guidance,
+            guidance_selection_mode=guidance.reply_selection_mode,
+        )
 
     # 回复决策（#132）：开流前执行，失败按 JSON 信封返回（不发成功流、不落 assistant）
     try:
@@ -903,7 +1040,80 @@ async def _event_stream(
     degraded = list(plan.degraded)
     parts: List[str] = []
     suggested = list(plan.decision.suggested_replies)
+    selection_mode = "single"
     yield _sse_event("meta", {"session_id": str(plan.session_id)})
+
+    if plan.guidance is not None:
+        # #131 引导轮：正文单段 delta（模板文案已完整，无需真实增量）；
+        # 提交点 C 写正文 + 完整 interaction；done 带选项与选择模式
+        guidance = plan.guidance
+        selection_mode = plan.guidance_selection_mode
+        suggested = list(guidance.suggested_replies)
+        if await _client_disconnected(request):
+            logger.info(
+                "chat.stream_aborted session_id=%s reason=client_disconnect",
+                plan.session_id,
+            )
+            return
+        parts.append(guidance.reply)
+        yield _sse_event("delta", {"text": guidance.reply})
+
+        reply = "".join(parts)
+        if not reply.strip():
+            yield _sse_event("error", _stream_error(plan, STREAM_ERR_EMPTY))
+            return
+
+        citations: List[dict] = []
+        factory = get_session_factory()
+        try:
+            async with factory() as session:
+                interaction = _build_interaction(
+                    suggested,
+                    selection_mode,
+                    guidance.no_relevant_info,
+                    guidance.next_state,
+                )
+                await conversation.append_message(
+                    session,
+                    plan.session_id,
+                    "assistant",
+                    reply,
+                    plan.user_id,
+                    citations=citations,
+                    interaction=interaction,
+                )
+                await session.commit()
+        except (SQLAlchemyError, OSError) as exc:
+            logger.warning("chat.stream.persist_unavailable error=%s", exc)
+            yield _sse_event("error", _stream_error(plan, STREAM_ERR_STORAGE))
+            return
+
+        yield _sse_event(
+            "done",
+            {
+                "session_id": str(plan.session_id),
+                "references": citations,
+                "no_relevant_info": plan.no_relevant_info,
+                "degraded": sorted(set(degraded)),
+                "answer_basis": guidance.answer_basis,
+                "suggested_replies": suggested,
+                "reply_selection_mode": selection_mode,
+                "interest_suggestions": list(plan.interest_suggestions),
+            },
+        )
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        logger.info(
+            "chat.stream_done session_id=%s mode=guidance basis=%s message_len=%s "
+            "refs=0 no_info=%s degraded=%s reply_chars=%s elapsed_ms=%.0f",
+            plan.session_id,
+            guidance.answer_basis,
+            len(plan.message),
+            plan.no_relevant_info,
+            sorted(set(degraded)),
+            len(reply),
+            elapsed_ms,
+        )
+        return
 
     search_reply = (
         plan.decision.mode == "mentor_search"
@@ -1064,6 +1274,12 @@ async def _event_stream(
                     )
                     return
             citations = [ref.model_dump() for ref in references]
+            interaction = _build_interaction(
+                suggested,
+                "single",
+                plan.no_relevant_info,
+                None,  # #131：非引导轮显式 guidance_state=None（不回溯旧状态）
+            )
             await conversation.append_message(
                 session,
                 plan.session_id,
@@ -1071,6 +1287,7 @@ async def _event_stream(
                 reply,
                 plan.user_id,
                 citations=citations,
+                interaction=interaction,
             )
             await session.commit()
     except (SQLAlchemyError, OSError) as exc:
@@ -1098,6 +1315,8 @@ async def _event_stream(
             # #132 §3：与 JSON 回包同字段同语义（api.md §3/§3.2）
             "answer_basis": answer_basis,
             "suggested_replies": suggested,
+            # #131：与 JSON 回包同字段（引导轮带实际模式，其余 single）
+            "reply_selection_mode": "single",
             # P4-02 / #102：与 JSON 回包同字段同语义（api.md §3/§3.2/§4.4）
             "interest_suggestions": list(plan.interest_suggestions),
         },
@@ -1260,6 +1479,10 @@ async def get_chat_session(
                     "role": message.role,
                     "content": message.content,
                     "citations": message.citations,
+                    # #131 / B：interaction 回读（旧消息缺省时为默认值）
+                    "suggested_replies": message.suggested_replies,
+                    "reply_selection_mode": message.reply_selection_mode,
+                    "no_relevant_info": message.no_relevant_info,
                     "created_at": _isoformat(message.created_at),
                 }
                 for message in messages

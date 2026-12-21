@@ -302,7 +302,9 @@ async def deliver_login_code(email: str, code: str) -> None:
     """发送验证码；整体期限由 `SMTP_TOTAL_TIMEOUT_SECONDS` 控制（契约 A.3.4）。"""
     if (settings.AUTH_MAIL_MODE or "").strip().lower() == "console":
         _CONSOLE_OUTBOX.setdefault(email, []).append(code)
-        logger.info("auth console mail mode: code captured for %s", _mask_email(email))
+        print(f"\n{'='*50}")
+        print(f"  本地开发验证码 [{email}]: {code}")
+        print(f"{'='*50}\n")
         return
     try:
         await asyncio.wait_for(
