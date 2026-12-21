@@ -71,6 +71,7 @@ OPENING_TRIGGERS = (
 )
 
 # 已有方向/已有候选开场的回答分支
+UNSURE_OPENING_ANSWER = "还不知道自己喜欢什么"
 DIRECTION_OPENING_ANSWER = "已有感兴趣的方向"
 CANDIDATE_OPENING_ANSWER = "已有候选导师"
 
@@ -126,7 +127,7 @@ async def guidance_turn(
     路由优先级（issue「引导决策」节）：
     1. 无状态 + 开场触发（寒暄/探索意图）→ 三开场之一；
     2. 明确要求推荐/询问具体导师 → ``None``（短路，走既有 RAG，状态重置）；
-    3. 活跃引导中的普通回答 → 按当前 phase 推进（含跳过/不确定/方向解释）；
+    3. 活跃引导中的普通回答 → 按当前 phase 推进（含跳过/不确定/方向解释/方向调整/补充条件）；
     4. 无引导且非触发 → ``None``（原 RAG，状态保持 ``None``）。
     """
     message = (message or "").strip()
@@ -158,6 +159,16 @@ async def guidance_turn(
                     "summary": "用户已有候选导师，等待输入姓名。",
                 },
             )
+        if UNSURE_OPENING_ANSWER in message:
+            return GuidanceOutcome(
+                reply=EXPLORE_QUESTION,
+                suggested_replies=list(EXPLORE_OPTIONS),
+                reply_selection_mode="multiple",
+                next_state={
+                    "phase": "explore",
+                    "summary": "用户正在探索兴趣，尚未回答第一个探索问题。",
+                },
+            )
 
     # 优先级 2：明确推荐/导师询问 → 短路（调用方走 reply_decision/RAG 并重置状态）
     if _contains_any(message, RECOMMEND_TRIGGERS):
@@ -186,7 +197,9 @@ async def guidance_turn(
         return await _advance_explore(message, state, interests)
     if phase == "clarify":
         return _advance_clarify(message, state)
-    # recommend 阶段的追问由 RAG 处理（推荐正文沿用 RAG）
+    if phase == "recommend":
+        return _advance_recommend(message, state)
+    # recommend 阶段的其余追问由 RAG 处理（推荐正文沿用 RAG）
     return None
 
 
@@ -293,6 +306,35 @@ def _advance_clarify(message: str, state: dict) -> Optional[GuidanceOutcome]:
             "summary": summary + f" 用户条件：{message}。",
         },
     )
+
+
+def _advance_recommend(message: str, state: dict) -> Optional[GuidanceOutcome]:
+    """条件确认阶段推进：方向调整 / 补充条件；其余追问交给 RAG。"""
+    summary = str(state.get("summary") or "")
+
+    if _contains_any(message, DIRECTION_CHANGE_TRIGGERS):
+        return GuidanceOutcome(
+            reply="好的，你想找哪个方向？可以选或直接输入：",
+            suggested_replies=["人工智能", "程序设计系统", "计算机图形学"],
+            reply_selection_mode="single",
+            next_state={
+                "phase": "clarify",
+                "summary": summary + " 用户要求调整方向。",
+            },
+        )
+
+    if message.strip() == "补充条件":
+        return GuidanceOutcome(
+            reply="还想补充什么条件？可以直接输入，例如方向、学院或排除项。",
+            suggested_replies=["按这个条件推荐", "换个方向"],
+            reply_selection_mode="single",
+            next_state={
+                "phase": "clarify",
+                "summary": summary + " 用户选择补充条件。",
+            },
+        )
+
+    return None
 
 
 # ---------------------------------------------------------------------------

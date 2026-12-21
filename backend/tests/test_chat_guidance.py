@@ -291,6 +291,21 @@ def test_candidate_opening_answer_leads_to_mentor_qa_prompt():
     assert "候选导师" in outcome.next_state["summary"]
 
 
+def test_unsure_opening_answer_starts_activity_multi_select():
+    """选「还不知道自己喜欢什么」→ 与公共样例一致：活动多选 3 项。"""
+    state = {"phase": "explore", "summary": "用户开始探索兴趣，尚未选择起点。"}
+    outcome = _run("还不知道自己喜欢什么", state)
+
+    assert outcome is not None
+    assert outcome.reply == chat_guidance.EXPLORE_QUESTION
+    assert outcome.suggested_replies == list(chat_guidance.EXPLORE_OPTIONS)
+    assert outcome.reply_selection_mode == "multiple"
+    assert outcome.next_state == {
+        "phase": "explore",
+        "summary": "用户正在探索兴趣，尚未回答第一个探索问题。",
+    }
+
+
 def test_direction_change_in_active_guidance_restarts_clarify():
     """活跃引导中说「换个方向」→ 回到方向选择，不丢已有摘要。"""
     state = {"phase": "clarify", "summary": "用户条件：人工智能。"}
@@ -305,12 +320,27 @@ def test_direction_change_in_active_guidance_restarts_clarify():
 
 def test_direction_change_in_recommend_phase_restarts_clarify():
     """recommend 阶段说「调整寻找条件」→ 回到方向选择。"""
-    state = {"phase": "clarify", "summary": "用户条件：计算机图形学。"}
+    state = {"phase": "recommend", "summary": "用户条件：计算机图形学。"}
     outcome = _run("调整寻找条件", state)
 
     assert outcome is not None
+    assert "你想找哪个方向" in outcome.reply
     assert outcome.next_state["phase"] == "clarify"
     assert "计算机图形学" in outcome.next_state["summary"]
+
+
+def test_recommend_phase_add_condition_returns_clarify_prompt():
+    """recommend 阶段点「补充条件」→ 进入补充条件询问并保留已有条件。"""
+    state = {"phase": "recommend", "summary": "用户条件：人工智能。"}
+    outcome = _run("补充条件", state)
+
+    assert outcome is not None
+    assert "补充什么条件" in outcome.reply
+    assert outcome.reply_selection_mode == "single"
+    assert outcome.suggested_replies == ["按这个条件推荐", "换个方向"]
+    assert outcome.next_state["phase"] == "clarify"
+    assert "用户条件：人工智能。" in outcome.next_state["summary"]
+    assert "补充条件" in outcome.next_state["summary"]
 
 
 def test_explore_proactive_recommend_after_sufficient_info():
