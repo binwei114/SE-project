@@ -322,8 +322,9 @@ for (const width of widths) {
     })
 
     // Tab navigation and native Enter/Space behavior.
-    await page.getByRole('link', {
-      name: '提交导师资料',
+    // The last control before the filters is now in the shared navigation.
+    await page.getByRole('button', {
+      name: width < 860 ? '打开侧边栏' : '退出登录',
       exact: true,
     }).focus()
 
