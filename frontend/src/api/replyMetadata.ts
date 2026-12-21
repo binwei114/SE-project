@@ -1,4 +1,5 @@
 import { ApiError } from './request'
+import { normalizeChatInteraction } from './chatInteraction'
 import type { AnswerBasis, ReplyMetadata } from './types'
 
 const ANSWER_BASES: readonly AnswerBasis[] = [
@@ -20,16 +21,9 @@ export function isAnswerBasis(
 export function normalizeSuggestedReplies(
   value: unknown,
 ): string[] {
-  if (!Array.isArray(value)) return []
-
-  return [...new Set(
-    value
-      .filter(
-        (item): item is string => typeof item === 'string',
-      )
-      .map(item => item.trim())
-      .filter(Boolean),
-  )]
+  return normalizeChatInteraction({
+    suggested_replies: value,
+  }).suggested_replies
 }
 
 /**
@@ -74,13 +68,21 @@ export function readReplyMetadata(
     )
   }
 
+  const interaction = normalizeChatInteraction(data)
+
   return {
     ...(consistent ? { answer_basis: basis } : {}),
-    ...(data.suggested_replies !== undefined
+    ...(data.suggested_replies !== undefined ||
+        data.reply_selection_mode !== undefined
       ? {
-          suggested_replies: normalizeSuggestedReplies(
-            data.suggested_replies,
-          ),
+          suggested_replies:
+            interaction.suggested_replies,
+          ...(data.reply_selection_mode !== undefined
+            ? {
+                reply_selection_mode:
+                  interaction.reply_selection_mode,
+              }
+            : {}),
         }
       : {}),
   }

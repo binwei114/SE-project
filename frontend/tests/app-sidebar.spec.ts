@@ -50,6 +50,7 @@ for (const width of [320, 768, 1280]) {
         await expect(sidebar.locator('.new-chat')).toBeFocused()
         await expect(sidebar.locator('.new-chat')).toHaveCSS('outline-style', 'solid')
       }
+      await expect(sidebar.getByRole('button', { name: '修改显示名' })).toBeVisible()
       await expect(sidebar.locator('.brand')).toHaveText('未名研途')
       await expect(sidebar.locator('a[aria-current="page"]')).toHaveText(current)
       await expect(sidebar.getByRole('link')).toHaveText([

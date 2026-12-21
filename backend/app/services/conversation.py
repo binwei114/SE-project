@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.models import MESSAGE_ROLES, ChatSession, Message
+from app.models.chat_interaction import normalize_interaction
 
 logger = logging.getLogger(__name__)
 
@@ -81,13 +82,21 @@ class SessionSummary(SessionInfo):
 
 @dataclass(frozen=True)
 class HistoryMessage:
-    """历史消息（完整内容与 `citations`，供详情接口按 id 升序返回）。"""
+    """历史消息（完整内容与 `citations`，供详情接口按 id 升序返回）。
+
+    对话引导附加字段从规范化后的 ``interaction`` 填充；旧消息缺省时为
+    ``suggested_replies=[]``、``reply_selection_mode="single"``、
+    ``no_relevant_info=False``（``api.md`` §3.1/§3.3）。
+    """
 
     id: int
     role: str
     content: str
     citations: List[dict]
     created_at: datetime
+    suggested_replies: List[str] = field(default_factory=list)
+    reply_selection_mode: str = "single"
+    no_relevant_info: bool = False
 
 
 def _preview(content: Optional[str]) -> str:
@@ -376,20 +385,24 @@ async def get_session_messages(
         .scalars()
         .all()
     )
-    return (
-        info,
-        [
+    history: List[HistoryMessage] = []
+    for row in rows:
+        interaction = normalize_interaction(row.interaction)
+        history.append(
             HistoryMessage(
                 id=int(row.id),
                 role=row.role,
                 content=row.content,
                 citations=list(row.citations or []),
                 created_at=row.created_at,
+                suggested_replies=list(interaction.get("suggested_replies", [])),
+                reply_selection_mode=interaction.get(
+                    "reply_selection_mode", "single"
+                ),
+                no_relevant_info=bool(interaction.get("no_relevant_info", False)),
             )
-            for row in rows
-        ],
-        total,
-    )
+        )
+    return info, history, total
 
 
 async def append_message(
@@ -399,20 +412,64 @@ async def append_message(
     content: str,
     user_id: Any,
     citations: Optional[Sequence[dict]] = None,
+    *,
+    interaction: Optional[dict] = None,
 ) -> int:
-    """校验归属后追加一条消息，返回自增 id（未提交）。"""
+    """校验归属后追加一条消息，返回自增 id（未提交，flush 语义不变）。
+
+    ``interaction``：user 消息恒存 ``{}``；assistant 保存规范化结果；省略参数
+    或传入空值/非法值按 ``{}`` 兼容既有调用。提交由路由负责。
+    """
     sid = await _require_owner(session, session_id, user_id)
     if role not in MESSAGE_ROLES:
         raise ValueError(f"role 只能是 {MESSAGE_ROLES}，收到 {role!r}")
+    stored_interaction = {} if role == "user" else normalize_interaction(interaction)
     message = Message(
         session_id=sid,
         role=role,
         content=content,
         citations=list(citations) if citations else [],
+        interaction=stored_interaction,
     )
     session.add(message)
     await session.flush()
     return int(message.id)
+
+
+async def load_guidance_state(
+    session: AsyncSession,
+    session_id: Any,
+    user_id: Any,
+) -> Optional[dict]:
+    """读取会话最新一条 assistant 的引导状态（只读，不续期、不修改、不提交）。
+
+    - 先校验归属与有效期（他人/历史匿名 → ``SessionForbidden``，无效/过期 →
+      ``SessionExpired``）；
+    - 按 ``id`` 倒序只读取最新一条 assistant，不向更早消息回溯；
+    - 该消息附加数据为空、版本不支持、状态缺失/为 null/非法时返回 ``None``；
+    - 最新状态合法时返回独立副本（修改返回值不影响后续读取）。
+    """
+    info = await _require_active_owner(session, session_id, user_id)
+    row = (
+        await session.execute(
+            select(Message.interaction)
+            .where(
+                Message.session_id == info.session_id,
+                Message.role == "assistant",
+            )
+            .order_by(Message.id.desc())
+            .limit(1)
+        )
+    ).first()
+    if row is None:
+        return None
+    interaction = normalize_interaction(row[0])
+    if not interaction:
+        return None
+    state = interaction.get("guidance_state")
+    if not isinstance(state, dict):
+        return None
+    return dict(state)
 
 
 async def load_context(
@@ -517,6 +574,7 @@ __all__ = [
     "create_session",
     "touch_session",
     "append_message",
+    "load_guidance_state",
     "load_context",
     "list_sessions",
     "get_session_messages",

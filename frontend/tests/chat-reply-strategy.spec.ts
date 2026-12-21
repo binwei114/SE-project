@@ -1,4 +1,4 @@
-﻿import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
   fulfillChat,
   mockChatIdentity,
@@ -892,6 +892,8 @@ for (const width of [320, 1280]) {
         animations: 'disabled',
       })
 
+      await page.keyboard.press('Tab')
+      await expect(page.locator('.turn.assistant').last().getByRole('button', { name: '清空选择', exact: true })).toBeFocused()
       await page.keyboard.press('Tab')
       await expect(confirm).toBeFocused()
 

@@ -93,7 +93,9 @@ test('收到候选、打开和取消不写入，确认前预览且保存失败�
     interest_suggestions: [SECOND, THIRD, SECOND, '非法候选'],
   }))
   await page.goto('/')
-  await page.getByRole('button', { name: '帮我寻找导师' }).click()
+  const guidanceWelcomeFirst = page.getByRole('group', { name: '请选择', exact: true })
+  await guidanceWelcomeFirst.getByRole('radio', { name: '已有感兴趣的方向，想找导师', exact: true }).check()
+  await guidanceWelcomeFirst.getByRole('button', { name: '确定', exact: true }).click()
   const open = page.getByRole('button', { name: '查看候选兴趣' })
   await expect(open).toBeVisible()
   expect(writes).toEqual([])
@@ -138,7 +140,9 @@ test('候选快照过期后显示新画像，再确认才保存', async ({ page 
     interest_suggestions: [SECOND],
   }))
   await page.goto('/')
-  await page.getByRole('button', { name: '帮我寻找导师' }).click()
+  const guidanceWelcomeSecond = page.getByRole('group', { name: '请选择', exact: true })
+  await guidanceWelcomeSecond.getByRole('radio', { name: '已有感兴趣的方向，想找导师', exact: true }).check()
+  await guidanceWelcomeSecond.getByRole('button', { name: '确定', exact: true }).click()
   await page.getByRole('button', { name: '查看候选兴趣' }).click()
   const review = page.getByRole('region', { name: '确认候选兴趣' })
   await review.getByRole('checkbox', { name: SECOND }).check()

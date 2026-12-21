@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed } from 'vue'
 import type { AnswerBasis } from '../api/types'
 import type { ChatReference } from '../api/chat'
 import { useAccountDisplay } from '../auth/accountDisplay'
@@ -15,18 +15,12 @@ const props = defineProps<{
   references: ChatReference[]
   noRelevantInfo: boolean
   answerBasis?: AnswerBasis
-  suggestedReplies?: string[]
-  canChooseReply?: boolean
   canRetry: boolean
 }>()
 
 const emit = defineEmits<{
   retry: []
-  confirmReply: [text: string]
 }>()
-
-const selectedReply = ref('')
-const replyGroupId = useId()
 
 const completedAssistant = computed(() =>
   props.role === 'assistant' &&
@@ -54,44 +48,6 @@ const showMentorLink = computed(() =>
   completedAssistant.value &&
   (props.noRelevantInfo || props.answerBasis === 'general'),
 )
-
-const showSuggestedReplies = computed(() =>
-  completedAssistant.value &&
-  Boolean(props.suggestedReplies?.length) &&
-  (
-    props.noRelevantInfo ||
-    props.answerBasis === 'general' ||
-    props.answerBasis === 'clarification'
-  ),
-)
-
-watch(
-  () => props.canChooseReply,
-  enabled => {
-    if (!enabled) selectedReply.value = ''
-  },
-)
-
-watch(
-  () => props.suggestedReplies,
-  () => {
-    selectedReply.value = ''
-  },
-)
-
-function confirmSuggestedReply() {
-  const text = selectedReply.value
-
-  if (
-    !props.canChooseReply ||
-    !showSuggestedReplies.value ||
-    !text ||
-    !props.suggestedReplies?.includes(text)
-  ) return
-
-  selectedReply.value = ''
-  emit('confirmReply', text)
-}
 
 const renderedAnswer = computed(() => props.role === 'assistant' ? renderMarkdown(props.content) : '')
 
@@ -236,37 +192,7 @@ const userLabel = computed(() => userName.value || '已登录用户')
           </span>
         </RouterLink>
       </div>
-      <fieldset
-        v-if="showSuggestedReplies"
-        class="reply-options"
-        :disabled="!canChooseReply"
-      >
-        <legend>你可以继续询问</legend>
-
-        <label
-          v-for="item in suggestedReplies"
-          :key="item"
-          class="reply-option"
-          :class="{ 'is-selected': selectedReply === item }"
-        >
-          <input
-            v-model="selectedReply"
-            type="radio"
-            :name="replyGroupId"
-            :value="item"
-          />
-          <span>{{ item }}</span>
-        </label>
-
-        <button
-          class="reply-confirm"
-          type="button"
-          :disabled="!canChooseReply || !selectedReply"
-          @click="confirmSuggestedReply"
-        >
-          确定
-        </button>
-      </fieldset>
+      <slot v-if="completedAssistant" name="reply-options" />
 
       <RouterLink
         v-if="showMentorLink"
@@ -444,79 +370,6 @@ const userLabel = computed(() => userName.value || '已登录用户')
   margin-bottom: 8px;
 }
 
-.reply-options {
-  min-width: 0;
-  display: grid;
-  gap: 8px;
-  margin: 4px 0 0;
-  padding: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: #fff;
-}
-
-.reply-options legend {
-  padding: 0 4px;
-  color: var(--color-text-secondary);
-  font-size: 12px;
-}
-
-.reply-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.reply-option input {
-  flex: 0 0 auto;
-  margin: 3px 0 0;
-  accent-color: var(--color-primary);
-}
-
-.reply-option span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.reply-option.is-selected {
-  border-color: var(--color-primary);
-  background: var(--color-background-accent);
-}
-
-.reply-option:focus-within {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
-
-.reply-confirm {
-  justify-self: end;
-  padding: 6px 14px;
-  border: 1px solid var(--color-primary);
-  border-radius: 8px;
-  background: var(--color-primary);
-  color: #fff;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.reply-confirm:disabled {
-  opacity: .45;
-  cursor: default;
-}
-
-.reply-options:disabled .reply-option {
-  opacity: .6;
-  cursor: default;
-}
-
-.reply-confirm:focus-visible,
 .mentor-library-link:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;

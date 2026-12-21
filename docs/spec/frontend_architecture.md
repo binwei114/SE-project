@@ -1,6 +1,8 @@
 # 前端架构说明
 
-> 当前版本：v0.16（2026-12-20，UX-01 / #144，待评审）全站共用左侧栏，统一游客入口、路由高亮与移动端抽屉。详见 §2.9、§5.6。
+> 当前版本：v0.18（2026-12-21，UX-01 / #144，待评审）全站共用左侧栏，统一游客入口、路由高亮与移动端抽屉。详见 §2.9、§5.7。
+> 版本：v0.17（2026-12-21，#147：两个侧栏账号区新增“修改显示名”入口与弹窗表单；校验与后端一致，成功后合并共享认证状态的 `display_name`，所有 `useAccountDisplay` 位置即时更新；不改邮箱/密码/登录方式，不新增昵称存储；样例模式支持同名接口）
+> 版本：v0.16（待评审，2026-12-15，P4-12-C / #130：对话引导会话接入、单多选确认、历史恢复与统一选项归一化；待 #128、#129 合并及真实联合验收）
 > 版本：v0.15（2026-12-09，P4-12-C / #130 组件部分：新增 ChatReplyOptions，单选/多选确认后才发出所选文字，可选 `label` 作为 legend；收藏对比入口仍用现有 `/compare`。会话接入由 #130 主负责人继续完成）
 > 版本：v0.14（2026-12-08，#132；2026-12-09 评审）：增加回复依据、资料不足状态、通用回答与澄清展示、建议问题确认提交及历史兼容。
 > 版本：v0.13（2026-12-08，#131 第二部分；2026-12-09 评审）：对话侧栏分组与历史区独立滚动、短视口紧凑布局、移动端抽屉焦点管理。
@@ -61,7 +63,7 @@
 - 首次请求不传 `session_id`；收到合法 `meta` 后保存后端签发的会话键，后续请求继续回传。
 - SSE 以 UTF-8 增量解码，跨网络块缓存，按完整事件帧解析；不假设一个网络块对应一个事件或一个完整字符。
 - 正文由 `delta.text` 依次追加，复用已有安全 Markdown 渲染器；不使用定时器模拟打字效果。
-- 合法 `done` 确认生成完成，更新最终 `references`、`no_relevant_info` 和可选 `interest_suggestions`，不等待连接自然关闭。
+- 合法 `done` 确认生成完成，更新最终 `references`、`no_relevant_info`、可选 `interest_suggestions` 及回复引导元数据，不等待连接自然关闭。
 - 引用卡片显示导师名、`snippet`、`reason`，点击跳转 `/mentors/{id}`；最终引用仅在成功完成后展示。
 - `no_relevant_info=true` 时显示“知识库中暂无相关信息”，不展示伪造引用。
 - 缺少 `done` 的 EOF、非法事件顺序、会话键不一致或非法载荷均作为协议错误处理。
@@ -117,9 +119,10 @@
 | answerBasis | 回答依据 |
 | noRelevantInfo | 导师检索无相关资料状态 |
 | suggestedReplies | 可选后续问题 |
+| replySelectionMode | 单选或多选，默认 single |
 | interestSuggestions | 兴趣画像候选 |
 
-JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
+JSON、SSE 与历史恢复共用 `chatInteraction.ts` 归一化选项、选择模式及无结果状态；`replyMetadata.ts` 保留回复依据与引用的一致性校验。
 空引用不自动推导资料不足状态。
 显式回复依据与引用冲突时按协议异常处理。
 
@@ -133,7 +136,7 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 - 通用及无结果回答提供导师库入口。
 - 生成期间使用通用生成提示，不预设一定执行检索。
 
-建议问题采用最小单选确认机制：
+建议问题与 #130 对话引导统一采用 `ChatReplyOptions.vue`，默认单选并支持显式多选（详见 §2.10）：
 
 1. 用户选中建议问题。
 2. 选中操作不发送请求。
@@ -146,9 +149,9 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 建议问题确认与兴趣画像候选确认是独立功能，
 前者发送普通对话消息，后者沿用现有兴趣保存接口。
 
-历史恢复兼容可选 answer_basis、suggested_replies 和 no_relevant_info 字段。
+历史恢复兼容可选 `answer_basis`、`suggested_replies`、`reply_selection_mode` 和 `no_relevant_info` 字段。
 缺失字段不影响正文、引用和会话标识恢复。
-不新增数据库列，不依赖 #128 的持久化功能。
+#132 的既有行为仍兼容旧接口；#130 的完整引导字段持久化及真实联合验收依赖 #128、#129。本前端分支不修改数据库。
 
 服务失败使用现有错误与重试状态，不与资料不足混淆。
 保留 SSE 取消、停止、引用安全校验及请求隔离机制。
@@ -263,11 +266,11 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 4. 通过详情接口按每页 100 条读取消息，直至取得首次读取确定的消息总数。
 5. 校验会话键、分页元数据、消息顺序及当前身份轮次。
 6. 完整读取成功后，将服务端消息转换为现有 ChatMessage 状态。
-7. 恢复用户及助手正文、已保存引用和原 session_id。
+7. 恢复用户及助手正文、已保存引用、可选回复引导元数据和原 session_id；选中状态不持久化。
 8. 后续发送请求继续携带该 session_id。
 
 恢复后的消息使用既有 Markdown 渲染器及引用卡片组件。
-历史接口未返回的生成状态、兴趣候选及无相关信息标记不自行构造。
+历史接口未返回的生成状态及兴趣候选不自行构造。旧历史的引导选项、模式及无结果标志分别归一为空数组、single、false。
 
 #### 2.8.4 状态及错误处理
 
@@ -323,21 +326,51 @@ JSON 与 SSE 共用 replyMetadata.ts 处理新增可选字段。
 - 桌面侧栏宽 248px。高度低于 540px 时收紧固定区间距，历史区至少保留 64px。长标题、预览及账号名单行省略。
 - 宽度小于 860px 时改用抽屉。菜单按钮通过 `aria-controls` 和 `aria-expanded` 关联抽屉。打开后内容区设为 `inert`，焦点移至首个可用操作。Esc、遮罩、导航、新建或选择历史都可关闭抽屉，焦点回到菜单按钮。切换到桌面布局时清除抽屉状态。
 
-### 2.10 对话选项组件（P4-12-C 的可独立部分）
+### 2.10 对话引导与选项组件（P4-12-C / #130）
 
 `ChatReplyOptions.vue` 只负责一组选项的选择和确认，不发送消息。调用方传入 `options`、`mode`（`single` 或 `multiple`）、`disabled`、`resetKey` 和可选的 `label`。`label` 作为 legend 显示，默认“请选择”，调用方应传一句短标签（如“你可以继续询问”），不要传整段回答。确认时按选项展示顺序发出已选文字；零选择时不能确定。单选提供“清空选择”。`disabled` 只禁止操作，不清空已选内容。选项内容、模式或 `resetKey` 变化时清空选择。组件使用 fieldset、legend 和原生单选/复选框，不放进会自动提交的表单。不同实例使用不同单选组名称。
 
-欢迎消息、历史恢复、发送接受信号和页面接入仍由 #130 的会话层完成。收藏和对比继续使用已经注册的 `/compare`，入口统一为侧栏“收藏与对比”。
+选中项增加 `.is-selected` 视觉状态，原生单选、复选框及键盘行为保留。
+
+#### 2.10.1 欢迎消息与确认提交
+
+空会话且无历史加载或错误时展示本地欢迎消息，不计入服务端消息，不在确认前发送 chat 请求。固定三个起点分别为“还不知道自己喜欢什么”“已有感兴趣的方向，想找导师”“已有候选导师，想进一步了解”。用户仍可自由输入，包括“跳过这个问题”和“暂时不确定”。
+
+三句选项文案也会作为首条用户消息发送；后端在无状态时同样按对应开场分支处理，保证本地欢迎页与后端引导状态一致。
+
+单选确认发送选项原文；多选按展示顺序拼接为 `我选择：选项一；选项二`。确认发送保留独立输入草稿。`useChatSession.send(rawText, { onAccepted })` 在通过入口检查、追加消息并同步取得生成锁之后、首次异步请求之前通知调用方一次。被拒绝的发送不触发回调；被接受的发送重置选择，网络失败沿用普通消息重试，不恢复已确认的选择。手工输入被接受时同样清空选择，保留原有草稿失败恢复机制。
+
+#### 2.10.2 协议、历史及隔离
+
+- JSON、SSE 成功完成事件、历史消息及显式 sample 复用引导字段；旧接口缺字段时按空数组、single、false 处理。
+- 缺失模式按 single；非法模式停用整组选项。数组含非字符串或空白项时停用整组选项；合法字符串去首尾空白、按首次出现顺序去重，不限制合法选项为 2–4 项。
+- 空引用不等同于无结果；`no_relevant_info` 与 `answer_basis`、引用、正文分别处理，既有协议完整性与引用安全校验保留。
+- 成功完成的助手消息保留选项展示，只有最后一条成功助手消息且没有生成或历史加载/错误时可确认；生成失败、停止或最后一条为用户消息时旧组选项不可操作。
+- 历史详情完整分页读取后恢复，重新打开时没有预选项；新建、切换、退出和换号沿用 `runId`、`AbortController`、`authRound` 隔离旧消息及选项。
+- 普通引导确认只发送聊天消息，不直接写入长期兴趣。兴趣候选仍走独立确认及保存流程。收藏和对比继续使用已有 `/compare` 入口。
+
+本节是前端实现记录，依照 #128 的待合并公共契约开发，不单方面升版冻结的 API、需求或验收标准；实际后端引导、持久化及数据库联合验证仍待依赖完成。
+
+### 2.11 账号显示名修改（#147）
+
+- 入口：`AppSidebar.vue` 的底部账号区挂载 `DisplayNameEditor.vue`；仅已登录时显示“修改显示名”按钮。
+- 交互：弹窗展示当前显示名、输入框、规则提示、错误提示与保存中禁用状态；保存失败保留原显示名，校验失败不发送请求；支持取消、点击遮罩与 Esc 关闭。
+- 校验：`auth/displayName.ts` 与后端同规则——先拒绝控制字符/换行，再去掉首尾空白，按 Unicode 码点长度 1–20，允许中英文（拉丁字母与汉字）、数字、空格与常用标点；界面只用文本插值，不使用 `v-html`。
+- 请求：`api/account.ts` 的 `updateDisplayName` 经 `protectedRequest` 发 `PATCH /api/me`，请求体仅 `{display_name}`；401 沿用既有认证失效处理，400/403/422/503 直接展示服务端 `message`。
+- 状态：成功后以 `useAuth.applyDisplayNameUpdate(updated, round)` 在 `authRound` 未变化且账号一致时合并 `identity.user.display_name`，保留 `expires_at`、聊天与草稿；不新增第二份昵称存储；所有 `useAccountDisplay` 消费方随即刷新，无需重新登录或刷新页面；跨标签页只广播事件让其他标签重新 `/me`。
+- 范围：只改显示名，不改邮箱、密码、头像、账号注销、登录方式、对话标题，也不在审核/提交历史保存名字快照；未修改用户继续使用默认“北大用户XXXX”。
+- 样例模式：`api/sample.ts` 实现同一 `PATCH /api/me`（含 401/422/400 与同名校验），并在样例会话内保留修改后的显示名。
+- 测试：`tests/unit/display-name.spec.ts`（校验）、`account-api.spec.ts`（请求封装）、`auth-state.spec.ts`（状态合并与旧轮次隔离）、`display-name-editor.spec.ts`（入口、校验、保存中禁用、失败提示与即时刷新）、`sample-auth.spec.ts`（样例接口）。
 
 ## 3. 目录结构
 
 ```text
 frontend/
 ├── src/
-│   ├── api/          # 接口封装（对齐 docs/spec/api.md，含 review.ts 审核接口、stream/ 流式解析与协议）
-│   ├── auth/         # 统一认证层：useAuth.ts 状态机与轮次、useAdminReviewToken.ts 管理员内存凭证、index.ts 四接口调用、email.ts 规范化/掩码、returnTo.ts 统一回跳、protectedRequest.ts 受保护请求、authMutationLock.ts/authSyncChannel.ts/authSyncLifecycle.ts 跨标签协调、useAuthNavigation.ts 导航
+│   ├── api/          # 接口封装（对齐 docs/spec/api.md，含 account.ts 账号显示名、review.ts 审核接口、stream/ 流式解析与协议）
+│   ├── auth/         # 统一认证层：useAuth.ts 状态机与轮次、useAdminReviewToken.ts 管理员内存凭证、index.ts 四接口调用、email.ts 规范化/掩码、displayName.ts 显示名校验、returnTo.ts 统一回跳、protectedRequest.ts 受保护请求、authMutationLock.ts/authSyncChannel.ts/authSyncLifecycle.ts 跨标签协调、useAuthNavigation.ts 导航
 │   ├── views/        # ChatView、HelloView、SubmitView、AdminReviewView、LoginView、AuthUnavailableView 等
-│   ├── components/   # AppSidebar、ChatSidebar、ChatWindow、ChatMessage、ChatComposer、ChatReplyOptions 等
+│   ├── components/   # AppSidebar、ChatSidebar、ChatWindow、ChatMessage、ChatComposer、ChatReplyOptions、DisplayNameEditor 等
 │   ├── router/       # 路由（index.ts 注册全局守卫；authGuard.ts 守卫判断）
 │   ├── stores/       # Pinia 状态（本期可先不引入复杂 store）
 │   └── App.vue
@@ -358,6 +391,7 @@ frontend/
 - `/login` 与 `/auth-unavailable` 为公开路由；`/`、`/submit`、`/interests`、`/compare`、`/my-submissions` 与 `/admin/review` 受保护（`meta.requiresAuth`），全局守卫见 §2.5；认证请求携带同源 `credentials`；
 - `ApiError` 携带可选 `data`（保留 `data.retry_after_seconds`）；公共 `request.ts` 只做传输/解析/超时/取消，不导入路由、不跳页、不维护 auth 状态；
 - 受保护 JSON 请求经 `protectedRequest`，受保护 SSE 请求经 `protectedStreamRequest`（仅 `authenticated` 可发、当前轮次 401 协调、旧轮次响应隔离）；chat POST 与 mentors POST 受保护，GET 导师保持公开；
+- 账号显示名修改经 `protectedRequest` 发 `PATCH /api/me`，成功后只合并共享认证状态的 `display_name`（§2.11），不新增昵称存储；
 - 退出/失效/换号清理对话与草稿；403 只提示不跳登录、410 保留对话失效语义且不清有效登录态（§2.5）；
 
 ## 5. 测试
@@ -413,7 +447,15 @@ frontend/
 
 详细记录见 docs/process/phase4/2026-12-08-issue132-frontend-evidence.md。
 
-### 5.6 #144 全站导航回归
+### 5.6 #130 对话引导前端专项验证
+
+- 单元测试覆盖归一化、JSON/SSE 一致性、发送接受信号、同步锁、历史恢复、失败重试及显式 sample。
+- 浏览器测试新增 13 项引导用例及 5 项历史专项用例，覆盖三个欢迎起点、单多选确认、草稿、自由输入、异常字段、无结果状态、三页历史及迟到响应隔离。
+- 320/768/1280px 验证无横向溢出，保留 #131/#132 键盘、侧栏和建议问题回归。
+- 2026-12-15：类型检查及构建通过；全量单元测试 422/422；集中浏览器回归 70/70；公共页面超时用例 1/1。上述为本地前端验证，不代表全部 E2E 或真实数据库验收。
+- 证据见 `docs/process/phase4/2026-12-15-issue130-frontend-evidence.md`。
+
+### 5.7 #144 全站导航回归
 
 `tests/app-sidebar.spec.ts` 覆盖三档宽度的页面切换、详情高亮、游客回跳、身份异常与退出重试。`tests/chat-history.spec.ts` 覆盖短屏滚动、分页、键盘顺序与草稿重置。`tests/live/sample.spec.ts` 通过样例登录验证详情回跳与侧栏提交入口。复跑命令和截图见 [#144 开发记录](../logs/frontend/2026-12-20-issue144-sidebar.md)。
 

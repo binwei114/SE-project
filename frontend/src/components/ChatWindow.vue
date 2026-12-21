@@ -1,17 +1,22 @@
 <script setup lang="ts">
 import { nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useChatSession } from '../composables/useChatSession'
+import {
+  GUIDANCE_WELCOME_OPTIONS,
+  GUIDANCE_WELCOME_TEXT,
+  formatSelectedReply,
+} from '../api/chatInteraction'
 import ChatComposer from './ChatComposer.vue'
 import ChatMessage from './ChatMessage.vue'
+import ChatReplyOptions from './ChatReplyOptions.vue'
 import InterestSuggestionReview from './InterestSuggestionReview.vue'
 
-const suggestions = [
-  '帮我寻找导师',
-  '按方向找导师',
-  '如何联系导师',
-]
-
 const draft = ref('')
+const replyResetKey = ref(0)
+
+function resetReplySelection() {
+  replyResetKey.value += 1
+}
 const stickToBottom = ref(true)
 const reviewingSuggestionId = ref<string | null>(null)
 const scroller = useTemplateRef('scroller')
@@ -47,6 +52,7 @@ watch(
 // 新建和恢复历史都会先清空消息，连同只属于上一段对话的界面状态一起重置。
 watch(messages, (items) => {
   if (items.length) return
+  resetReplySelection()
   draft.value = ''
   reviewingSuggestionId.value = null
   stickToBottom.value = true
@@ -82,10 +88,13 @@ async function submit() {
     historyError.value
   ) return
 
-  draft.value = ''
-  stickToBottom.value = true
-
-  const assistantId = await send(text)
+  const assistantId = await send(text, {
+    onAccepted() {
+      draft.value = ''
+      stickToBottom.value = true
+      resetReplySelection()
+    },
+  })
 
   if (
     !draft.value &&
@@ -97,40 +106,52 @@ async function submit() {
   }
 }
 
-function ask(text: string) {
-  if (loading.value || historyLoading.value || historyError.value) return
-
-  stickToBottom.value = true
-  void send(text)
-}
-
-function confirmSuggestedReply(
-  messageId: string,
-  text: string,
+function confirmReply(
+  messageId: string | null,
+  selected: string[],
 ) {
-  if (
-    loading.value ||
-    historyLoading.value ||
-    historyError.value
-  ) return
+  if (loading.value || historyLoading.value || historyError.value) {
+    return
+  }
 
-  const message = messages.value.at(-1)
+  let text: string | undefined
 
-  if (
-    !message ||
-    message.id !== messageId ||
-    message.role !== 'assistant' ||
-    message.status !== 'done' ||
-    !message.suggestedReplies?.includes(text) ||
-    !(
-      message.noRelevantInfo ||
-      message.answerBasis === 'general' ||
-      message.answerBasis === 'clarification'
+  if (messageId === null) {
+    // The welcome message is local UI, not a server message.
+    if (messages.value.length !== 0) return
+
+    text = formatSelectedReply(
+      GUIDANCE_WELCOME_OPTIONS,
+      selected,
+      'single',
     )
-  ) return
+  } else {
+    const message = messages.value.at(-1)
 
-  stickToBottom.value = true
-  void send(text)
+    if (
+      !message ||
+      message.id !== messageId ||
+      message.role !== 'assistant' ||
+      message.status !== 'done'
+    ) {
+      return
+    }
+
+    text = formatSelectedReply(
+      message.suggestedReplies,
+      selected,
+      message.replySelectionMode,
+    )
+  }
+
+  if (!text) return
+
+  void send(text, {
+    onAccepted() {
+      stickToBottom.value = true
+      resetReplySelection()
+    },
+  })
 }
 </script>
 
@@ -172,12 +193,32 @@ function confirmSuggestedReply(
           </div>
         </div>
 
-        <div v-else-if="messages.length === 0" class="empty">
-          <span class="empty-eyebrow">开启探索</span><h1>想从哪里开始探索？</h1>
-          <p class="description">说说你的兴趣、课程经历，或想了解的研究领域。</p>
-          <div class="suggestions">
-            <button v-for="item in suggestions" :key="item" type="button" @click="ask(item)">{{ item }}</button>
-          </div>
+        <div v-else-if="messages.length === 0" class="thread welcome">
+          <ChatMessage
+            key="guidance-welcome"
+            role="assistant"
+            :content="GUIDANCE_WELCOME_TEXT"
+            :loading="false"
+            :stopped="false"
+            error=""
+            :references="[]"
+            :no-relevant-info="false"
+            :can-retry="false"
+          >
+            <template #reply-options>
+              <ChatReplyOptions
+                key="guidance-welcome-options"
+                :options="[...GUIDANCE_WELCOME_OPTIONS]"
+                mode="single"
+                label="请选择"
+                :disabled="loading || historyLoading || Boolean(historyError)"
+                :reset-key="replyResetKey"
+                @confirm="confirmReply(null, $event)"
+              />
+              <p class="guidance-hint">也可以直接输入你的想法。</p>
+              <p class="guidance-hint">可以直接输入“跳过这个问题”或“暂时不确定”。</p>
+            </template>
+          </ChatMessage>
         </div>
         <div v-else class="thread" role="log" aria-label="对话记录">
           <ChatMessage
@@ -191,12 +232,26 @@ function confirmSuggestedReply(
             :references="message.references"
             :no-relevant-info="message.noRelevantInfo"
             :answer-basis="message.answerBasis"
-            :suggested-replies="message.suggestedReplies"
-            :can-choose-reply="message.role === 'assistant' && message.status === 'done' && index === messages.length - 1 && !loading && !historyLoading && !historyError"
-            @confirm-reply="confirmSuggestedReply(message.id, $event)"
             :can-retry="message.status === 'error' && message.retryable !== false && index === messages.length - 1 && !loading"
             @retry="retry"
           >
+            <template
+              v-if="message.role === 'assistant' && message.status === 'done' && message.suggestedReplies.length"
+              #reply-options
+            >
+              <ChatReplyOptions
+                :key="message.id"
+                :options="message.suggestedReplies"
+                :mode="message.replySelectionMode"
+                :disabled="index !== messages.length - 1 || loading || historyLoading || Boolean(historyError)"
+                :reset-key="replyResetKey"
+                label="你可以继续询问"
+                @confirm="confirmReply(message.id, $event)"
+              />
+              <p v-if="index === messages.length - 1 && !loading" class="guidance-hint">
+                可以直接输入“跳过这个问题”或“暂时不确定”。
+              </p>
+            </template>
             <template v-if="message.interestSuggestions?.length" #interest-suggestions>
               <InterestSuggestionReview
                 v-if="reviewingSuggestionId === message.id"
@@ -287,24 +342,9 @@ function confirmSuggestedReply(
   cursor: pointer;
 }
 
-.suggestions {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-  width: min(640px, 100%);
-}
-.suggestions button {
-  text-align: left;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--color-border);
-  background: #fff;
-  color: inherit;
-  cursor: pointer;
-  line-height: 1.5;
-}
-.suggestions button:hover { border-color: var(--color-accent); background: var(--color-background-accent); }
 .thread { width: min(768px, 100%); margin: 0 auto; padding: 8px 20px 8px; }
+.welcome { padding-top: 24px; }
+.guidance-hint { margin: 2px 0 0; font-size: 12px; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .dock { position: relative; padding: 8px 0 16px; }
 .dock-inner { width: min(768px, 100%); margin: 0 auto; padding: 0 20px; }
 .jump {
@@ -343,7 +383,6 @@ function confirmSuggestedReply(
   cursor: pointer;
 }
 
-.suggestions { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 860px) {
   .thread, .dock-inner { padding-left: 16px; padding-right: 16px; }

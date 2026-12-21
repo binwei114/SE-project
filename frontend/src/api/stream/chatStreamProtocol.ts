@@ -1,5 +1,6 @@
 import { ApiError } from '../request'
 import type { ChatReference, ReplyMetadata } from '../types'
+import { normalizeChatInteraction } from '../chatInteraction'
 import { readReplyMetadata } from '../replyMetadata'
 import type { ChatSseFrame } from './chatSseParser'
 
@@ -164,13 +165,13 @@ export class ChatStreamProtocol {
     this.result = {
       session_id: this.sessionId,
       references: data.references,
-      no_relevant_info: data.no_relevant_info,
       degraded: data.degraded,
       ...readReplyMetadata(
         data,
         data.references.length,
         true,
       ),
+      ...normalizeChatInteraction(data),
       ...(suggestions !== undefined
         ? { interest_suggestions: suggestions }
         : {}),

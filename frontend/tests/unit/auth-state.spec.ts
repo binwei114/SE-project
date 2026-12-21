@@ -15,6 +15,7 @@ import {
 
 import {
   acceptVerifiedLogin,
+  applyDisplayNameUpdate,
   initializeAuth,
   logoutAuth,
   useAuth,
@@ -118,6 +119,41 @@ test('登录成功后更新全局身份', () => {
   expect(auth.status.value).toBe('authenticated')
   expect(auth.isAuthenticated.value).toBe(true)
   expect(auth.user.value?.id).toBe('user-1')
+})
+
+test('显示名修改结果只更新同一账号的显示名', () => {
+  acceptVerifiedLogin(identity)
+
+  const auth = useAuth()
+  const updated = applyDisplayNameUpdate(
+    { ...identity.user, display_name: '新显示名' },
+    auth.authRound.value,
+  )
+
+  expect(updated).toBe(true)
+  expect(auth.user.value).toEqual({
+    ...identity.user,
+    display_name: '新显示名',
+  })
+  expect(auth.expiresAt.value).toBe(identity.expires_at)
+  expect(auth.status.value).toBe('authenticated')
+})
+
+test('旧轮次或其他账号的显示名结果不能覆盖当前状态', () => {
+  acceptVerifiedLogin(identity)
+
+  const auth = useAuth()
+
+  expect(applyDisplayNameUpdate(
+    { ...identity.user, id: 'another-user', display_name: '其他账号' },
+    auth.authRound.value,
+  )).toBe(false)
+  expect(applyDisplayNameUpdate(
+    { ...identity.user, display_name: '旧轮次' },
+    auth.authRound.value - 1,
+  )).toBe(false)
+
+  expect(auth.user.value?.display_name).toBe('北大用户dent')
 })
 
 test('迟到的旧 /me 不能覆盖新登录账号', async () => {

@@ -242,7 +242,7 @@ def test_json_decision_failure_returns_503_envelope(
     _patch_broken_decision(monkeypatch)
 
     response = user_client.post(
-        "/api/chat", json={"message": "你好"}, headers=ORIGIN_HEADERS
+        "/api/chat", json={"message": "随便聊聊课程安排"}, headers=ORIGIN_HEADERS
     )
 
     assert response.status_code == 503
@@ -259,7 +259,7 @@ def test_json_decision_failure_keeps_user_message_only(
     _patch_broken_decision(monkeypatch)
 
     response = user_client.post(
-        "/api/chat", json={"message": "你好"}, headers=ORIGIN_HEADERS
+        "/api/chat", json={"message": "随便聊聊课程安排"}, headers=ORIGIN_HEADERS
     )
     assert response.status_code == 503
 
@@ -298,7 +298,7 @@ def test_stream_decision_failure_returns_json_envelope_pre_stream(
     _patch_broken_decision(monkeypatch)
 
     response = user_client.post(
-        "/api/chat/stream", json={"message": "你好"}, headers=ORIGIN_HEADERS
+        "/api/chat/stream", json={"message": "随便聊聊课程安排"}, headers=ORIGIN_HEADERS
     )
 
     assert response.status_code == 503

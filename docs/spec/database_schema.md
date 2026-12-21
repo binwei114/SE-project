@@ -1,12 +1,12 @@
 # 数据库设计（PostgreSQL 16 + pgvector）
 
-> 当前版本：v1.4（2026-12-01，P4-07 / #117），新增 §10 本人补正事务；无新增表、列或迁移，§9 收藏保持不变。
-> 版本：v1.3（2026-12-01，P4-05 / #116），新增 §9 个人导师收藏；§8 兴趣画像保持不变。
+> 当前版本：v1.5（2026-12-14，P4-12-B / #128），新增 §11 `messages.interaction` 对话引导附加数据与迁移 `20261214_0006`；§1–§10 保持不变。
+> 版本：v1.4（2026-12-01，P4-07 / #117），新增 §10 本人补正事务；无新增表、列或迁移，§9 收藏保持不变。v1.3（2026-12-01，P4-05 / #116），新增 §9 个人导师收藏；§8 兴趣画像保持不变。
 > 版本：v1.2（2026-11-23，P4-01 / #96），新增 §8 账号兴趣画像。
 > 版本：v1.1（2026-11-16：路径自 `docs/spec/phase2/` 上移至 `docs/spec/`（当前阶段活跃规范），并追加 §7 第三阶段认证表；v1.0 为 2026-10-30 第二阶段执行基线，其冻结的 §1–§6 内容逐字未动）
 > 依据（v1.0 基线）：`docs/spec/api.md` v1.2、`docs/process/phase2/2026-10-30-decisions.md`；（v1.1 追加）：`docs/spec/phase3/auth_contract.md` 附录 A.4、迁移 `backend/migrations/versions/20261114_0002_auth.py`、迁移/解冻记录 `docs/process/phase3/2026-11-16-schema-uplift-and-unfreeze.md`；（v1.4 追加）：`docs/spec/api.md` §1.6、`docs/process/phase4/2026-12-01-api-md-v1.10-p4-07-resubmit.md`。
 > 定位：本文件是 OOD“数据管理”部分的施工图；表结构、约束、索引与关键事务以本文件为准。概念模型见 `docs/spec/整体模块与数据关系模型.md`。
-> 范围：§1–§6 为 `mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages`；§7 追加 `users`、`auth_sessions`、`auth_email_codes`、`auth_email_states`、`auth_rate_counters` 与 `sessions.user_id`。§8 追加 `user_interests`；§9 追加 `mentor_favorites`（个人导师收藏，F6）；§10 记录本人补正事务（沿用现有表，无结构变更）。
+> 范围：§1–§6 为 `mentors`、`review_records`、`mentor_embeddings`、`sessions`、`messages`；§7 追加 `users`、`auth_sessions`、`auth_email_codes`、`auth_email_states`、`auth_rate_counters` 与 `sessions.user_id`。§8 追加 `user_interests`；§9 追加 `mentor_favorites`（个人导师收藏，F6）；§10 记录本人补正事务（沿用现有表，无结构变更）；§11 追加 `messages.interaction`（对话引导附加数据，迁移 `20261214_0006`）。
 
 > 建表入口：以 Alembic 迁移（`backend/migrations/`）为唯一入口；`backend/sql/001_phase2.sql` 仅为对照文本，不保证与迁移同步，禁止用于实际建库。
 
@@ -380,3 +380,41 @@ Alembic 修订 `20261125_0005` 创建空关联表，既有用户和导师无需�
 以服务端 actor_key 与 mentors.created_by 相等判定归属。重提按 id 和创建者取得行锁，同时检查 rejected 与 updated_at 版本，然后在同一事务更新原行并追加 review_records。沿用 decision=submit；首次提交的 previous_status 为空，补正为 rejected → pending。管理员与提交者的历史操作均保留；展示最新驳回理由按该条目 reject 记录的 id 倒序取一条。
 
 沿用现有 updated_at 更新触发器与 decision CHECK，无新增列或 Alembic 修订。审核与补正锁定同一导师行，过期版本不可批准；审计写入异常时补正内容与状态随事务回滚。
+
+## 11. 对话引导附加数据（P4-12-B / #128）
+
+`messages` 增加 `interaction JSONB NOT NULL DEFAULT '{}'::jsonb`，Alembic 修订 `20261214_0006`（父版本 `20261125_0005`）新增该列。升级前已存在的消息保持原正文和引用，升级后 `interaction` 取默认值 `{}`。
+
+结构（`schema_version=1`）：
+
+```json
+{
+  "schema_version": 1,
+  "suggested_replies": ["编程实现一个功能", "分析数据或实验现象"],
+  "reply_selection_mode": "multiple",
+  "no_relevant_info": false,
+  "guidance_state": {
+    "phase": "explore",
+    "summary": "用户正在探索兴趣，已表达的条件、排除项及已回答或跳过的问题记录在这里。"
+  }
+}
+```
+
+- `suggested_replies`：字符串数组，默认 `[]`；逐项去首尾空白并按首次出现顺序精确去重；1 个或 5 个有效选项均可用；非数组、任一元素非字符串或空白项时整组归一为 `[]`；不设文本长度与数量拒绝规则；
+- `reply_selection_mode`：`single` 或 `multiple`，默认 `single`；缺失按 `single`；显式非法值（含 `null`）归一为空选项与 `single`；
+- `no_relevant_info`：布尔值，默认 `false`；读取时提供非布尔值按 `false` 归一（A 的新写入必须提供实际布尔值）；
+- `guidance_state`：`null` 或 `{phase, summary}`；`phase` 取 `explore` / `clarify` / `recommend`，`summary` 为字符串；缺失或非法时为 `null`；不设摘要长度拒绝规则；
+- 非空对象缺失 `schema_version` 按 `1` 处理；其他版本、`{}` 与 `null` 均返回空附加数据（服务端规范化为 `{}`）；未知键忽略；选项与状态独立校验，合法部分保留；
+- 校验实现集中在 `backend/app/models/chat_interaction.py`（`normalize_reply_options` / `normalize_interaction` / `default_guidance_state`）；返回容器、默认值与输入对象相互独立；`default_guidance_state()` 每次返回新的 `{"phase": "explore", "summary": ""}`，仅用于明确启动引导。
+
+写入与读取约定：
+
+- user 消息恒存 `{}`；assistant 保存规范化后的完整对象；既有省略 `interaction` 的 `append_message` 调用兼容 `{}`；正文、引用与 `interaction` 同事务提交（回滚时三者均不保存）；
+- `load_guidance_state()` 先校验归属与有效期，按 `id` 倒序只读取最新一条 assistant；该消息数据为空、版本不支持、状态缺失/为 null/非法时返回 `None`，不向更早消息回溯；最新状态合法时返回独立副本；读取不续期、不修改、不提交；
+- 历史服务 `get_session_messages()` 从规范化 `interaction` 填充每条 `HistoryMessage` 的 `suggested_replies` / `reply_selection_mode` / `no_relevant_info`（缺省 `[]` / `single` / `false`），不向 HTTP 历史回包公开 `guidance_state`。
+
+升级与回退：
+
+- 升级 `20261214_0006`：添加列，默认 `{}`，不重写既有消息；
+- 回退 `20261214_0006`：删除 `interaction` 列，既有正文与引用保持不变（附加数据随列删除；再次升级后旧行恢复默认 `{}`）；
+- 迁移链保持唯一 head：`20261214_0006`。与 `20261125_0005` 之间的迁移历史无删改。

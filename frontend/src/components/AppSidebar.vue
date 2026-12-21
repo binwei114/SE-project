@@ -5,6 +5,7 @@ import { useAccountDisplay } from '../auth/accountDisplay'
 import { useAuth } from '../auth/useAuth'
 import { useChatSession } from '../composables/useChatSession'
 import ChatSidebar from './ChatSidebar.vue'
+import DisplayNameEditor from './DisplayNameEditor.vue'
 
 const props = defineProps<{
   loginTo: RouteLocationRaw
@@ -126,14 +127,12 @@ watch(open, (visible) => {
       <span v-else-if="status === 'initializing'">正在确认身份…</span>
       <RouterLink v-else-if="status === 'unavailable'" to="/auth-unavailable" @click="close">身份异常</RouterLink>
       <RouterLink v-else :to="loginTo" @click="close">登录</RouterLink>
-      <button
-        v-if="isAuthenticated || status === 'logout_pending'"
-        type="button"
-        :disabled="logoutBusy"
-        @click="emit('logout')"
-      >
-        {{ logoutBusy ? '正在退出…' : isAuthenticated ? '退出登录' : '重试退出' }}
-      </button>
+      <div v-if="isAuthenticated || status === 'logout_pending'" class="account-actions">
+        <DisplayNameEditor v-if="isAuthenticated" />
+        <button type="button" :disabled="logoutBusy" @click="emit('logout')">
+          {{ logoutBusy ? '正在退出…' : isAuthenticated ? '退出登录' : '重试退出' }}
+        </button>
+      </div>
     </div>
   </aside>
 </template>
@@ -180,7 +179,8 @@ button:disabled { opacity: .6; cursor: not-allowed; }
 .account-name, .account-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-name { font-size: 13px; font-weight: 600; }
 .account-role { font-size: 11px; color: #666; }
-.account button { flex-shrink: 0; padding: 6px 0; font-size: 12px; color: var(--color-primary); }
+.account-actions { flex: none; display: grid; gap: 2px; }
+.account-actions button { padding: 0; font-size: 12px; line-height: 1.5; color: var(--color-primary); }
 .nav-warning { color: #92400e; }
 .menu, .backdrop { display: none; }
 .sidebar :deep(:focus-visible), .menu:focus-visible, .backdrop:focus-visible {

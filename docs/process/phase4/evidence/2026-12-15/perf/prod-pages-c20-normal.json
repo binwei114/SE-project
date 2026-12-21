@@ -1,0 +1,40 @@
+{
+  "label": "prod-pages-c20-normal",
+  "started_at_utc": "2026-12-15T05:21:03.517176+00:00",
+  "base_url": "http://127.0.0.1:8000",
+  "scenario": "pages",
+  "concurrency": 20,
+  "duration_seconds": 60.0,
+  "warmup_seconds": 5.0,
+  "think_time_seconds": 1.0,
+  "measured_seconds": 60.519,
+  "targets": [
+    "home",
+    "mentor_library",
+    "login_page"
+  ],
+  "requests": 1200,
+  "success": 1200,
+  "failed": 0,
+  "success_rate_pct": 100.0,
+  "requests_per_second": 19.829,
+  "latency": {
+    "min_ms": 1.632,
+    "mean_ms": 6.968,
+    "p50_ms": 5.151,
+    "p90_ms": 14.087,
+    "p95_ms": 19.502,
+    "p99_ms": 28.511,
+    "max_ms": 32.015
+  },
+  "status_counts": {
+    "200": 1200
+  },
+  "error_counts": {},
+  "host": {
+    "hostname": "dsw-1050434-67b8677dcc-d65xn",
+    "platform": "Linux-5.10.134-013.13.4.kangaroo.al8.x86_64-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "cpu_count": 32
+  }
+}
