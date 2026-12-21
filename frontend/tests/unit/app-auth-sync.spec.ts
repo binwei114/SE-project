@@ -68,7 +68,7 @@ vi.mock('../../src/api/mode', () => ({
 }))
 
 vi.mock(
-  '../../src/components/ExploreSidebar.vue',
+  '../../src/components/AppSidebar.vue',
   () => ({
     default: {
       render: () => null,
