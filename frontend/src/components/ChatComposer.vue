@@ -166,6 +166,8 @@ textarea::placeholder {
   background: var(--color-primary);
   color: #fff;
   cursor: pointer;
+  padding: 0;
+  box-sizing: border-box;
 }
 
 .action:disabled {
