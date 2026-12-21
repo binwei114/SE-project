@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Small closed-loop load generator for SE-project performance checks.
 
-The script uses one asynchronous client per worker and records end-to-end
-request latency (including response body read). It intentionally supports only
+The script uses a shared asynchronous HTTP client, one closed-loop worker per
+concurrency slot, and records end-to-end request latency (including response
+body read). It intentionally supports only
 the public read paths, HTML entry pages, and the authenticated chat endpoint.
 It never calls the verification-code send/login endpoints.
 

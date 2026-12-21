@@ -43,6 +43,9 @@ function percentile(values, pct) {
 
 function summarize(samples) {
   const values = samples.map((item) => item.loadMs).filter((value) => Number.isFinite(value))
+  if (values.length === 0) {
+    return { count: samples.length, loadMeanMs: null, loadP50Ms: null, loadP95Ms: null, loadMaxMs: null }
+  }
   return {
     count: samples.length,
     loadMeanMs: Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(3)),
