@@ -191,6 +191,11 @@ export async function sampleRequest(path: string, init: RequestInit): Promise<Re
   const personal = samplePersonalRequest(url, init)
   if (personal) return personal
 
+  if (url.pathname === '/api/mentors/colleges') {
+    const names = mentors.filter(m => m.status === 'approved').map(m => m.college.split('（')[0]!.trim())
+    return response({ colleges: [...new Set(names.filter(Boolean))].sort() })
+  }
+
   if (url.pathname === '/api/mentors' && (init.method ?? 'GET') === 'GET') {
     const page = Number(url.searchParams.get('page') ?? 1)
     const size = Number(url.searchParams.get('page_size') ?? 20)

@@ -5,6 +5,9 @@ import { fetchMentors, type MentorDto } from '../src/api/mentors'
 import FilterChevron from './FilterChevron.vue'
 import './style.css'
 
+import { useColleges } from '../src/api/useColleges'
+
+const { colleges, failed, loading: collegesLoading, load } = useColleges()
 const route = useRoute()
 const router = useRouter()
 const values = (value: unknown): string[] => (Array.isArray(value) ? value : [value]).filter((x): x is string => typeof x === 'string' && !!x)
@@ -70,8 +73,12 @@ function changePage(next: number) { void router.push({ query: { ...route.query, 
     <div class="library-heading"><div><span class="page-eyebrow">FACULTY DIRECTORY</span><h1>探索导师</h1><p class="description">从研究兴趣出发，认识可能与你同行的人。</p></div><RouterLink class="reset-filters" to="/submit">提交导师资料</RouterLink></div>
     <section class="library-filters" aria-label="导师筛选">
       <details class="filter-group college-filter"><summary><span class="filter-summary-label">{{ college || '全部院系' }}</span><FilterChevron /></summary><form class="filter-controls" @submit.prevent="applyFilters">
-        <label class="search-control">学院<input v-model="college" placeholder="输入学院名称（包含匹配）" /></label>
-        <button class="reset-filters" type="submit">应用学院筛选</button>
+        <label class="search-control">学院<select v-model="college" aria-label="学院" :disabled="collegesLoading" @change="applyFilters">
+          <option value="">全部院系</option>
+          <option v-if="college && !colleges.includes(college)" :value="college">{{ college }}</option>
+          <option v-for="name in colleges" :key="name" :value="name">{{ name }}</option>
+        </select></label>
+        <button v-if="failed" type="button" @click="load">学院加载失败，重试</button>
         <button class="reset-filters" type="button" @click="router.push('/mentors')">重置筛选</button>
       </form></details>
       <details class="filter-group"><summary><span class="filter-summary-label">研究方向</span><FilterChevron /></summary>
