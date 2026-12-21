@@ -1,0 +1,41 @@
+{
+  "label": "prod-public-api-c20-normal",
+  "started_at_utc": "2026-12-15T05:19:55.678193+00:00",
+  "base_url": "http://127.0.0.1:8000",
+  "scenario": "public-api",
+  "concurrency": 20,
+  "duration_seconds": 60.0,
+  "warmup_seconds": 5.0,
+  "think_time_seconds": 1.0,
+  "measured_seconds": 60.696,
+  "targets": [
+    "mentor_list_page_1",
+    "mentor_list_page_2",
+    "mentor_detail_23",
+    "health"
+  ],
+  "requests": 1200,
+  "success": 1200,
+  "failed": 0,
+  "success_rate_pct": 100.0,
+  "requests_per_second": 19.771,
+  "latency": {
+    "min_ms": 2.014,
+    "mean_ms": 9.476,
+    "p50_ms": 7.181,
+    "p90_ms": 13.723,
+    "p95_ms": 23.737,
+    "p99_ms": 70.455,
+    "max_ms": 89.978
+  },
+  "status_counts": {
+    "200": 1200
+  },
+  "error_counts": {},
+  "host": {
+    "hostname": "dsw-1050434-67b8677dcc-d65xn",
+    "platform": "Linux-5.10.134-013.13.4.kangaroo.al8.x86_64-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "cpu_count": 32
+  }
+}
