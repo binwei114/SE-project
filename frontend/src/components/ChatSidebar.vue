@@ -542,8 +542,12 @@ function createNewChat() {
     padding: 3px 10px;
   }
 
-  .account {
+  .sidebar .account {
     padding: 4px 10px;
+  }
+
+  .account-edit {
+    margin-top: 0;
   }
 
   .initial-avatar {
