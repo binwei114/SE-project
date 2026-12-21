@@ -116,6 +116,41 @@ def _contains_any(message: str, triggers: Sequence[str]) -> bool:
 # 引导入口（JSON/SSE 共用）
 
 
+def _opening_option_outcome(message: str) -> Optional[GuidanceOutcome]:
+    """三开场选项文案对应的引导分支（开场状态或本地欢迎页首条消息共用）。"""
+    if DIRECTION_OPENING_ANSWER in message:
+        return GuidanceOutcome(
+            reply="你想找哪个方向的导师？可以选下面的，也可以直接输入：",
+            suggested_replies=["人工智能", "程序设计系统", "计算机图形学"],
+            reply_selection_mode="single",
+            next_state={
+                "phase": "clarify",
+                "summary": "用户已有感兴趣的方向，尚未指定具体方向。",
+            },
+        )
+    if CANDIDATE_OPENING_ANSWER in message:
+        return GuidanceOutcome(
+            reply="请告诉我导师姓名或想了解的问题，我帮你查资料：",
+            suggested_replies=[],
+            reply_selection_mode="single",
+            next_state={
+                "phase": "recommend",
+                "summary": "用户已有候选导师，等待输入姓名。",
+            },
+        )
+    if UNSURE_OPENING_ANSWER in message:
+        return GuidanceOutcome(
+            reply=EXPLORE_QUESTION,
+            suggested_replies=list(EXPLORE_OPTIONS),
+            reply_selection_mode="multiple",
+            next_state={
+                "phase": "explore",
+                "summary": "用户正在探索兴趣，尚未回答第一个探索问题。",
+            },
+        )
+    return None
+
+
 async def guidance_turn(
     message: str,
     context: Optional[Sequence[Any]] = None,
@@ -125,7 +160,7 @@ async def guidance_turn(
     """判断本轮是否为引导轮；命中返回 ``GuidanceOutcome``，否则 ``None``。
 
     路由优先级（issue「引导决策」节）：
-    1. 无状态 + 开场触发（寒暄/探索意图）→ 三开场之一；
+    1. 无状态 + 开场触发（寒暄/探索意图）或三句开场选项文案 → 三开场之一；
     2. 明确要求推荐/询问具体导师 → ``None``（短路，走既有 RAG，状态重置）；
     3. 活跃引导中的普通回答 → 按当前 phase 推进（含跳过/不确定/方向解释/方向调整/补充条件）；
     4. 无引导且非触发 → ``None``（原 RAG，状态保持 ``None``）。
@@ -135,40 +170,19 @@ async def guidance_turn(
         return None
 
     # 开场选项分发（最优先）：explore 初始状态下的三选一回答，
-    # 须在推荐短路之前（选项文案含"想找导师"等词，不能被误判为推荐请求）
-    if state is not None and state.get("phase") == "explore" and "尚未选择起点" in str(
-        state.get("summary") or ""
-    ):
-        if DIRECTION_OPENING_ANSWER in message:
-            return GuidanceOutcome(
-                reply="你想找哪个方向的导师？可以选下面的，也可以直接输入：",
-                suggested_replies=["人工智能", "程序设计系统", "计算机图形学"],
-                reply_selection_mode="single",
-                next_state={
-                    "phase": "clarify",
-                    "summary": "用户已有感兴趣的方向，尚未指定具体方向。",
-                },
-            )
-        if CANDIDATE_OPENING_ANSWER in message:
-            return GuidanceOutcome(
-                reply="请告诉我导师姓名或想了解的问题，我帮你查资料：",
-                suggested_replies=[],
-                reply_selection_mode="single",
-                next_state={
-                    "phase": "recommend",
-                    "summary": "用户已有候选导师，等待输入姓名。",
-                },
-            )
-        if UNSURE_OPENING_ANSWER in message:
-            return GuidanceOutcome(
-                reply=EXPLORE_QUESTION,
-                suggested_replies=list(EXPLORE_OPTIONS),
-                reply_selection_mode="multiple",
-                next_state={
-                    "phase": "explore",
-                    "summary": "用户正在探索兴趣，尚未回答第一个探索问题。",
-                },
-            )
+    # 以及本地欢迎页直接把选项文案作为首条消息时（前端 #143），
+    # 均须在推荐短路之前（选项文案含"想找导师"等词，不能被误判为推荐请求）。
+    initial_explore = (
+        state is not None
+        and state.get("phase") == "explore"
+        and "尚未选择起点" in str(state.get("summary") or "")
+    )
+    if initial_explore:
+        opening_option = _opening_option_outcome(message)
+        if opening_option is not None:
+            return opening_option
+    if state is None and message in OPENING_OPTIONS:
+        return _opening_option_outcome(message)
 
     # 优先级 2：明确推荐/导师询问 → 短路（调用方走 reply_decision/RAG 并重置状态）
     if _contains_any(message, RECOMMEND_TRIGGERS):
