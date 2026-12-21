@@ -81,3 +81,10 @@ npm run test:e2e -- tests/ui-public-api.spec.ts
 - 依赖合并后重新同步 main、核对实际回包并复跑测试。
 
 不修改 2026-12-14 冻结验收标准及证据。当前结论仅覆盖已运行的前端测试范围。
+
+## 7. 联合验收补记（2026-12-21，后端 #149 合并后）
+
+- 本地真实后端（main 含 #149 + 本 PR 前端，独立测试库、无真实 LLM/Mock 降级）联调发现：欢迎页本地选项直接作为首条消息发送时，后端无状态不识别三句选项文案，会走普通决策返回无结果（与先发「你好」再选选项不同）。
+- 修复：`backend/app/services/chat_guidance.py` 在无状态时识别 `OPENING_OPTIONS` 三句并分派对应开场分支（放在推荐短路之前）；`backend/tests/test_chat_guidance.py` 新增 `test_welcome_option_texts_trigger_branches_without_state`。
+- 复测：后端全量 **291 passed**；前端 Vitest 422/422、type-check/build 通过；集中 Playwright 70/70；真实后端 + 前端 UI 冒烟：欢迎页三个选项均进入对应分支，「你好」开场路径、JSON/SSE/历史字段与库内 `interaction` 正常。
+- 边界：本次为无真实 LLM 的本地联调；真实模型引导质量仍待部署环境确认。
