@@ -123,6 +123,10 @@ a:hover, a[aria-current], :deep(.new-chat:hover) {
   .account { padding: 4px 10px; }
   .account-edit { margin-top: 0; }
 }
+@media (max-height: 400px) {
+  .account { padding: 2px 10px; }
+  .account-text { line-height: 1.2; }
+}
 @media (max-width: 860px) {
   .sidebar { display: none; max-width: 86vw; }
   .is-open { display: flex; }
