@@ -514,7 +514,7 @@ def test_stream_failure_before_first_token_degrades_to_mock(user_client, db_ops,
     monkeypatch.setattr(llm_service, "chat_completion", fake_decision)
     monkeypatch.setattr(llm_service, "stream_chat_completion", broken_stream)
 
-    events = _stream_events(_post_stream(user_client, "你好"))
+    events = _stream_events(_post_stream(user_client, "介绍一下导师"))
 
     names = [name for name, _ in events]
     assert "error" not in names
@@ -531,7 +531,7 @@ def test_stream_failure_after_output_terminates_without_assistant(user_client, d
     _patch_retrieval(monkeypatch, _fake_retrieval(mentor))
     _patch_llm_generator(monkeypatch, ["第一段完整句子", "第二段"], fail_after=0)
 
-    events = _stream_events(_post_stream(user_client, "你好"))
+    events = _stream_events(_post_stream(user_client, "介绍一下导师"))
 
     names = [name for name, _ in events]
     assert "delta" in names
@@ -557,7 +557,7 @@ def test_stream_client_disconnect_skips_assistant(user_client, db_ops, mock_stre
 
     monkeypatch.setattr(chat_module, "_client_disconnected", fake_disconnected)
 
-    events = _stream_events(_post_stream(user_client, "你好"))
+    events = _stream_events(_post_stream(user_client, "介绍一下导师"))
 
     names = [name for name, _ in events]
     assert names == ["meta", "delta"]  # 断开后不再有后续事件
@@ -590,7 +590,7 @@ def test_stream_visibility_change_terminates_without_assistant(user_client, db_o
     monkeypatch.setattr(llm_service, "stream_chat_completion", stream_then_withdraw)
 
     try:
-        events = _stream_events(_post_stream(user_client, "你好"))
+        events = _stream_events(_post_stream(user_client, "介绍一下导师"))
     finally:
         user_client.portal.call(_set_mentor_status, mentor.id, "approved")
 
@@ -614,7 +614,9 @@ def test_stream_storage_failure_terminates_without_assistant(user_client, db_ops
 
     original_append = conversation.append_message
 
-    async def fail_assistant_append(session, session_id, role, content, user_id, citations=None):
+    async def fail_assistant_append(
+        session, session_id, role, content, user_id, citations=None, interaction=None
+    ):
         if role == "assistant":
             raise OperationalError("INSERT INTO messages", {}, Exception("lost"))
         return await original_append(
@@ -623,7 +625,7 @@ def test_stream_storage_failure_terminates_without_assistant(user_client, db_ops
 
     monkeypatch.setattr(conversation, "append_message", fail_assistant_append)
 
-    events = _stream_events(_post_stream(user_client, "你好"))
+    events = _stream_events(_post_stream(user_client, "介绍一下导师"))
 
     names = [name for name, _ in events]
     assert "delta" in names
@@ -654,7 +656,7 @@ def test_stream_unexpected_failure_emits_internal_error(
 
     monkeypatch.setattr(chat_module, "_visible_reference_ids", flaky_check)
 
-    events = _stream_events(_post_stream(user_client, "你好"))
+    events = _stream_events(_post_stream(user_client, "介绍一下导师"))
 
     names = [name for name, _ in events]
     assert "delta" in names

@@ -200,7 +200,11 @@ class ChatSession(Base):
 
 
 class Message(Base):
-    """会话消息：user / assistant 两类，citations 存引用出处。"""
+    """会话消息：user / assistant 两类，citations 存引用出处。
+
+    ``interaction`` 存对话引导附加数据（选项、选择模式、无结果标志与内部状态），
+    默认 ``{}``；校验与归一规则见 ``app/models/chat_interaction.py``。
+    """
 
     __tablename__ = "messages"
 
@@ -214,6 +218,9 @@ class Message(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     citations: Mapped[Any] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    interaction: Mapped[Any] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
