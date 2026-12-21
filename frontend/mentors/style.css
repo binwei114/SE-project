@@ -125,3 +125,41 @@ details[open] > summary > .disclosure { transform: rotate(90deg); }
 .mentor-skeleton { padding: 20px; }
 .mentor-skeleton > div { height: 60px; margin-top: 12px; border-radius: 6px; background: #e9ebef; }
 .profile-content p, .profile-content a, .profile-facts a { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* UX-02: shared disclosure indicator */
+.library-filters .filter-group > summary,
+.library-filters .filter-help > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  list-style: none;
+}
+
+.library-filters .filter-group > summary {
+  justify-content: space-between;
+}
+
+.library-filters summary::-webkit-details-marker {
+  display: none;
+}
+
+.library-filters summary::marker {
+  content: "";
+}
+
+.library-filters .filter-summary-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.library-filters .filter-chevron {
+  display: block;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.library-filters details[open] > summary > .filter-chevron {
+  transform: rotate(180deg);
+}
