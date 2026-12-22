@@ -22,3 +22,8 @@
 - [spec/phase3/smtp_trial_record.md](https://github.com/binwei114/SE-project/blob/c2f30bc6557d7545789d786e5c62aef0ac3c2004/docs/spec/phase3/smtp_trial_record.md)
 - [课程任务 #84](https://github.com/binwei114/SE-project/issues/84) · [独立验收 #83](https://github.com/binwei114/SE-project/issues/83) · [长期数据进度](https://github.com/binwei114/SE-project/issues/85#issuecomment-6984827519)
 - [PR #86](https://github.com/binwei114/SE-project/pull/86) · [PR #87](https://github.com/binwei114/SE-project/pull/87) · [PR #88](https://github.com/binwei114/SE-project/pull/88) · [PR #89](https://github.com/binwei114/SE-project/pull/89) · [PR #90](https://github.com/binwei114/SE-project/pull/90) · [PR #91](https://github.com/binwei114/SE-project/pull/91) · [PR #92](https://github.com/binwei114/SE-project/pull/92) · [PR #93](https://github.com/binwei114/SE-project/pull/93)
+
+## AI 辅助开发记录
+
+- [开发阶段 AI 使用说明](AI辅助开发/开发阶段AI使用说明.md)介绍小组如何发现并修正审核权限测试中的误判。
+- [业务鉴权评审与复跑记录](AI辅助开发/业务鉴权评审与复跑记录.md)摘录 PR #91 的评审、用例修正和回归结果。
